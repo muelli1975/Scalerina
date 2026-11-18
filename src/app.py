@@ -149,9 +149,8 @@ class App:
         preview = (ROOT / "portable_preview.json").is_file()
         self.available_methods = ("purephoto", EDVR_METHOD) if preview else METHODS
         self.has_second_pass = not preview
-        default_device = CPU_DEVICE if preview else GPU_DEVICE
-        saved_device = self.settings.get("device", default_device)
-        self.device = tk.StringVar(value=saved_device if saved_device in DEVICES else default_device)
+        saved_device = self.settings.get("device", GPU_DEVICE)
+        self.device = tk.StringVar(value=saved_device if saved_device in DEVICES else GPU_DEVICE)
         self.edvr_sizes = edvr_weights()
         self.method_labels = {}
         default_method = next(iter(self.available_methods))
@@ -164,8 +163,8 @@ class App:
         self.quality = tk.StringVar(value=next((label for label, value in QUALITY_LEVELS.items()
                                              if value == saved_quality), next(iter(QUALITY_LEVELS))))
         self.start = tk.StringVar(value="00:00:00")
-        self.length = tk.StringVar(value="00:00:05")
-        self.full = tk.BooleanVar(value=True)
+        self.length = tk.StringVar(value="00:00:10")
+        self.full = tk.BooleanVar(value=False)
         self.second_pass = tk.BooleanVar(value=False)
         saved_aspect = self.settings.get("aspect", ASPECT_CHOICES[0])
         self.aspect = tk.StringVar(value=saved_aspect if saved_aspect in ASPECT_CHOICES else ASPECT_CHOICES[0])

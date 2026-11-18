@@ -93,13 +93,18 @@ root = tk.Tk()
 root.withdraw()
 try:
     app = App(root)
-    assert app.device.get() == CPU_DEVICE, app.device.get()
+    assert app.device.get() == GPU_DEVICE, app.device.get()
+    assert set(app.method_labels.values()) == {"purephoto", EDVR_METHOD}, app.method_labels
+    assert app.methods() == ("purephoto",), app.methods()
+    assert set(app.edvr_sizes) == {(320, 240), (352, 288)}, app.edvr_sizes
+    assert not app.full.get()
+    assert app.start.get() == "00:00:00", app.start.get()
+    assert app.length.get() == "00:00:10", app.length.get()
+    assert str(app.length_entry.cget("state")) == "normal"
+    app.device.set(CPU_DEVICE)
     assert set(app.method_labels.values()) == {"purephoto"}, app.method_labels
     assert app.methods() == ("purephoto",), app.methods()
-    app.device.set(GPU_DEVICE)
-    assert set(app.method_labels.values()) == {"purephoto", EDVR_METHOD}, app.method_labels
-    assert set(app.edvr_sizes) == {(320, 240), (352, 288)}, app.edvr_sizes
-    print("Packaged GUI started; CPU and NVIDIA preview model selection verified.")
+    print("Packaged GUI started; NVIDIA default, 10-second test clip and CPU selection verified.")
 finally:
     root.destroy()
 """], cwd=application, check=True)
