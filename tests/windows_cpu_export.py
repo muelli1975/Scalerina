@@ -6,7 +6,8 @@ import sys
 import tempfile
 import threading
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+source_path = Path(sys.argv[1]) if len(sys.argv) == 2 else Path(__file__).resolve().parents[1] / "src"
+sys.path.insert(0, str(source_path))
 
 from engine import capture, ffmpeg, probe, run_job
 from setup_backend import install_ffmpeg, provision

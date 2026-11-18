@@ -1,0 +1,18 @@
+Scalerina 0.1 – Portable Testversion für Windows x64
+
+Die ZIP vollständig in einen beschreibbaren Ordner entpacken und Scalerina.exe starten.
+Python, FFmpeg und die Modellgewichte sind für diesen Test enthalten.
+
+CPU
+4× PurePhoto SPAN ist vorausgewählt und funktioniert offline.
+
+NVIDIA
+4× PurePhoto SPAN und 4× EDVR-M stehen zur Auswahl. Die NVIDIA-Laufzeit
+wird bei der ersten Verwendung heruntergeladen. EDVR-M ist experimentell
+und nutzt Modelle für 320×180 und 352×288 Pixel. Der NVIDIA-Export
+muss noch an echter Hardware erprobt werden.
+
+Diese Testversion enthält zwei Modellfamilien. Die vollständige Modellauswahl
+und die zweite KI-Runde gehören zum vollständigen Paket.
+
+Third-party notices: _internal/licenses

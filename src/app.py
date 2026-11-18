@@ -146,11 +146,16 @@ class App:
         self.settings = load_settings()
         self.source = tk.StringVar()
         self.output = tk.StringVar(value=self.settings.get("output", ""))
-        saved_device = self.settings.get("device", GPU_DEVICE)
-        self.device = tk.StringVar(value=saved_device if saved_device in DEVICES else GPU_DEVICE)
+        preview = (ROOT / "portable_preview.json").is_file()
+        self.available_methods = ("purephoto", EDVR_METHOD) if preview else METHODS
+        self.has_second_pass = not preview
+        default_device = CPU_DEVICE if preview else GPU_DEVICE
+        saved_device = self.settings.get("device", default_device)
+        self.device = tk.StringVar(value=saved_device if saved_device in DEVICES else default_device)
         self.edvr_sizes = edvr_weights()
         self.method_labels = {}
-        saved_method = self.settings.get("method", METHODS["liveaction"].name)
+        default_method = next(iter(self.available_methods))
+        saved_method = self.settings.get("method", METHODS[default_method].name)
         self.method = tk.StringVar(value=saved_method)
         self.height = tk.StringVar(value=self.settings.get("height", "1080"))
         if self.height.get() not in HEIGHTS:
@@ -171,7 +176,8 @@ class App:
         self.status = tk.StringVar(value="Bereit")
         self.remaining = tk.StringVar(value="")
         self.controls = []
-        root.title(f"Scalerina {VERSION} · Testversion")
+        title = "Portable Testversion (CPU / EDVR-M)" if preview else "Testversion"
+        root.title(f"Scalerina {VERSION} · {title}")
         family = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
         tkfont.nametofont("TkDefaultFont", root=root).configure(family=family, size=10)
         style = apply_theme(root)
@@ -397,7 +403,7 @@ class App:
     def update_second_pass_state(self, *_):
         self.update_framing_controls()
         available = False
-        if (self.source_video is not None
+        if (self.has_second_pass and self.source_video is not None
                 and self.probed_source == self.source.get().strip().strip('"')):
             try:
                 height = self.height.get() if self.height.get() in {"2×", "4×"} else int(self.height.get())
@@ -415,7 +421,7 @@ class App:
         key = self.method_labels.get(selected, selected)
         device = self.device.get()
         self.method_labels = {
-            model_name(method, device): method for method in METHODS
+            model_name(method, device): method for method in self.available_methods
             if method != EDVR_METHOD or (device == GPU_DEVICE and self.edvr_sizes)
         }
         self.method_combo.configure(values=tuple(self.method_labels))
@@ -423,7 +429,7 @@ class App:
         if key not in labels:
             key = next((method for method, item in METHODS.items()
                         if selected in (item.name, model_name(method, CPU_DEVICE)) and method in labels),
-                       "liveaction")
+                       next(iter(labels)))
         self.method.set(labels[key])
 
     def persist(self):

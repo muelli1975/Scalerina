@@ -1,0 +1,54 @@
+name: Portable Windows preview
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/portable-windows.yml'
+      - 'docs/portable-preview.txt'
+      - 'src/**'
+      - 'tests/windows_cpu_export.py'
+      - 'tools/build_portable_preview.py'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  portable-preview:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 44356250837
+          name: Scalerina-EDVR-M-models
+          path: build/preview-inputs/edvr
+      - name: Fetch the original FFmpeg and PurePhoto files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.7z' -OutFile build/preview-inputs/ffmpeg.7z
+          Invoke-WebRequest 'https://github.com/starinspace/StarinspaceUpscale/releases/download/Models/4xPurePhoto-Span.onnx' -OutFile build/preview-inputs/purephoto.onnx
+      - name: Build the ZIP and test the extracted copy
+        run: python tools/build_portable_preview.py
+      - name: Record the verified ZIP checksum
+        run: |
+          $archive = Get-Item dist/Scalerina_0.1_Windows_x64_Portable_CPU_EDVR_Test.zip
+          $sha256 = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          "| Package | Bytes | SHA-256 |" >> $env:GITHUB_STEP_SUMMARY
+          "| --- | ---: | --- |" >> $env:GITHUB_STEP_SUMMARY
+          "| $($archive.Name) | $($archive.Length) | $sha256 |" >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/Scalerina_0.1_Windows_x64_Portable_CPU_EDVR_Test.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
