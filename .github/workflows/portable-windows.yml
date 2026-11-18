@@ -3,6 +3,8 @@ name: Portable Windows preview
 on:
   pull_request:
     paths:
+      - '.github/workflows/edvr-models.yml'
+      - 'tools/edvr_manifest.py'
       - '.github/workflows/portable-windows.yml'
       - 'docs/portable-preview.txt'
       - 'src/**'
@@ -11,11 +13,13 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: read
   contents: read
 
 jobs:
+  edvr-models:
+    uses: ./.github/workflows/edvr-models.yml
   portable-preview:
+    needs: edvr-models
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -27,8 +31,6 @@ jobs:
           python-version: '3.12'
       - uses: actions/download-artifact@v8
         with:
-          github-token: ${{ github.token }}
-          run-id: 44356250837
           name: Scalerina-EDVR-M-models
           path: build/preview-inputs/edvr
       - name: Fetch the original FFmpeg and PurePhoto files
@@ -41,14 +43,14 @@ jobs:
         run: python tools/build_portable_preview.py
       - name: Record the verified ZIP checksum
         run: |
-          $archive = Get-Item dist/Scalerina_0.1_Windows_x64_Portable_CPU_EDVR_Test.zip
+          $archive = Get-Item dist/Scalerina_0.1_Windows_x64_Portable_CPU_EDVR_Test_320x240.zip
           $sha256 = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           "| Package | Bytes | SHA-256 |" >> $env:GITHUB_STEP_SUMMARY
           "| --- | ---: | --- |" >> $env:GITHUB_STEP_SUMMARY
           "| $($archive.Name) | $($archive.Length) | $sha256 |" >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/Scalerina_0.1_Windows_x64_Portable_CPU_EDVR_Test.zip
+          path: dist/Scalerina_0.1_Windows_x64_Portable_CPU_EDVR_Test_320x240.zip
           archive: false
           if-no-files-found: error
           retention-days: 30

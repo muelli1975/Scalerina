@@ -12,7 +12,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 INPUTS = ROOT / "build" / "preview-inputs"
 DIST = ROOT / "dist"
-ARCHIVE = "Scalerina_0.1_Windows_x64_Portable_CPU_EDVR_Test"
+ARCHIVE = "Scalerina_0.1_Windows_x64_Portable_CPU_EDVR_Test_320x240"
 DEPENDENCIES = (
     "numpy==2.4.1",
     "onnxruntime==1.32.0",
@@ -22,7 +22,7 @@ DEPENDENCIES = (
     "darkdetect==0.8.0",
     "packaging==26.0",
 )
-GPU_SIZES = {(320, 180), (352, 288)}
+GPU_SIZES = {(320, 240), (352, 288)}
 
 
 def sha256(path):
@@ -98,7 +98,7 @@ try:
     assert app.methods() == ("purephoto",), app.methods()
     app.device.set(GPU_DEVICE)
     assert set(app.method_labels.values()) == {"purephoto", EDVR_METHOD}, app.method_labels
-    assert set(app.edvr_sizes) == {(320, 180), (352, 288)}, app.edvr_sizes
+    assert set(app.edvr_sizes) == {(320, 240), (352, 288)}, app.edvr_sizes
     print("Packaged GUI started; CPU and NVIDIA preview model selection verified.")
 finally:
     root.destroy()

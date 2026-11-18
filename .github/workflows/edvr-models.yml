@@ -6,6 +6,7 @@ on:
       - '.github/workflows/edvr-models.yml'
       - 'tools/edvr_manifest.py'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -52,7 +53,7 @@ jobs:
         run: |
           python build/HWEnc-onnx-models/export_edvr.py \
             --repo-root build/BasicSR --weights build/edvrm-reds.pth \
-            --output build/edvr-models/bundled_models --size 320x180 --size 352x288
+            --output build/edvr-models/bundled_models --size 320x240 --size 352x288
           python tools/edvr_manifest.py build/edvr-models/bundled_models
       - name: Retain the EDVR model candidates
         uses: actions/upload-artifact@v6

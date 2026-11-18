@@ -12,7 +12,7 @@ The CPU path uses FFmpeg for decoding and encoding and the ONNX Runtime CPU prov
 
 ## EDVR-M
 
-The NVIDIA integration uses a five-frame ONNX input. Model input dimensions must match the prepared video. The EDVR-M Actions workflow builds 320 × 180 and 352 × 288 candidates from the official REDS weights using the HWEnc exporter. It compares each ONNX graph with the PyTorch reference and builds the manifest used by the application. Validate processing on NVIDIA hardware with TensorRT, including frame count and the first and last renders.
+The NVIDIA integration uses a five-frame ONNX input. Model input dimensions must match the prepared video. The EDVR-M Actions workflow builds 320 × 240 and 352 × 288 candidates from the official REDS weights using the HWEnc exporter. It compares each ONNX graph with the PyTorch reference and builds the manifest used by the application. Validate processing on NVIDIA hardware with TensorRT, including frame count and the first and last renders.
 
 ## Packaging
 
