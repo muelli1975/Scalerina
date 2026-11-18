@@ -25,9 +25,11 @@ MODELS = APP_DIR / "models"
 NVENC_DIR = APP_DIR / "backend" / "NVEncC-9.41"
 NVENC_ONNX_DIR = APP_DIR / "backend" / "NVEncC-ONNX-20260627"
 NVENC_EXE = "NVEncC64.exe"
-# Agreed NVENC export quality.
-NVENC_QVBR = 18
+# The x264 CRF values also identify the saved quality selections.
+DEFAULT_QUALITY = 18
 QUALITY_LEVELS = {"Sehr hoch": 18, "Hoch": 20, "Ausgewogen": 22, "Kompakt": 28}
+# See the development notes for the published bitrate comparisons.
+NVENC_QVBR_BY_CRF = {18: 22, 20: 24, 22: 26, 28: 32}
 ONNX_MATRICES = {"bt709", "smpte170m", "bt470bg", "bt2020nc"}
 WINDOWS = os.name == "nt"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
@@ -301,7 +303,7 @@ def check_onnx_provider(output, method):
 
 
 def run_nvenc(source, video, start, duration, size, encoded, work, cancel, update, started, native, *,
-              method, quality=NVENC_QVBR, native_size=False, passes=1):
+              method, quality=DEFAULT_QUALITY, native_size=False, passes=1):
     width, height = size
     weights = NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS
     onnx_model = weights[method]
@@ -326,9 +328,10 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
     vpp = ["--vpp-onnx", f"model={model},provider=tensorrt,prec=fp16,"
            f"colormatrix={matrix},colorrange={signal_range}{resize}",
            "--vpp-onnx-cache-dir", str(cache)]
+    qvbr = NVENC_QVBR_BY_CRF[quality]
     args = [str(name), *reader, *vpp,
             "--codec", "h264", "--profile", "high", "--output-depth", "8", "--preset", "p5",
-            "--qvbr", str(quality), "--sar", "1:1", *color,
+            "--qvbr", str(qvbr), "--sar", "1:1", *color,
             "--log-opt", "color=off", "-o", str(encoded)]
     total = video.native_frames if native else estimated_frames(video, start, duration)
     report_frames(update, method, 0, total, started, "NVDEC" if native else "FFmpeg-Eingabe", approximate=not native)
@@ -351,7 +354,7 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
                                        stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
             stack.callback(stop_process, decoder)
             input_stream = stack.enter_context(decoder.stdout)
-        LOG.info("MP4 · H.264 High (NVENC P5, QVBR %d) · 8 Bit 4:2:0", quality)
+        LOG.info("MP4 · H.264 High (NVENC P5, QVBR %d) · 8 Bit 4:2:0", qvbr)
         LOG.debug("%r", args)
         encoder = subprocess.Popen(args, stdin=input_stream, stdout=logger, stderr=logger,
                                    cwd=backend, creationflags=NO_WINDOW)
@@ -402,7 +405,7 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
 
 
 def export_nvenc(source, video, start, duration, size, target, work, cancel, update, *,
-                 method, quality=NVENC_QVBR, native_size=False, passes=1):
+                 method, quality=DEFAULT_QUALITY, native_size=False, passes=1):
     encoded = work / "nvenc.mp4"
     started = time.monotonic()
     try:
@@ -429,7 +432,7 @@ def export_nvenc(source, video, start, duration, size, target, work, cancel, upd
 
 
 def export_cpu(source, video, start, duration, size, target, work, cancel, update, *,
-               method, quality=NVENC_QVBR, passes=1):
+               method, quality=DEFAULT_QUALITY, passes=1):
     weights = NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS
     model = MODELS / "onnx" / weights[method]
     factor = METHODS[method].scale ** passes
@@ -590,7 +593,7 @@ def inspect_export(source, height, start, duration, cancel, *, framing=None):
 
 
 def run_job(source, output, methods, height, start, duration, cancel, update, on_start, on_result,
-            media=None, *, quality=NVENC_QVBR, second_pass=False, framing=None, device=GPU_DEVICE):
+            media=None, *, quality=DEFAULT_QUALITY, second_pass=False, framing=None, device=GPU_DEVICE):
     if quality not in QUALITY_LEVELS.values():
         raise JobError("Bitte eine gültige Videoqualität auswählen.")
     unknown = set(methods) - METHODS.keys()

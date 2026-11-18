@@ -13,7 +13,7 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
-from engine import (APP_DIR, ROOT, Cancelled, JobError, ModelResult, NVENC_QVBR, QUALITY_LEVELS,
+from engine import (APP_DIR, ROOT, Cancelled, DEFAULT_QUALITY, JobError, ModelResult, QUALITY_LEVELS,
                     inspect_export, output_size, prepare_video, probe, run_job, second_pass_available)
 from framing import ADJUSTMENTS, ASPECT_CHOICES, Framing, parse_ratio
 from crop_preview import CropPreview
@@ -158,7 +158,7 @@ class App:
         self.height = tk.StringVar(value=self.settings.get("height", "1080"))
         if self.height.get() not in HEIGHTS:
             self.height.set("1080")
-        saved_quality = self.settings.get("quality", NVENC_QVBR)
+        saved_quality = self.settings.get("quality", DEFAULT_QUALITY)
         self.quality = tk.StringVar(value=next((label for label, value in QUALITY_LEVELS.items()
                                              if value == saved_quality), next(iter(QUALITY_LEVELS))))
         self.start = tk.StringVar(value="00:00:00")

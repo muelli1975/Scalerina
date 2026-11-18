@@ -5,13 +5,29 @@ import logging
 import sys
 import tempfile
 import threading
+from unittest.mock import Mock, patch
 
 source_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(source_path))
 
-from engine import capture, ffmpeg, probe, run_job
+from engine import QUALITY_LEVELS, capture, ffmpeg, probe, run_job, run_nvenc
 from setup_backend import install_ffmpeg, provision
 from workflows import CPU_DEVICE, METHODS
+
+
+def verify_nvenc_quality(source, work, cancel):
+    video = probe(source, cancel)
+    encoder = Mock(returncode=0)
+    encoder.poll.return_value = 0
+    expected = {"Sehr hoch": "22", "Hoch": "24", "Ausgewogen": "26", "Kompakt": "32"}
+    for label, qvbr in expected.items():
+        with patch("engine.subprocess.Popen", return_value=encoder) as launch:
+            run_nvenc(source, video, 0, None, (384, 256), work / "gpu.mp4", work,
+                      cancel, lambda *_: None, 0, True, method="purephoto",
+                      quality=QUALITY_LEVELS[label], native_size=True)
+        args = launch.call_args.args[0]
+        assert args[args.index("--qvbr") + 1] == qvbr, (label, args)
+    print("NVENC command verified for all four quality levels.")
 
 
 def main():
@@ -32,6 +48,7 @@ def main():
             "-frames:v", str(count), "-c:v", "libx264", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-shortest", source,
         ), cancel)
+        verify_nvenc_quality(source, root, cancel)
         for method in methods:
             results = []
             scale = METHODS[method].scale
