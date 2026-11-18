@@ -6,18 +6,18 @@ Der Testausschnitt ist beim Start aktiv und auf die ersten 10 Sekunden
 eingestellt. Für einen vollständigen Export „Ganzes Video“ aktivieren.
 
 CPU
-4× PurePhoto SPAN funktioniert offline.
+4× PurePhoto SPAN, 2× LiveActionV1 SPAN und 4× ClearRealityV1 SPAN
+stehen offline zur Auswahl.
 
 NVIDIA
-NVIDIA ist beim ersten Start vorausgewählt. 4× PurePhoto SPAN und
-4× EDVR-M stehen zur Auswahl. Die NVIDIA-Laufzeit
-wird bei der ersten Verwendung heruntergeladen. EDVR-M ist experimentell
+NVIDIA ist beim ersten Start vorausgewählt. Zusätzlich zu den drei oben
+genannten Modellen steht 4× EDVR-M zur Auswahl. Die NVIDIA-Laufzeit wird
+bei der ersten Verwendung heruntergeladen. EDVR-M ist experimentell
 und nutzt Modelle für 320 × 240 und 352 × 288 Pixel. Die vorbereitete
 Eingangsgröße muss zu einem der Modelle passen. Scalerina skaliert den
 Eingang für EDVR-M nicht automatisch auf eine Modellgröße. Der NVIDIA-Export
 muss noch an echter Hardware erprobt werden.
 
-Diese Testversion enthält zwei Modellfamilien. Die vollständige Modellauswahl
-und die zweite KI-Runde gehören zum vollständigen Paket.
+Die vollständige Modellauswahl und die zweite KI-Runde gehören zum vollständigen Paket.
 
 Third-party notices: _internal/licenses

@@ -22,6 +22,11 @@ DEPENDENCIES = (
     "darkdetect==0.8.0",
     "packaging==26.0",
 )
+STATIC_MODELS = {
+    "4xPurePhoto-Span.onnx": "c682871242f6b95775a824b6d17515ca0edf2768bed3c462e5daf093d91787d1",
+    "2xLiveActionV1_SPAN_490000.onnx": "bfa72f3c6347076aed140d0836cee30c27ea434c047beeaf9466469483836ecc",
+    "4x-ClearRealityV1.onnx": "58381c8df79457670dbb286d36921a044c506eacfe8826bbb6aefc644826f91a",
+}
 GPU_SIZES = {(320, 240), (352, 288)}
 
 
@@ -39,8 +44,8 @@ def copy_checked(source, destination, expected_hash):
 def bundle_models(internal):
     models = internal / "bundled_models"
     models.mkdir()
-    copy_checked(INPUTS / "purephoto.onnx", models / "4xPurePhoto-Span.onnx",
-                 "c682871242f6b95775a824b6d17515ca0edf2768bed3c462e5daf093d91787d1")
+    for name, expected_hash in STATIC_MODELS.items():
+        copy_checked(INPUTS / name, models / name, expected_hash)
     edvr = INPUTS / "edvr" / "bundled_models"
     manifest = edvr / "edvr_weights.json"
     entries = json.loads(manifest.read_text(encoding="utf-8"))
@@ -79,7 +84,7 @@ def verify_archive(archive, extracted):
     internal = application / "_internal"
     python = internal / "runtime" / "python" / "python.exe"
     subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_cpu_export.py"),
-                    str(internal)], cwd=application, check=True)
+                    str(internal), "purephoto", "liveaction", "clearreality"], cwd=application, check=True)
     subprocess.run([str(python), "-I", "-B", "-c", """
 import sys
 from pathlib import Path
@@ -94,7 +99,7 @@ root.withdraw()
 try:
     app = App(root)
     assert app.device.get() == GPU_DEVICE, app.device.get()
-    assert set(app.method_labels.values()) == {"purephoto", EDVR_METHOD}, app.method_labels
+    assert set(app.method_labels.values()) == {"purephoto", "liveaction", "clearreality", EDVR_METHOD}, app.method_labels
     assert app.methods() == ("purephoto",), app.methods()
     assert set(app.edvr_sizes) == {(320, 240), (352, 288)}, app.edvr_sizes
     assert not app.full.get()
@@ -102,7 +107,7 @@ try:
     assert app.length.get() == "00:00:10", app.length.get()
     assert str(app.length_entry.cget("state")) == "normal"
     app.device.set(CPU_DEVICE)
-    assert set(app.method_labels.values()) == {"purephoto"}, app.method_labels
+    assert set(app.method_labels.values()) == {"purephoto", "liveaction", "clearreality"}, app.method_labels
     assert app.methods() == ("purephoto",), app.methods()
     print("Packaged GUI started; NVIDIA default, 10-second test clip and CPU selection verified.")
 finally:

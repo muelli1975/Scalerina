@@ -33,12 +33,14 @@ jobs:
         with:
           name: Scalerina-EDVR-M-models
           path: build/preview-inputs/edvr
-      - name: Fetch the original FFmpeg and PurePhoto files
+      - name: Fetch the pinned FFmpeg archive and single-frame models
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.7z' -OutFile build/preview-inputs/ffmpeg.7z
-          Invoke-WebRequest 'https://github.com/starinspace/StarinspaceUpscale/releases/download/Models/4xPurePhoto-Span.onnx' -OutFile build/preview-inputs/purephoto.onnx
+          Invoke-WebRequest 'https://github.com/starinspace/StarinspaceUpscale/releases/download/Models/4xPurePhoto-Span.onnx' -OutFile build/preview-inputs/4xPurePhoto-Span.onnx
+          Invoke-WebRequest 'https://raw.githubusercontent.com/jcj83429/upscaling/f73a3a02874360ec6ced18f8bdd8e43b5d7bba57/2xLiveActionV1_SPAN/2xLiveActionV1_SPAN_490000.onnx' -OutFile build/preview-inputs/2xLiveActionV1_SPAN_490000.onnx
+          Invoke-WebRequest 'https://huggingface.co/yuvraj108c/ComfyUI-Upscaler-Onnx/resolve/4b81f911b425479a7209b0a89c9493abfd661892/4x-ClearRealityV1.onnx' -OutFile build/preview-inputs/4x-ClearRealityV1.onnx
       - name: Build the ZIP and test the extracted copy
         run: python tools/build_portable_preview.py
       - name: Record the verified ZIP checksum

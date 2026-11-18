@@ -147,7 +147,7 @@ class App:
         self.source = tk.StringVar()
         self.output = tk.StringVar(value=self.settings.get("output", ""))
         preview = (ROOT / "portable_preview.json").is_file()
-        self.available_methods = ("purephoto", EDVR_METHOD) if preview else METHODS
+        self.available_methods = ("purephoto", "liveaction", "clearreality", EDVR_METHOD) if preview else METHODS
         self.has_second_pass = not preview
         saved_device = self.settings.get("device", GPU_DEVICE)
         self.device = tk.StringVar(value=saved_device if saved_device in DEVICES else GPU_DEVICE)
