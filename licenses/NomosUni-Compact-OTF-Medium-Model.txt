@@ -1,0 +1,31 @@
+NomosUni Compact OTF Medium (2x)
+Model author: Philip Hofmann (Helaman / Phhofm)
+https://github.com/Phhofm/models/releases/tag/2xNomosUni_compact_otf_medium
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Original checkpoint: 2xNomosUni_compact_otf_medium.pth
+https://github.com/Phhofm/models/releases/download/2xNomosUni_compact_otf_medium/2xNomosUni_compact_otf_medium.pth
+Checkpoint SHA-256: d9f767194d5163e5b1604ccd87f24f12f23562ed66245bba058eea1f4686ca5a
+Loaded weights: params, original FP32.
+Architecture: SRVGGNetCompact, 64 feature channels, 16 body convolution layers.
+
+Changes: converted to dynamic ONNX opset 17 with PyTorch 2.10.0's legacy
+exporter, using Xintao Wang's original SRVGGNetCompact implementation.
+The original PReLU, PixelShuffle and nearest-neighbor residual are retained.
+RGB input is [0, 1]. No additional input normalization, sharpening, denoising
+or model-weight interpolation is applied.
+Architecture source:
+https://github.com/xinntao/Real-ESRGAN/blob/master/realesrgan/archs/srvgg_arch.py
+Source blob SHA-1: 39460965c9c5ee9cd6eb41c50d33574cb8ba6e50
+Architecture license: Real-ESRGAN-BSD-3-Clause.txt.
+
+Filename: 2xNomosUni_compact_otf_medium_fp32_opset17.onnx
+SHA-256: 30de4df0bf5a8f3c342775209da7918baa4c41e95838107e764ca7a5c0fce1d4
+Compared with original PyTorch, Spandrel's independent Compact implementation
+and ONNX ReferenceEvaluator on three non-square input sizes, batches 1 and 2.
+Maximum absolute FP32 error: 0.0000068.
+
+Inference uses TensorRT FP16 on complete input frames at the original 2x scale.
+If the requested target differs, NVEncC Lanczos4 resizes the model output.
+Actual NVIDIA inference and speed require a supported NVIDIA GPU.

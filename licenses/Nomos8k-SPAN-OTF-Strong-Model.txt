@@ -1,0 +1,29 @@
+Nomos8k SPAN OTF Strong (4x)
+Model author: Helaman
+https://openmodeldb.info/models/4x-Nomos8k-span-otf-strong
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Original checkpoint:
+https://drive.google.com/uc?confirm=1&export=download&id=1K_OUt9lwvDXn280OTfURm0tD3E0lVZ5b
+Checkpoint SHA-256: b63dfd3f18da07b46c978f9fb480e6f43f9ece7550ef462c86d5151b93fa6040
+Author's published ONNX exports and training config:
+https://drive.google.com/drive/folders/1zqkuh-RBx7CDUxqmRU2IYyL371re0vwU
+
+Changes: converted from original FP32 weights with Spandrel 0.4.2 and
+PyTorch 2.10.0, ONNX opset 17 (legacy exporter, dynamo=False). Training-time
+convolution branches are fused for inference. The author's published ONNX
+uses RGB mean [0.4488, 0.4371, 0.4040] and img_range=255; these are retained
+at full FP32 precision, avoiding the extra FP16 rounding in the public export.
+Dynamic batch, input height and input width are supported.
+Filename: 4xNomos8k_span_otf_strong_fp32_opset17.onnx
+SHA-256: 7e50aa41311aad9282bfd805b300aae783f173b9a4da4594498bb0c1f748efba
+
+Compared with original unfused/fused PyTorch and independent ONNX reference
+outputs. On a smooth color gradient max absolute error was 0.0000065.
+On random-noise stress inputs, max clamped error was below 0.0017, with
+larger raw out-of-range errors from FP32 accumulation order.
+TensorRT FP16 inference uses the complete input frame and original 4x scale.
+Fixed target sizes use NVEncC Lanczos4 after model inference when needed.
+Native output preserves the complete 4x result without a post-resize.
+Actual NVIDIA inference and speed require a supported NVIDIA GPU.

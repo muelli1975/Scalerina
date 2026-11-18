@@ -1,0 +1,15 @@
+LiveActionV1 SPAN (2x)
+Model author: jcj83429
+https://openmodeldb.info/models/2x-LiveActionV1-SPAN
+License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+Original ONNX model:
+https://github.com/jcj83429/upscaling/tree/f73a3a02874360ec6ced18f8bdd8e43b5d7bba57/2xLiveActionV1_SPAN
+Filename: 2xLiveActionV1_SPAN_490000.onnx
+SHA-256: bfa72f3c6347076aed140d0836cee30c27ea434c047beeaf9466469483836ecc
+Changes: none to the bundled ONNX file.
+
+TensorRT FP16 inference uses the complete input frame and original 2x scale.
+Fixed target sizes use NVEncC Lanczos4 after model inference when needed.
+Native output preserves the complete 2x result without a post-resize.

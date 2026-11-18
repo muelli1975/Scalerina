@@ -1,0 +1,31 @@
+RealESR General WDN x4v3 (4x)
+Model author: Xintao Wang / Real-ESRGAN
+https://github.com/xinntao/Real-ESRGAN
+License: BSD 3-Clause, see Real-ESRGAN-BSD-3-Clause.txt.
+
+Original checkpoint: realesr-general-wdn-x4v3.pth
+https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-wdn-x4v3.pth
+Checkpoint SHA-256: 1641f8c4464b9f097c9fdda5589273713f67cf59f3d909e0bd688f0cee269dca
+Loaded weights: params, original FP32.
+Architecture: SRVGGNetCompact, 64 feature channels, 32 body convolution layers.
+The original WDN checkpoint is used alone. It corresponds to the weaker
+denoising endpoint (denoise_strength=0) of the official inference script.
+
+Changes: converted to dynamic ONNX opset 17 with PyTorch 2.10.0's legacy
+exporter, using the author's original SRVGGNetCompact implementation.
+The original PReLU, PixelShuffle and nearest-neighbor residual are retained.
+RGB input is [0, 1]. No additional input normalization, sharpening, denoising
+or model-weight interpolation is applied.
+Architecture source:
+https://github.com/xinntao/Real-ESRGAN/blob/master/realesrgan/archs/srvgg_arch.py
+Source blob SHA-1: 39460965c9c5ee9cd6eb41c50d33574cb8ba6e50
+
+Filename: realesr_general_wdn_x4v3_fp32_opset17.onnx
+SHA-256: acf4ddb446cd38b93ad840cc52a4ec3782edf98dc9d6423d108663d05097b4f5
+Compared with original PyTorch, Spandrel's independent Compact implementation
+and ONNX ReferenceEvaluator on three non-square input sizes, batches 1 and 2.
+Maximum absolute FP32 error: 0.0000142.
+
+Inference uses TensorRT FP16 on complete input frames at the original 4x scale.
+If the requested target differs, NVEncC Lanczos4 resizes the model output.
+Actual NVIDIA inference and speed require a supported NVIDIA GPU.

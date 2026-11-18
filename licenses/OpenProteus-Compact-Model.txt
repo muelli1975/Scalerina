@@ -1,0 +1,22 @@
+2x OpenProteus Compact i2 70K
+Author: Sirosky
+Source: https://github.com/Sirosky/Upscale-Hub/releases/tag/OpenProteus
+Checkpoint: 2x_OpenProteus_Compact_i2_70K.pth
+Checkpoint SHA-256: a943566242a830ace576b768921a63ddde2baf826b90712e869d937603008708
+License: Creative Commons Attribution-NonCommercial 4.0 International
+License source: https://github.com/Sirosky/Upscale-Hub/blob/main/LICENSE.md
+Full text: OpenProteus-CC-BY-NC-4.0.txt
+
+App conversion: original FP32 SRVGGNetCompact weights exported to ONNX opset 17,
+dynamic batch and image dimensions, 2x native scale, RGB input/output.
+Output clamp to [0, 1] matches the author's published ONNX graph.
+The original FP32 weights are preserved; the author's rounded ONNX weights
+are not used. No retraining or model blending.
+Graph: 2x_OpenProteus_Compact_i2_70K_fp32_opset17.onnx
+Graph SHA-256: 4728bb514e68e1df0837542001d8af2c7adc9a3c147f319d98ebeacbbf102dd4
+Architecture: SRVGGNetCompact, 64 features, 16 body convolutions, PReLU.
+Architecture source: https://github.com/xinntao/Real-ESRGAN/blob/master/realesrgan/archs/srvgg_arch.py
+Architecture license: see Real-ESRGAN-BSD-3-Clause.txt.
+Export checked against original PyTorch and independently loaded Spandrel
+models using ONNX ReferenceEvaluator on three dynamic input shapes.
+Runtime: NVEncC ONNX/TensorRT FP16; optional final CUDA Lanczos4 resize.

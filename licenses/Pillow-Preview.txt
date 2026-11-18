@@ -1,0 +1,10 @@
+Pillow 13.0.0 is used for the fitted source-frame preview and crop overlay.
+The unmodified official CPython 3.12 Windows x64 wheel is bundled:
+pillow-13.0.0-cp312-cp312-win_amd64.whl
+SHA-256: ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b
+Project: https://python-pillow.org/
+Distribution: https://pypi.org/project/pillow/13.0.0/
+
+Pillow and its bundled libraries retain their original license notices.
+See runtime/python/Lib/site-packages/pillow-13.0.0.dist-info/licenses/LICENSE
+and the additional notices in that licenses directory.

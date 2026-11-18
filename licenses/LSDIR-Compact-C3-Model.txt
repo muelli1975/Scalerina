@@ -1,0 +1,37 @@
+LSDIR Compact C3 (4x)
+Model author: Philip Hofmann (Helaman / Phhofm)
+https://github.com/Phhofm/models/tree/main/4xLSDIRCompact/Version3/C
+https://huggingface.co/Phips/4xLSDIRCompactC3
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Original checkpoint: 4xLSDIRCompactC3.pth
+Checkpoint SHA-256: a330cac38d956c7c3d98cd477f51b9f69df0f92f6c04d6f22998370718f846b9
+Loaded weights: params_ema, original FP32.
+Architecture: SRVGGNetCompact, 64 feature channels, 16 body convolution layers.
+
+Converted to dynamic ONNX opset 17 using Xintao Wang's original SRVGGNetCompact
+implementation. Original PReLU, PixelShuffle and nearest-neighbor residual
+are retained. RGB input is [0, 1]. No additional sharpening, denoising,
+model-weight interpolation or retraining.
+Architecture source:
+https://github.com/xinntao/Real-ESRGAN/blob/master/realesrgan/archs/srvgg_arch.py
+Architecture license: Real-ESRGAN-BSD-3-Clause.txt.
+
+Filename: 4xLSDIRCompactC3_fp32_opset17.onnx
+SHA-256: 1a1aff99fd02dbce6c93918fcd282cc5f4b753407b2f93bb93b0c2d13e9778de
+Compared with original PyTorch, independent Spandrel and ONNX ReferenceEvaluator.
+Also checked against the author's FP32 ONNX graph: weights and evaluated
+outputs are identical. Author graph SHA-256:
+d1c5ecd73213420608d2ca12b0f9270a1cce4a8ab9889c36f3cf0d5a98d6d720
+
+Runtime: NVEncC TensorRT FP16 at the native 4x scale, followed by Lanczos4
+only when the chosen final size differs. Optional second pass applies
+the same model twice; see Two-Pass-Graphs.txt.
+
+Hugging Face weight verification:
+Revision: 1262beb82b90401e3826912c3d4243c0babe1822
+File: 4xLSDIRCompactC3.safetensors
+SHA-256: 8828f49814650bf2a3fe3f347b126323e9e2f2b35eaff5d9bdb0a3e6f16fbd18
+Its 53 tensors exactly match the original params_ema after FP16 rounding.
+The app graph retains the unrounded original FP32 tensors.

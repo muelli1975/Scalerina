@@ -1,0 +1,9 @@
+The timeline control is reused from Christoph Mueller's TransCora (MIT):
+https://github.com/muelli1975/TransCora/blob/main/transcora/gui/slider.py
+The single-frame preview controls follow TransCora's PreviewWindow:
+https://github.com/muelli1975/TransCora/blob/main/transcora/gui/preview_window.py
+The included MIT license text is in TransCora-Theme-LICENSE.txt.
+
+VideoUpscale adds source-frame extraction with the bundled FFmpeg,
+an automatically fitted crop view, a movable fixed-ratio frame,
+time-range validation, and asynchronous loading with cancellation.

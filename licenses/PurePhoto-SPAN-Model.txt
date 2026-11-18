@@ -1,0 +1,36 @@
+PurePhoto SPAN (4x)
+Model author: starinspace
+https://github.com/starinspace/StarinspaceUpscale
+License: Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Author's model description:
+https://github.com/starinspace/StarinspaceUpscale#name-4xpurephoto-span
+Published inference model (bundled byte-for-byte, without conversion):
+https://github.com/starinspace/StarinspaceUpscale/releases/download/Models/4xPurePhoto-Span.onnx
+Filename: 4xPurePhoto-Span.onnx
+Size: 1717409 bytes
+SHA-256: c682871242f6b95775a824b6d17515ca0edf2768bed3c462e5daf093d91787d1
+
+Companion training checkpoint, inspected but not bundled:
+https://github.com/starinspace/StarinspaceUpscale/releases/download/Models/4xPurePhoto-Span.pth
+SHA-256: c689eec59771ed3eaffc10eea933c44fdb9131f83251c51c5bab4cae7c4d3bf2
+
+The published ONNX opset 14 graph retains the author's inference weights,
+RGB normalization, native 4x scale and final RGB clamp to [0, 1]. Its dynamic
+batch and spatial dimensions were checked on two non-square input shapes.
+ONNX ReferenceEvaluator and an independent PyTorch operator execution agreed
+within a maximum absolute error of 0.00000465. The single-pass file is unchanged.
+
+Runtime: NVEncC ONNX/TensorRT FP16 on full input frames. When required, the
+selected target size is applied by Lanczos4 after the complete model output.
+This photo-trained model is intended for relatively clean source material;
+the author highlights hair, fur and natural texture, preferably with a
+minimum of about 300 pixels on the shorter source side. Video quality and
+temporal stability still depend on the source and require practical testing.
+
+The optional two-pass composition applies this exact graph twice with shared
+unmodified weights and no intermediate resize, YUV conversion or video
+encoding. It retains the original graph's output clamps. See Two-Pass-Graphs.txt.
+This adapted graph is distributed under the same CC BY-SA 4.0 license.
+Neither numerical CPU validation nor export wiring tests measure GPU speed.

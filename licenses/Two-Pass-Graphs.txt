@@ -1,0 +1,68 @@
+Two-pass ONNX graphs for the optional second AI pass
+
+Each *_2pass.onnx applies the corresponding bundled original model twice.
+The two invocations share identical, unmodified weights and retain the
+original model's operators, normalization, precision and native scale.
+Between passes, float RGB is clamped to [0, 1], matching valid image values.
+There is no intermediate resizing, 8-bit quantization, YUV conversion or
+video encoding. NVEncC optionally performs the final Lanczos4 resize once
+after both model invocations, then encodes the selected MP4 quality once.
+
+The two-pass graphs retain the licenses and attribution of the original
+models. See the individual model notices in this directory for the authors,
+original download sources, checkpoint conversion notes and license terms.
+Composition performed with ONNX 1.23.2. Dynamic batch and image sizes remain
+supported. Original constants are represented as shared initializers.
+
+The native combined scale is 4x for 2x models, and 16x for 4x models.
+All eleven graphs passed the ONNX checker and matched separate evaluations
+of the original model twice using ONNX ReferenceEvaluator on two distinct
+non-square input shapes, batches 1 and 2 (maximum absolute difference 0).
+This numerical CPU validation does not measure NVIDIA TensorRT performance.
+
+Graph / original and composed SHA-256:
+
+liveaction: 2xLiveActionV1_SPAN_490000_2pass.onnx
+Original: bfa72f3c6347076aed140d0836cee30c27ea434c047beeaf9466469483836ecc
+Two-pass: 95677dea938a768f1b1533b4210265e11a679b76af4e018d00179174a9b966e6
+
+clearreality: 4x-ClearRealityV1_2pass.onnx
+Original: 58381c8df79457670dbb286d36921a044c506eacfe8826bbb6aefc644826f91a
+Two-pass: de11d98301e1e3b1a236ec2453d1f0c3a7356fa560b05e85d970c9c0a6efa8e2
+
+nomos: 4xNomos8k_span_otf_medium_fp32_opset17_2pass.onnx
+Original: 3e09f0b53df275d4f422fef95ea8c9f8379cd0e32ad1cd786798d95904553bac
+Two-pass: ecad047c13f5f7cc15c6a2b81dc25983a18956260db0495b40a79ea881265ca8
+
+nomos_strong: 4xNomos8k_span_otf_strong_fp32_opset17_2pass.onnx
+Original: 7e50aa41311aad9282bfd805b300aae783f173b9a4da4594498bb0c1f748efba
+Two-pass: 14ff86c9daf2a432b9283e132c92dceaa1279154d307281218a065ce40410283
+
+anisd: 2x_AniSD_G6i1_SPAN_215K_fp32_opset17_2pass.onnx
+Original: ccc3a73794c7f470d6103d1ad0a028db8433040ce94fae4300894e5aa6772d9a
+Two-pass: f3c23b5f397943ff7253027faad27084b21b93d05a9df6ba4b98ef66313a72ba
+
+nomos_uni: 2xNomosUni_compact_otf_medium_fp32_opset17_2pass.onnx
+Original: 30de4df0bf5a8f3c342775209da7918baa4c41e95838107e764ca7a5c0fce1d4
+Two-pass: 1c83d2de682ddc46706cd4451a81e1af0a6bc2d754da6a908c77df9ef958f19d
+
+real_general: realesr_general_x4v3_fp32_opset17_2pass.onnx
+Original: c660bdab673d0f964be76086d3cecf4f2a4f1adcc08c54ccd6d1cbe1b8a3c87e
+Two-pass: cfdb78fb63abce9ef0697def0186431580f74faf61b4ef5cc71f81f9cd86dd29
+
+real_wdn: realesr_general_wdn_x4v3_fp32_opset17_2pass.onnx
+Original: acf4ddb446cd38b93ad840cc52a4ec3782edf98dc9d6423d108663d05097b4f5
+Two-pass: 086f010c09c502ec3cf7484d4e996b951e056fddb30cc572dcd51ee30903b630
+
+openproteus: 2x_OpenProteus_Compact_i2_70K_fp32_opset17_2pass.onnx
+Original: 4728bb514e68e1df0837542001d8af2c7adc9a3c147f319d98ebeacbbf102dd4
+Two-pass: 1f68a3a437fc7da3090c0e1ec0d2a01d1f403e7d37bc0e4f8814a0083a8b5a91
+
+lsdir_c3: 4xLSDIRCompactC3_fp32_opset17_2pass.onnx
+Original: 1a1aff99fd02dbce6c93918fcd282cc5f4b753407b2f93bb93b0c2d13e9778de
+Two-pass: 0ee39ac6a60f5873f7c2f985823fa44e98836ab65beb89d6aff7fdc6cb06421a
+
+purephoto: 4xPurePhoto-Span_2pass.onnx
+Original: c682871242f6b95775a824b6d17515ca0edf2768bed3c462e5daf093d91787d1
+Two-pass: 7976192081ae8e05e4fb1302d404f029e6eeb4b37ed0efc4de0f9e046b773ffb
+

@@ -1,0 +1,26 @@
+Nomos8k SPAN OTF Medium (4x)
+Model author: Helaman
+https://openmodeldb.info/models/4x-Nomos8k-span-otf-medium
+Original checkpoint: https://drive.google.com/uc?confirm=1&export=download&id=1M1bgiMOuOoZkArB-JkKoZiDNoHlpar2X
+Checkpoint SHA-256: c1a4395b6d34ffa86b1c6e8a443d32ccaba7a53fabf600f7c17d804cc8156b46
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Changes: the original FP32 checkpoint was converted to ONNX opset 17 with
+Spandrel's SPAN implementation and PyTorch's ONNX exporter. Training-time
+convolution branches are fused for inference; dynamic batch, height and width
+are supported. Original weights and normalization are retained at FP32.
+The public ONNX export named fp32 contains weights already rounded to FP16;
+this bundled export avoids that extra rounding before TensorRT compilation.
+
+Filename: 4xNomos8k_span_otf_medium_fp32_opset17.onnx
+SHA-256: 3e09f0b53df275d4f422fef95ea8c9f8379cd0e32ad1cd786798d95904553bac
+
+FP32 ONNX reference outputs were compared with the original PyTorch model on
+two non-square input sizes; maximum absolute differences were below 0.0001.
+Runtime inference uses TensorRT FP16 on full input frames, then NVEncC
+Lanczos4 resizes the model's full 4x output to a fixed target when needed.
+Native output preserves the complete 4x result without a post-resize.
+H.264 High P5, 8-bit 4:2:0, selectable QVBR 18/20/22/28 (default 18).
+Actual NVIDIA inference and speed must
+be validated on a supported NVIDIA GPU.

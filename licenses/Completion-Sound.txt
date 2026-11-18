@@ -1,0 +1,11 @@
+Gemeinsamer Beendigungston der Programme von Christoph Müller.
+Unverändert aus TransCora übernommen; RestoRenate enthält dieselbe WAV-Datei.
+
+https://github.com/muelli1975/TransCora/blob/main/assets/ready.wav
+https://github.com/muelli1975/RestoRenate/blob/main/assets/ready.wav
+Git blob SHA-1: 260fb0d49982873a13dabd750b997448acb675ca
+SHA-256: 5eec8bd4c6cf509b57d2a0e39a87018f9523372112b5e66ded2f621f475c1119
+
+Die asynchrone Windows-Wiedergabe und der Systemton-Fallback entsprechen
+RestoRenates play_ready_sound(). Dessen MIT-Lizenz liegt unter
+RestoRenate-download_https-LICENSE.txt bei.

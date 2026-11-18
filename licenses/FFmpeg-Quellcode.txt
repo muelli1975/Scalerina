@@ -1,0 +1,13 @@
+FFmpeg 9.0.2 Essentials für Windows x64
+Die App verwendet ffmpeg.exe und ffprobe.exe aus dem unveränderten Archiv des Anbieters.
+
+Originalarchiv
+https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.7z
+
+Quellstand des Builds
+https://github.com/FFmpeg/FFmpeg/commit/946fcce07b
+https://github.com/FFmpeg/FFmpeg/archive/946fcce07b.tar.gz
+
+Build-Beschreibung und Bibliotheken mit Quellverweisen
+https://www.gyan.dev/ffmpeg/builds/#libraries
+https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2

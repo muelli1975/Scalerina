@@ -1,0 +1,381 @@
+"""Automatic, app-local preparation for the selected video processing methods."""
+from dataclasses import dataclass
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import ssl
+import tempfile
+import time
+from urllib.error import URLError
+from urllib.request import Request
+
+from download_https import open_download
+from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
+                    JobError, capture, check_cancel, edvr_model_name, tool)
+from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, CPU_DEVICE, EDVR_METHOD, GPU_DEVICE,
+                       LIVEACTION_MODEL, LSDIR_COMPACT_MODEL,
+                       NOMOS_MODEL, NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL, NVENC_ONNX_MODELS,
+                       NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL,
+                       PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL)
+
+DOWNLOADS = APP_DIR / "downloads"
+NVENC_ARCHIVE = "NVEncC_9.41_x64.7z"
+NVENC_URL = "https://github.com/rigaya/NVEnc/releases/download/9.41/" + NVENC_ARCHIVE
+NVENC_SHA = "718ce2084d45e56706149bb9cf5d96a5ea697c4c5f75a2f256ebf79918259da2"
+NVENC_SIZE = 284319314
+NVENC_ONNX_ARCHIVE = "nvenc_vpp_onnx_dlls_20260627.7z"
+NVENC_ONNX_URL = "https://github.com/rigaya/HWEnc-onnx-models/releases/download/20260627/" + NVENC_ONNX_ARCHIVE
+NVENC_ONNX_SHA = "ebdfdc855c45e9bee070fa0a79c9240f5477f5dc3bc94e4730dfb7cd4065b144"
+NVENC_ONNX_SIZE = 1872359145
+RELEASE_API = {
+    NVENC_URL: "https://api.github.com/repos/rigaya/NVEnc/releases/assets/747430281",
+    NVENC_ONNX_URL: "https://api.github.com/repos/rigaya/HWEnc-onnx-models/releases/assets/459483306",
+}
+NVENC_FILES = (NVENC_EXE,)
+NVENC_ONNX_FILES = (NVENC_EXE, "onnxruntime.dll", "onnxruntime_providers_cuda.dll",
+                    "onnxruntime_providers_shared.dll", "onnxruntime_providers_tensorrt.dll",
+                    "nvinfer_10.dll", "nvinfer_plugin_10.dll", "nvonnxparser_10.dll",
+                    "cudnn64_9.dll", "cudart64_12.dll", "cublas64_12.dll")
+
+
+@dataclass(frozen=True)
+class Weight:
+    path: str
+    size: int
+    sha256: str
+
+
+ONNX_WEIGHTS = {
+    "liveaction": Weight(LIVEACTION_MODEL, 1654748,
+                       "bfa72f3c6347076aed140d0836cee30c27ea434c047beeaf9466469483836ecc"),
+    "clearreality": Weight(CLEARREALITY_MODEL, 1904717,
+                       "58381c8df79457670dbb286d36921a044c506eacfe8826bbb6aefc644826f91a"),
+    # Original ONNX release, including the author's RGB output clamp.
+    "purephoto": Weight(PUREPHOTO_MODEL, 1717409,
+                       "c682871242f6b95775a824b6d17515ca0edf2768bed3c462e5daf093d91787d1"),
+    # Use the bundled export of the original FP32 checkpoint. The public
+    # "fp32" ONNX variant contains weights rounded to half precision.
+    "nomos": Weight(NOMOS_MODEL, 1718944,
+                 "3e09f0b53df275d4f422fef95ea8c9f8379cd0e32ad1cd786798d95904553bac"),
+    "nomos_strong": Weight(NOMOS_STRONG_MODEL, 1718952,
+                 "7e50aa41311aad9282bfd805b300aae783f173b9a4da4594498bb0c1f748efba"),
+    "anisd": Weight(ANISD_MODEL, 1656320,
+                 "ccc3a73794c7f470d6103d1ad0a028db8433040ce94fae4300894e5aa6772d9a"),
+    "nomos_uni": Weight(NOMOS_UNI_MODEL, 2409826,
+                 "30de4df0bf5a8f3c342775209da7918baa4c41e95838107e764ca7a5c0fce1d4"),
+    "lsdir_c3": Weight(LSDIR_COMPACT_MODEL, 2492916,
+                 "1a1aff99fd02dbce6c93918fcd282cc5f4b753407b2f93bb93b0c2d13e9778de"),
+    "real_general": Weight(REAL_GENERAL_MODEL, 4866436,
+                 "c660bdab673d0f964be76086d3cecf4f2a4f1adcc08c54ccd6d1cbe1b8a3c87e"),
+    "real_wdn": Weight(REAL_WDN_MODEL, 4866436,
+                 "acf4ddb446cd38b93ad840cc52a4ec3782edf98dc9d6423d108663d05097b4f5"),
+    "openproteus": Weight(OPENPROTEUS_MODEL, 2411181,
+                 "4728bb514e68e1df0837542001d8af2c7adc9a3c147f319d98ebeacbbf102dd4"),
+}
+
+
+ONNX_TWO_PASS_WEIGHTS = {
+    "liveaction": Weight(NVENC_ONNX_TWO_PASS_MODELS["liveaction"], 1665492,
+                     "95677dea938a768f1b1533b4210265e11a679b76af4e018d00179174a9b966e6"),
+    "clearreality": Weight(NVENC_ONNX_TWO_PASS_MODELS["clearreality"], 2076960,
+                     "de11d98301e1e3b1a236ec2453d1f0c3a7356fa560b05e85d970c9c0a6efa8e2"),
+    "purephoto": Weight(NVENC_ONNX_TWO_PASS_MODELS["purephoto"], 1728354,
+                     "7976192081ae8e05e4fb1302d404f029e6eeb4b37ed0efc4de0f9e046b773ffb"),
+    "nomos": Weight(NVENC_ONNX_TWO_PASS_MODELS["nomos"], 1734552,
+                     "ecad047c13f5f7cc15c6a2b81dc25983a18956260db0495b40a79ea881265ca8"),
+    "nomos_strong": Weight(NVENC_ONNX_TWO_PASS_MODELS["nomos_strong"], 1734559,
+                     "14ff86c9daf2a432b9283e132c92dceaa1279154d307281218a065ce40410283"),
+    "anisd": Weight(NVENC_ONNX_TWO_PASS_MODELS["anisd"], 1671731,
+                     "f3c23b5f397943ff7253027faad27084b21b93d05a9df6ba4b98ef66313a72ba"),
+    "nomos_uni": Weight(NVENC_ONNX_TWO_PASS_MODELS["nomos_uni"], 2418373,
+                     "1c83d2de682ddc46706cd4451a81e1af0a6bc2d754da6a908c77df9ef958f19d"),
+    "lsdir_c3": Weight(NVENC_ONNX_TWO_PASS_MODELS["lsdir_c3"], 2501463,
+                     "0ee39ac6a60f5873f7c2f985823fa44e98836ab65beb89d6aff7fdc6cb06421a"),
+    "real_general": Weight(NVENC_ONNX_TWO_PASS_MODELS["real_general"], 4881899,
+                     "cfdb78fb63abce9ef0697def0186431580f74faf61b4ef5cc71f81f9cd86dd29"),
+    "real_wdn": Weight(NVENC_ONNX_TWO_PASS_MODELS["real_wdn"], 4881895,
+                     "086f010c09c502ec3cf7484d4e996b951e056fddb30cc572dcd51ee30903b630"),
+    "openproteus": Weight(NVENC_ONNX_TWO_PASS_MODELS["openproteus"], 2420775,
+                     "1f68a3a437fc7da3090c0e1ec0d2a01d1f403e7d37bc0e4f8814a0083a8b5a91"),
+}
+
+
+def valid_size(path, size):
+    return path.is_file() and path.stat().st_size == size
+
+
+def hash_matches(path, expected, cancel):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while block := stream.read(4 * 2**20):
+            check_cancel(cancel)
+            digest.update(block)
+    return digest.hexdigest() == expected
+
+
+def download_progress(name, written, total, update):
+    amount = f"{written / 2**20:.1f}"
+    if total is not None:
+        amount += f" / {total / 2**20:.1f}"
+    update(written, total, f"{name} · {amount.replace('.', ',')} MiB geladen")
+
+
+def receive(url, partial, size, cancel, update, use_asset_api):
+    offset = partial.stat().st_size if size and partial.is_file() else 0
+    headers = {"User-Agent": "Scalerina/0.1", "Accept-Encoding": "identity"}
+    if offset:
+        headers["Range"] = f"bytes={offset}-"
+    if use_asset_api:
+        headers["Accept"] = "application/octet-stream"
+        headers["Cache-Control"] = "no-cache"
+        url = f"{RELEASE_API[url]}?video={time.time_ns()}"
+    with open_download(Request(url, headers=headers), timeout=30) as response:
+        status = response.getcode()
+        content_type = response.headers.get_content_type()
+        if content_type.startswith("text/") or content_type == "application/json":
+            raise OSError(f"Der Server liefert {content_type} anstelle der erwarteten Datei.")
+        declared = response.headers.get("Content-Length")
+        if status == 206:
+            value = response.headers.get("Content-Range", "")
+            match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", value)
+            if not match:
+                raise OSError("Der Server liefert einen ungültigen Downloadbereich.")
+            first, last, total = map(int, match.groups())
+            if not (first == offset <= last < total and (size is None or total == size)):
+                raise OSError("Der Server hat den angeforderten Downloadbereich nicht bestätigt.")
+            written, end = first, last + 1
+        elif status in (200, None):
+            written = 0
+            total = size
+            if total is None and declared is not None and declared.isdecimal():
+                total = int(declared)
+            end = total
+        else:
+            raise OSError(f"Unerwarteter HTTP-Status {status}.")
+        if declared is not None and end is not None and declared != str(end - written):
+            raise OSError("Der Server meldet eine abweichende Dateigröße.")
+
+        name = partial.name.removesuffix(".download")
+        tick = 0.0
+        with partial.open("ab" if written else "wb") as out:
+            while True:
+                check_cancel(cancel)
+                block = response.read(1024 * 1024)
+                if not block:
+                    break
+                if end is not None and written + len(block) > end:
+                    raise OSError("Der Download ist größer als erwartet.")
+                out.write(block)
+                written += len(block)
+                now = time.monotonic()
+                if now - tick >= 0.2:
+                    download_progress(name, written, total, update)
+                    tick = now
+    if end is not None and written != end:
+        raise OSError("Der Download ist unvollständig.")
+    download_progress(name, written, total, update)
+    return written, total
+
+
+def download(url, dest, expected, cancel, update, size=None):
+    check_cancel(cancel)
+    if dest.is_file() and (size is None or valid_size(dest, size)):
+        update(None, None, f"{dest.name} wird geprüft …")
+        if hash_matches(dest, expected, cancel):
+            return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    partial = dest.with_name(dest.name + ".download")
+    for attempt in range(3):
+        if size and partial.is_file() and partial.stat().st_size >= size:
+            if valid_size(partial, size) and hash_matches(partial, expected, cancel):
+                check_cancel(cancel)
+                partial.replace(dest)
+                return
+            partial.unlink()
+        update(None, None, f"{dest.name} wird geladen …")
+        try:
+            while True:
+                check_cancel(cancel)
+                written, size = receive(url, partial, size, cancel, update, url in RELEASE_API and attempt == 1)
+                if size is None or written == size:
+                    break
+            update(None, None, f"{dest.name} wird geprüft …")
+            if not hash_matches(partial, expected, cancel):
+                partial.unlink()
+                raise OSError("Die SHA-256-Prüfsumme stimmt nicht.")
+        except (OSError, http.client.HTTPException) as exc:
+            LOG.warning("Download %s · Versuch %s · %s", dest.name, attempt + 1, exc)
+            reason = exc.reason if isinstance(exc, URLError) else exc
+            tls_error = isinstance(reason, ssl.SSLCertVerificationError)
+            if tls_error and url not in RELEASE_API:
+                raise JobError(f"Windows konnte das Download-Zertifikat für {dest.name} nicht prüfen.") from exc
+            if attempt == 2:
+                message = "Windows konnte das Download-Zertifikat nicht prüfen." if tls_error else str(exc)
+                raise JobError(f"{dest.name} · {message}") from exc
+            update(None, None, f"Download wird erneut versucht ({attempt + 2}/3) …")
+            cancel.wait(0.8)
+            check_cancel(cancel)
+        else:
+            check_cancel(cancel)
+            partial.replace(dest)
+            return
+
+
+def tar_command():
+    if os.name == "nt":
+        command = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "tar.exe"
+        if command.is_file():
+            return str(command)
+        raise JobError("Windows stellt tar.exe für die portable Einrichtung nicht bereit.")
+    command = shutil.which("bsdtar")
+    if command:
+        return command
+    raise JobError("bsdtar fehlt.")
+
+
+def ffmpeg_ready():
+    if os.name == "nt" and (ROOT / "ffmpeg.7z").is_file():
+        return all((ROOT / "tools" / name).is_file() for name in ("ffmpeg.exe", "ffprobe.exe"))
+    try:
+        tool("ffmpeg")
+        tool("ffprobe")
+        return True
+    except JobError:
+        return False
+
+
+def install_ffmpeg(cancel, update):
+    if ffmpeg_ready():
+        return
+    target = ROOT / "tools"
+    archive = ROOT / "ffmpeg.7z"
+    if not archive.is_file():
+        raise JobError("Das enthaltene FFmpeg-Archiv fehlt. Die ZIP bitte vollständig entpacken.")
+    update(None, None, "Mitgeliefertes FFmpeg wird entpackt …")
+    with tempfile.TemporaryDirectory(prefix=".ffmpeg-", dir=ROOT) as directory:
+        folder = Path(directory)
+        member = "ffmpeg-9.0.2-essentials_build"
+        members = [member + "/bin/" + name for name in ("ffmpeg.exe", "ffprobe.exe")]
+        capture([tar_command(), "-xf", str(archive), "-C", str(folder), *members], cancel)
+        target.mkdir(exist_ok=True)
+        for name in members:
+            file = folder / name
+            file.replace(target / file.name)
+
+
+def nvenc_ready(folder, required):
+    return all((folder / name).is_file() for name in required)
+
+
+def unpack_nvenc(destination, required, archive, cancel, *, base=None):
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".nvenc-", dir=destination.parent) as directory:
+        stage = Path(directory) / destination.name
+        stage.mkdir()
+        capture([tar_command(), "-xf", str(archive), "-C", str(stage)], cancel)
+        if base is not None:
+            # The Windows ONNX loader looks beside the executable. Keep this
+            # bundle separate to retain the ONNX runtime's matching CUDA DLLs.
+            for source in (base / NVENC_EXE, *base.glob("*.dll")):
+                check_cancel(cancel)
+                target = stage / source.name
+                if target.exists():
+                    continue
+                try:
+                    os.link(source, target)
+                except OSError:
+                    shutil.copy2(source, target)
+        if not nvenc_ready(stage, required):
+            raise JobError(f"Im NVEncC-Archiv fehlen Laufzeitdateien: {archive.name}.")
+        check_cancel(cancel)
+        if nvenc_ready(destination, required):
+            return
+        backup = Path(directory) / "previous"
+        if destination.exists():
+            destination.rename(backup)
+        try:
+            stage.rename(destination)
+        except OSError:
+            if backup.exists() and not destination.exists():
+                backup.rename(destination)
+            raise
+
+
+def install_nvenc(cancel, update):
+    if nvenc_ready(NVENC_DIR, NVENC_FILES):
+        return
+    archive = DOWNLOADS / NVENC_ARCHIVE
+    download(NVENC_URL, archive, NVENC_SHA, cancel, update, NVENC_SIZE)
+    update(None, None, "NVEncC wird eingerichtet …")
+    unpack_nvenc(NVENC_DIR, NVENC_FILES, archive, cancel)
+    archive.unlink(missing_ok=True)
+
+
+def copy_bundled_model(weight, model, cancel, update):
+    source = ROOT / "bundled_models" / weight.path
+    if not source.is_file():
+        raise JobError(f"Das mitgelieferte Modell {weight.path} fehlt. Die ZIP bitte vollständig entpacken.")
+    check_cancel(cancel)
+    update(None, None, f"{weight.path} wird eingerichtet …")
+    model.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".model-", dir=model.parent) as directory:
+        stage = Path(directory) / weight.path
+        shutil.copyfile(source, stage)
+        if not valid_size(stage, weight.size) or not hash_matches(stage, weight.sha256, cancel):
+            raise JobError(f"Die Prüfsumme des mitgelieferten Modells {weight.path} stimmt nicht.")
+        check_cancel(cancel)
+        stage.replace(model)
+
+
+def edvr_weights():
+    manifest = ROOT / "bundled_models" / "edvr_weights.json"
+    if not manifest.is_file():
+        return {}
+    metadata = json.loads(manifest.read_text(encoding="utf-8"))
+    weights = {}
+    for entry in metadata:
+        size = entry["width"], entry["height"]
+        weights[size] = Weight(edvr_model_name(*size), entry["size"], entry["sha256"])
+    return weights
+
+
+def install_onnx_model(weight, cancel, update):
+    model = MODELS / "onnx" / weight.path
+    if not valid_size(model, weight.size) or not hash_matches(model, weight.sha256, cancel):
+        copy_bundled_model(weight, model, cancel, update)
+
+
+def install_nvenc_onnx(cancel, update):
+    if nvenc_ready(NVENC_ONNX_DIR, NVENC_ONNX_FILES):
+        return
+    archive = DOWNLOADS / NVENC_ONNX_ARCHIVE
+    download(NVENC_ONNX_URL, archive, NVENC_ONNX_SHA, cancel, update, NVENC_ONNX_SIZE)
+    update(None, None, "NVEncC · ONNX- und TensorRT-Laufzeit wird eingerichtet …")
+    unpack_nvenc(NVENC_ONNX_DIR, NVENC_ONNX_FILES, archive, cancel, base=NVENC_DIR)
+    archive.unlink(missing_ok=True)
+
+
+def provision(methods, cancel, update, *, second_pass=False, device=GPU_DEVICE, video=None):
+    weights = ONNX_TWO_PASS_WEIGHTS if second_pass else ONNX_WEIGHTS
+    for method in methods:
+        if method == EDVR_METHOD:
+            if device == CPU_DEVICE:
+                raise JobError("EDVR-M steht nur mit NVIDIA zur Verfügung.")
+            if video is None:
+                raise JobError("Für EDVR-M muss die Eingangsgröße ermittelt werden.")
+            models = edvr_weights()
+            weight = models.get((video.width, video.height))
+            if weight is None:
+                sizes = ", ".join(f"{w} × {h}" for w, h in models)
+                raise JobError(f"EDVR-M unterstützt in dieser Testversion {sizes} px. "
+                               f"Der vorbereitete Eingang hat {video.width} × {video.height} px.")
+        else:
+            weight = weights[method]
+        install_onnx_model(weight, cancel, update)
+    if device == GPU_DEVICE:
+        install_nvenc(cancel, update)
+        install_nvenc_onnx(cancel, update)

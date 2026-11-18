@@ -1,0 +1,16 @@
+ClearRealityV1 (4x SPAN)
+Model author: Kim2091
+https://openmodeldb.info/models/4x-ClearRealityV1
+License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+ONNX export distributed by yuvraj108c:
+https://huggingface.co/yuvraj108c/ComfyUI-Upscaler-Onnx
+Pinned source revision: 4b81f911b425479a7209b0a89c9493abfd661892
+Filename: 4x-ClearRealityV1.onnx
+SHA-256: 58381c8df79457670dbb286d36921a044c506eacfe8826bbb6aefc644826f91a
+
+VideoUpscale includes this ONNX export. Model weights are used
+as distributed. Inference uses TensorRT FP16 on full frames. The model produces
+4x resolution. Fixed target sizes use NVEncC Lanczos4 after model inference
+when needed; native output preserves the 4x result without a post-resize.

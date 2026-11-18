@@ -1,0 +1,654 @@
+"""Local video exports with NVEncC or CPU ONNX Runtime and FFmpeg."""
+from contextlib import ExitStack
+from dataclasses import dataclass, replace
+from fractions import Fraction
+from hashlib import sha256
+import json
+import logging
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+from workflows import (CPU_DEVICE, EDVR_FRAMES, EDVR_METHOD, GPU_DEVICE, METHODS,
+                       NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, model_name)
+from framing import FrameGeometry, frame_geometry
+
+ROOT = Path(__file__).resolve().parent
+APP_DIR = ROOT.parent if ROOT.name == "_internal" else ROOT
+MODELS = APP_DIR / "models"
+NVENC_DIR = APP_DIR / "backend" / "NVEncC-9.41"
+NVENC_ONNX_DIR = APP_DIR / "backend" / "NVEncC-ONNX-20260627"
+NVENC_EXE = "NVEncC64.exe"
+# Agreed NVENC export quality.
+NVENC_QVBR = 18
+QUALITY_LEVELS = {"Sehr hoch": 18, "Hoch": 20, "Ausgewogen": 22, "Kompakt": 28}
+ONNX_MATRICES = {"bt709", "smpte170m", "bt470bg", "bt2020nc"}
+WINDOWS = os.name == "nt"
+NO_WINDOW = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
+LOG = logging.getLogger("scalerina")
+NVENC_PROGRESS = re.compile(rb"(?<![\d/])(\d+)(?:/\d+)? frames: \d+(?:[.,]\d+)? fps,")
+FFMPEG_FRAMES = re.compile(rb"^frame=\s*(\d+)\r?$", re.MULTILINE)
+TENSORRT_FALLBACK = b"TensorRT provider is unavailable; falling back to CUDA"
+
+
+class JobError(RuntimeError):
+    pass
+
+
+class OnnxProviderError(JobError):
+    pass
+
+
+class Cancelled(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Video:
+    width: int
+    height: int
+    fps: Fraction
+    duration: float | None
+    stream_index: int
+    audio: bool
+    hdr: bool
+    interlaced: bool
+    native_frames: int | None = None
+    matrix: str | None = None
+    color_range: str | None = None
+    geometry: FrameGeometry | None = None
+
+    @property
+    def fps_arg(self):
+        return f"{self.fps.numerator}/{self.fps.denominator}"
+
+
+@dataclass(frozen=True)
+class ModelResult:
+    method: str
+    output: Path | None
+    seconds: float
+    error: str = ""
+    log: Path | None = None
+
+
+def tool(name):
+    local = ROOT / "tools" / (name + (".exe" if WINDOWS else ""))
+    path = str(local) if local.is_file() else shutil.which(name)
+    if not path:
+        raise JobError(f"{name} fehlt. Bitte die Programm-ZIP vollständig entpacken.")
+    return path
+
+
+def even(value):
+    return max(2, 2 * round(value / 2))
+
+
+def check_cancel(cancel):
+    if cancel.is_set():
+        raise Cancelled
+
+
+def subprocess_error(args, error):
+    if isinstance(error, bytes):
+        error = error.decode("utf-8", errors="replace")
+    LOG.error("%s: %s", args[0], error)
+    return JobError(f"{Path(args[0]).stem}: {(error or '').strip()[-700:] or 'Fehler bei der Ausführung.'}")
+
+
+def capture(args, cancel):
+    LOG.debug("%r", args)
+    with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          creationflags=NO_WINDOW, stdin=subprocess.DEVNULL) as process:
+        try:
+            while True:
+                check_cancel(cancel)
+                try:
+                    out, err = process.communicate(timeout=0.25)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            if process.returncode:
+                raise subprocess_error(args, err)
+            return out
+        except BaseException:
+            if process.poll() is None:
+                process.kill()
+                process.communicate()
+            raise
+
+
+def probe(path, cancel, count=False):
+    cmd = [tool("ffprobe"), "-v", "error", "-of", "json", "-show_streams", "-show_format"]
+    if count:
+        cmd += ["-count_packets"]
+    data = json.loads(capture(cmd + ["-i", str(path)], cancel))
+    streams = data.get("streams", [])
+    videos = [s for s in streams if s.get("codec_type") == "video"]
+    video = next((s for s in videos if not s.get("disposition", {}).get("attached_pic")), None)
+    if video is None:
+        raise JobError("Die Datei enthält keine abspielbare Videospur.")
+    width, height = video["width"], video["height"]
+    try:
+        sar = Fraction(video.get("sample_aspect_ratio", "1:1").replace(":", "/"))
+        if sar > 0:
+            width = even(width * sar)
+    except (ValueError, ZeroDivisionError):
+        pass
+    rotation = next((s["rotation"] for s in video.get("side_data_list", []) if "rotation" in s), 0)
+    if round(float(rotation)) % 180 == 90:
+        width, height = height, width
+    fps = None
+    for field in ("avg_frame_rate", "r_frame_rate"):
+        try:
+            fps = Fraction(video[field])
+        except (KeyError, ValueError, ZeroDivisionError):
+            continue
+        if 0 < fps <= 240:
+            break
+    if not fps or not 0 < fps <= 240:
+        raise JobError("Die Bildrate der Videospur konnte nicht ermittelt werden.")
+    duration = None
+    for value in (video.get("duration"), data.get("format", {}).get("duration")):
+        try:
+            seconds = float(value)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(seconds) and seconds > 0:
+            duration = seconds
+            break
+    # Pass whole, ordinary CFR files directly to NVDEC. Other inputs use the same
+    # FFmpeg timing, aspect ratio and rotation rules as the pipe input.
+    native_frames = None
+    if (len(videos) == 1 and video.get("pix_fmt") == "yuv420p"
+            and video.get("codec_name") in {"h264", "hevc", "av1", "vp9", "mpeg2video"}
+            and video.get("sample_aspect_ratio") in {None, "1:1"}
+            and float(rotation) % 360 == 0 and width % 2 == height % 2 == 0):
+        try:
+            native_count = int(video["nb_frames"])
+            if (native_count > 0 and Fraction(video["r_frame_rate"]) == fps
+                    and abs(float(video.get("start_time", 0))) < 0.0005
+                    and duration is not None and abs(duration * fps - native_count) < 1):
+                native_frames = native_count
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            pass
+    video_info = Video(
+        even(width), even(height), fps, duration, video["index"],
+        any(s.get("codec_type") == "audio" for s in streams),
+        video.get("color_transfer") in {"smpte2084", "arib-std-b67"}
+        or any("DOVI" in s.get("side_data_type", "") for s in video.get("side_data_list", [])),
+        video.get("field_order") in {"tt", "bb", "tb", "bt"},
+        native_frames,
+        video.get("color_space"),
+        video.get("color_range"),
+    )
+    return (video_info, int(video.get("nb_read_packets", 0))) if count else video_info
+
+
+def ffmpeg(*args):
+    return [tool("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *map(str, args)]
+
+
+def prepare_video(video, framing=None):
+    if framing is None or framing.ratio is None:
+        return video
+    try:
+        geometry = frame_geometry(video.width, video.height, framing)
+    except ValueError as exc:
+        raise JobError(str(exc)) from exc
+    changed = geometry.crop is not None or (geometry.width, geometry.height) != (video.width, video.height)
+    return replace(video, width=geometry.width, height=geometry.height, geometry=geometry,
+                   native_frames=None if changed else video.native_frames)
+
+
+def decode_filters(video):
+    geometry = video.geometry
+    width, height = ((geometry.source_width, geometry.source_height) if geometry and geometry.crop
+                     else (video.width, video.height))
+    filters = [f"scale={width}:{height}:flags=lanczos:out_color_matrix=bt709:out_range=tv", "setsar=1"]
+    if geometry and geometry.crop:
+        filters.append("crop=" + ":".join(map(str, geometry.crop)))
+    return ",".join([*filters, f"fps={video.fps_arg}", "format=yuv420p",
+                     "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=limited"])
+
+
+def preview_frame(source, video, seconds, cancel):
+    check_cancel(cancel)
+    scale = min(1, 1100 / video.width, 750 / video.height)
+    width, height = max(1, round(video.width * scale)), max(1, round(video.height * scale))
+    return capture(ffmpeg("-filter_threads", "1", "-ss", f"{seconds:.9f}", "-threads", "1", "-i", source,
+                          "-map", f"0:{video.stream_index}",
+                          "-an", "-frames:v", "1", "-vf", f"scale={width}:{height}:flags=lanczos,setsar=1,format=rgb24",
+                          "-c:v", "png", "-threads", "1", "-f", "image2pipe", "pipe:1"), cancel)
+
+
+def verify_video(dest, video, size, frames, cancel):
+    result, actual = probe(dest, cancel, count=True)
+    differences = []
+    if (result.width, result.height) != size:
+        differences.append(f"Auflösung {result.width} × {result.height} statt {size[0]} × {size[1]} px")
+    if actual != frames:
+        differences.append(f"{actual} statt {frames} Frames")
+    if result.fps != video.fps:
+        differences.append(f"Bildrate {result.fps} statt {video.fps} fps")
+    if differences:
+        raise JobError("Exportprüfung fehlgeschlagen: " + "; ".join(differences) + ".")
+    return result
+
+
+def attach_audio(source_video, original, video, start, duration, dest, cancel):
+    inputs = ["-i", str(source_video)]
+    output = ["-map", "0:v:0", "-c:v", "copy"]
+    if video.audio:
+        inputs += ["-ss", f"{start:.9f}", "-i", str(original)]
+        output += ["-map", "1:a?", "-c:a", "aac", "-b:a", "192k"]
+    capture(ffmpeg(*inputs, *output,
+                   "-t", f"{duration:.9f}", "-movflags", "+faststart", dest), cancel)
+
+
+def report_frames(update, method, done, total, started, stage="", approximate=False, start_frame=0,
+                  *, device=GPU_DEVICE):
+    remaining = None
+    if started is not None and total and start_frame < done < total:
+        remaining = (total - done) * (time.monotonic() - started) / (done - start_frame)
+    count = f"{done} Frames"
+    if total:
+        mark = "ca. " if approximate else ""
+        count = f"{done} / {mark}{total} Frames"
+    label = f"{model_name(method, device)} · {count}"
+    if stage:
+        label += f" · {stage}"
+    update(done, total, label, remaining)
+
+
+def finish_export(encoded, source, video, start, frames, size, target, cancel, update, method, started,
+                  *, device=GPU_DEVICE):
+    report_frames(update, method, frames, frames, started, "MP4 wird gespeichert …", device=device)
+    attach_audio(encoded, source, video, start, frames / video.fps, target, cancel)
+    result = verify_video(target, video, size, frames, cancel)
+    if result.audio != video.audio:
+        raise JobError("Die Tonspur fehlt in der Ausgabe.")
+    check_cancel(cancel)
+
+
+def stop_process(process):
+    if process.poll() is None:
+        process.kill()
+    process.wait()
+
+
+def estimated_frames(video, start, duration):
+    if video.duration is not None:
+        length = video.duration - start
+        if duration is not None:
+            length = min(length, duration)
+    else:
+        length = duration
+    return max(1, round(length * video.fps)) if length is not None else None
+
+
+def edvr_model_name(width, height):
+    return f"edvrm_x4_{width}x{height}_frames5.onnx"
+
+
+def check_onnx_provider(output, method):
+    if TENSORRT_FALLBACK in output:
+        details = next(line for line in output.splitlines() if TENSORRT_FALLBACK in line)
+        LOG.error("%s", details.decode("utf-8", "replace"))
+        raise OnnxProviderError(f"NVEncC konnte TensorRT für {METHODS[method].name} nicht aktivieren. Details stehen im Exportprotokoll.")
+
+
+def run_nvenc(source, video, start, duration, size, encoded, work, cancel, update, started, native, *,
+              method, quality=NVENC_QVBR, native_size=False, passes=1):
+    width, height = size
+    temporal = method == EDVR_METHOD
+    if temporal:
+        onnx_model = edvr_model_name(video.width, video.height)
+    else:
+        onnx_model = (NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS)[method]
+    backend = NVENC_ONNX_DIR
+    name = backend / NVENC_EXE
+    color = ["--colorrange", "auto", "--colormatrix", "auto", "--colorprim", "auto", "--transfer", "auto"]
+    # NVEncC's AV reader otherwise estimates and rounds rates to nearby common
+    # values, even after FFmpeg has created a CFR pipe. Pin the exact rate that
+    # the decoder and final verification use (9.41 forwards --fps as an override).
+    reader = ["--avhw", "--fps", video.fps_arg, "--avsync", "forcecfr", "-i", str(source)]
+    if not native:
+        reader = ["--avsw", "rawvideo", "--input-format", "matroska", "--fps", video.fps_arg,
+                  "--avsync", "forcecfr", "-i", "-"]
+        color = ["--colorrange", "limited", "--colormatrix", "bt709", "--colorprim", "bt709", "--transfer", "bt709"]
+    matrix = (video.matrix or ("bt709" if video.height >= 720 else "smpte170m")) if native else "bt709"
+    signal_range = "full" if native and video.color_range == "pc" else "limited"
+    color[1], color[3] = signal_range, matrix
+    cache = MODELS / "tensorrt" / "nvenc-onnx"
+    cache.mkdir(parents=True, exist_ok=True)
+    model = os.path.relpath(MODELS / "onnx" / onnx_model, backend)
+    resize = "" if native_size else f",out_res={width}x{height},resize={ONNX_RESIZE[method]}"
+    window = f",frames={EDVR_FRAMES}" if temporal else ""
+    vpp = ["--vpp-onnx", f"model={model},provider=tensorrt,prec=fp16,"
+           f"colormatrix={matrix},colorrange={signal_range}{window}{resize}",
+           "--vpp-onnx-cache-dir", str(cache)]
+    args = [str(name), *reader, *vpp,
+            "--codec", "h264", "--profile", "high", "--output-depth", "8", "--preset", "p5",
+            "--qvbr", str(quality), "--sar", "1:1", *color,
+            "--log-opt", "color=off", "-o", str(encoded)]
+    total = video.native_frames if native else estimated_frames(video, start, duration)
+    report_frames(update, method, 0, total, started, "NVDEC" if native else "FFmpeg-Eingabe", approximate=not native)
+    progress_log = work / "nvenc.log"
+    with ExitStack() as stack:
+        logger = stack.enter_context(progress_log.open("wb"))
+        progress = stack.enter_context(progress_log.open("rb"))
+        decoder = None
+        input_stream = subprocess.DEVNULL
+        if not native:
+            decode_log = stack.enter_context((work / "decode.log").open("w+b"))
+            limit = ["-t", f"{duration:.9f}"] if duration is not None else []
+            filters = decode_filters(video)
+            # Carry matrix and range to the decoder, including on SD sources.
+            decode = ffmpeg("-xerror", "-progress", "pipe:2", "-ss", f"{start:.9f}", "-i", source,
+                            *limit, "-map", f"0:{video.stream_index}", "-an", "-vf", filters,
+                            "-c:v", "rawvideo", "-f", "matroska", "pipe:1")
+            LOG.debug("%r", decode)
+            decoder = subprocess.Popen(decode, stdout=subprocess.PIPE, stderr=decode_log,
+                                       stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+            stack.callback(stop_process, decoder)
+            input_stream = stack.enter_context(decoder.stdout)
+        LOG.info("MP4 · H.264 High (NVENC P5, QVBR %d) · 8 Bit 4:2:0", quality)
+        LOG.debug("%r", args)
+        encoder = subprocess.Popen(args, stdin=input_stream, stdout=logger, stderr=logger,
+                                   cwd=backend, creationflags=NO_WINDOW)
+        stack.callback(stop_process, encoder)
+        if decoder is not None:
+            input_stream.close()
+        tail = b""
+        previous = 0
+        sample_time, sample_frame = started, 0
+        setup_shown = False
+        while encoder.poll() is None:
+            check_cancel(cancel)
+            data = tail + progress.read(64 * 1024)
+            tail = data[-256:]
+            check_onnx_provider(data, method)
+            if not setup_shown and b"building/loading TensorRT engine" in data:
+                setup_shown = True
+                report_frames(update, method, 0, total, None, "TensorRT-Engine wird vorbereitet …", approximate=not native)
+            done = max((int(match[1]) for match in NVENC_PROGRESS.finditer(data)), default=0)
+            if done > previous:
+                if previous == 0:
+                    sample_time, sample_frame = time.monotonic(), done
+                previous = done
+                count = max(done, total) if total is not None else None
+                report_frames(update, method, done, count, sample_time, approximate=not native, start_frame=sample_frame)
+            cancel.wait(0.2)
+        check_cancel(cancel)
+        recent = progress_log.read_bytes()
+        check_onnx_provider(recent, method)
+        if encoder.returncode:
+            raise subprocess_error(args, recent)
+        # Keep the actual encoder summary and filter in the regular export log.
+        lines = recent.replace(b"\r", b"\n").splitlines()
+        LOG.debug("NVEncC\n%s", b"\n".join(line for line in lines if not NVENC_PROGRESS.search(line)).decode("utf-8", "replace"))
+        if decoder is None:
+            return video.native_frames
+        while decoder.poll() is None:
+            check_cancel(cancel)
+            cancel.wait(0.1)
+        decode_log.seek(0)
+        decoded = decode_log.read()
+        if decoder.returncode:
+            raise subprocess_error(decode, decoded)
+        frames = FFMPEG_FRAMES.findall(decoded)
+        if not frames or int(frames[-1]) == 0:
+            raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
+        return int(frames[-1])
+
+
+def export_nvenc(source, video, start, duration, size, target, work, cancel, update, *,
+                 method, quality=NVENC_QVBR, native_size=False, passes=1):
+    encoded = work / "nvenc.mp4"
+    started = time.monotonic()
+    try:
+        supported_matrix = video.matrix in ONNX_MATRICES | {None}
+        if start == 0 and duration is None and video.native_frames and supported_matrix:
+            try:
+                frames = run_nvenc(source, video, start, duration, size, encoded, work, cancel, update, started,
+                                   True, method=method, quality=quality, native_size=native_size, passes=passes)
+                finish_export(encoded, source, video, start, frames, size, target, cancel, update, method, started)
+                return frames
+            except OnnxProviderError:
+                raise
+            except JobError as exc:
+                LOG.warning("NVDEC-Direkteingabe · %s · erneuter Versuch mit FFmpeg-Eingabe", exc)
+                encoded.unlink(missing_ok=True)
+                target.unlink(missing_ok=True)
+                started = time.monotonic()
+        frames = run_nvenc(source, video, start, duration, size, encoded, work, cancel, update, started,
+                           False, method=method, quality=quality, native_size=native_size, passes=passes)
+        finish_export(encoded, source, video, start, frames, size, target, cancel, update, method, started)
+        return frames
+    finally:
+        encoded.unlink(missing_ok=True)
+
+
+def export_cpu(source, video, start, duration, size, target, work, cancel, update, *,
+               method, quality=NVENC_QVBR, passes=1):
+    weights = NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS
+    model = MODELS / "onnx" / weights[method]
+    factor = METHODS[method].scale ** passes
+    model_width, model_height = video.width * factor, video.height * factor
+    limit = ["-t", f"{duration:.9f}"] if duration is not None else []
+    rgb_filter = ("scale=flags=accurate_rnd:in_color_matrix=bt709:in_range=tv:out_range=pc,"
+                  "format=rgb48le")
+    decode = ffmpeg("-xerror", "-progress", "pipe:2", "-ss", f"{start:.9f}", "-i", source,
+                    *limit, "-map", f"0:{video.stream_index}", "-an",
+                    "-vf", f"{decode_filters(video)},{rgb_filter}", "-c:v", "rawvideo",
+                    "-f", "rawvideo", "pipe:1")
+    python = Path(sys.executable).with_name("python.exe") if WINDOWS else Path(sys.executable)
+    infer = [str(python), "-u", str(ROOT / "cpu_inference.py"), str(model), str(video.width),
+             str(video.height), str(model_width), str(model_height)]
+    to_yuv = (f"scale={size[0]}:{size[1]}:flags=lanczos+accurate_rnd:in_range=pc:"
+              "out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1")
+    encoded = work / "cpu.mp4"
+    encode = ffmpeg("-xerror", "-f", "rawvideo", "-pixel_format", "rgb48le", "-video_size",
+                    f"{model_width}x{model_height}", "-framerate", video.fps_arg, "-i", "pipe:0",
+                    "-an", "-vf", to_yuv, "-c:v", "libx264", "-preset", "medium", "-crf", quality,
+                    "-profile:v", "high", "-colorspace", "bt709", "-color_range", "tv",
+                    "-color_primaries", "bt709", "-color_trc", "bt709", encoded)
+    total = estimated_frames(video, start, duration)
+    report_frames(update, method, 0, total, None, "CPU-Modell wird geladen …", approximate=True,
+                  device=CPU_DEVICE)
+    LOG.info("MP4 · H.264 High (libx264, CRF %d) · 8 Bit 4:2:0", quality)
+    started = time.monotonic()
+    with ExitStack() as stack:
+        processes = []
+        for stage, args in (("decode", decode), ("onnx-cpu", infer), ("encode", encode)):
+            log_path = work / f"{stage}.log"
+            log_stream = stack.enter_context(log_path.open("wb"))
+            stdin = processes[-1][0].stdout if processes else subprocess.DEVNULL
+            LOG.debug("%r", args)
+            process = subprocess.Popen(args, stdin=stdin, stderr=log_stream,
+                stdout=subprocess.DEVNULL if stage == "encode" else subprocess.PIPE, creationflags=NO_WINDOW)
+            stack.callback(stop_process, process)
+            processes.append((process, args, log_path))
+            if stdin != subprocess.DEVNULL:
+                stdin.close()
+        progress = stack.enter_context((work / "onnx-cpu.log").open("rb"))
+        tail = b""
+        last_done = -1
+        sample_time, sample_frame = None, 0
+        while any(process.poll() is None for process, _, _ in processes):
+            check_cancel(cancel)
+            data = tail + progress.read(64 * 1024)
+            ready = b"model_ready=1" in data
+            tail = data[-64:]
+            done = max((int(n) for n in FFMPEG_FRAMES.findall(data)), default=0)
+            if done > last_done and (ready or done):
+                last_done = done
+                if done and sample_time is None:
+                    sample_time, sample_frame = time.monotonic(), done
+                count = max(done, total) if total is not None else None
+                report_frames(update, method, done, count, sample_time, "CPU", approximate=True,
+                              start_frame=sample_frame, device=CPU_DEVICE)
+            cancel.wait(0.1)
+        check_cancel(cancel)
+        for index in (2, 1, 0):
+            process, args, log_path = processes[index]
+            if process.returncode:
+                raise subprocess_error(args, log_path.read_bytes())
+        input_counts = FFMPEG_FRAMES.findall(processes[0][2].read_bytes())
+        model_counts = FFMPEG_FRAMES.findall(processes[1][2].read_bytes())
+        if not input_counts or int(input_counts[-1]) == 0:
+            raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
+        frames = int(input_counts[-1])
+        if not model_counts or int(model_counts[-1]) != frames:
+            raise JobError("Die CPU-Verarbeitung hat nicht alle Eingabeframes ausgegeben.")
+    finish_export(encoded, source, video, start, frames, size, target, cancel, update, method, started,
+                  device=CPU_DEVICE)
+    return frames
+
+
+def commit_result(temp, output, source_stem, method, height, *, passes=1):
+    digest = sha256(source_stem.casefold().encode("utf-8")).hexdigest()
+    encoded = source_stem.encode("utf-8")
+    stem = source_stem if len(encoded) <= 180 else encoded[:168].decode("utf-8", "ignore") + "-" + digest[:10]
+    pattern = re.compile(rf"{re.escape(stem.casefold())}_([0-9]{{2,}})(?:_[a-z0-9.-]+)*")
+
+    def next_number():
+        return 1 + max((int(match[1]) for path in output.iterdir() if path.suffix.lower() == ".mp4"
+                        and (match := pattern.fullmatch(path.stem.casefold())) and path.is_file()), default=0)
+
+    number = next_number()
+    for _ in range(100_000):
+        reservation = output / f".scalerina-{digest[:20]}-{number}.lock"
+        try:
+            reservation.mkdir()
+        except FileExistsError:
+            number += 1
+            continue
+        try:
+            current = next_number()
+            if current > number:
+                number = current
+                continue
+            pass_label = "-2Pass" if passes == 2 else ""
+            target = output / f"{stem}_{number:02d}_{METHODS[method].filename_label}{pass_label}_{height}p.mp4"
+            if WINDOWS:
+                temp.rename(target)
+            else:
+                os.link(temp, target)
+                temp.unlink()
+            return target
+        except FileExistsError:
+            number += 1
+        finally:
+            reservation.rmdir()
+    raise JobError("Für dieses Video ist keine freie Dateinummer verfügbar.")
+
+
+def output_size(video, height):
+    ratio = video.geometry.ratio if video.geometry else Fraction(video.width, video.height)
+    if height in {"2×", "4×"}:
+        choice = height
+        scale = 2 if height == "2×" else 4
+        height = video.height * scale
+        width = even(height * ratio)
+        if width > 4096 or height > 4096:
+            raise JobError(f"{choice} ergibt {width} × {height} px. H.264 mit NVENC unterstützt "
+                           "höchstens 4096 × 4096 px. Bitte eine kleinere Zielgröße wählen.")
+    else:
+        if not isinstance(height, int):
+            raise JobError("Bitte eine gültige Zielgröße auswählen.")
+        if height <= video.height:
+            raise JobError(f"Die Zielhöhe muss über der Eingangshöhe von {video.height} px liegen.")
+        width = even(height * ratio)
+    if not (64 <= width <= 4096 and 64 <= height <= 4096):
+        raise JobError("Die Ausgabegröße liegt außerhalb von 64–4096 px je Seite.")
+    return width, height
+
+
+def second_pass_available(video, size, method):
+    if method == EDVR_METHOD:
+        return False
+    scale = METHODS[method].scale
+    # Target sizes are height-based. Codec rounding of the width alone must
+    # not activate another AI pass when the native output already covers it.
+    return size[1] > video.height * scale
+
+
+def inspect_export(source, height, start, duration, cancel, *, framing=None):
+    if not source.is_file():
+        raise JobError("Bitte eine vorhandene Videodatei auswählen.")
+    if start < 0 or not math.isfinite(start) or (duration is not None and
+       (duration <= 0 or not math.isfinite(duration))):
+        raise JobError("Startzeit und Länge des Ausschnitts prüfen.")
+    video = probe(source, cancel)
+    if video.hdr or video.interlaced:
+        raise JobError("Diese Testversion verarbeitet progressive SDR-Videos. HDR und Halbbildmaterial bitte vorab umwandeln.")
+    if video.duration is not None and start >= video.duration:
+        raise JobError("Die Startzeit liegt hinter dem Videoende.")
+    video = prepare_video(video, framing)
+    return video, output_size(video, height)
+
+
+def run_job(source, output, methods, height, start, duration, cancel, update, on_start, on_result,
+            media=None, *, quality=NVENC_QVBR, second_pass=False, framing=None, device=GPU_DEVICE):
+    if quality not in QUALITY_LEVELS.values():
+        raise JobError("Bitte eine gültige Videoqualität auswählen.")
+    unknown = set(methods) - METHODS.keys()
+    if unknown:
+        raise JobError(f"Unbekanntes Verfahren: {', '.join(sorted(unknown))}.")
+    if not methods:
+        raise JobError("Bitte ein Verfahren auswählen.")
+    if device not in {CPU_DEVICE, GPU_DEVICE}:
+        raise JobError("Bitte ein gültiges Verarbeitungsgerät auswählen.")
+    if device == CPU_DEVICE and any(method not in NVENC_ONNX_MODELS for method in methods):
+        raise JobError("Dieses Verfahren steht nur mit NVIDIA zur Verfügung.")
+    video, size = media or inspect_export(source, height, start, duration, cancel, framing=framing)
+    size = output_size(video, height)
+    if video.geometry:
+        LOG.info("Seitenverhältnis %s · vorbereitet %d × %d px · Beschnitt %s",
+                 video.geometry.ratio, video.width, video.height, video.geometry.crop or "ohne")
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".scalerina-", dir=output) as tmp:
+        work = Path(tmp).resolve()
+        result = work / "result.mp4"
+        for method in methods:
+            check_cancel(cancel)
+            started = time.monotonic()
+            on_start(method)
+            try:
+                passes = 2 if second_pass and second_pass_available(video, size, method) else 1
+                scale = METHODS[method].scale ** passes
+                pass_label = "2 KI-Durchläufe" if passes == 2 else "1 KI-Durchlauf"
+                LOG.info("%s · %s · %d × %d → %d × %d → %d × %d px",
+                         model_name(method, device), pass_label, video.width, video.height,
+                         video.width * scale, video.height * scale, *size)
+                job_update = update
+                if passes == 2:
+                    def job_update(done, total, message, *estimate):
+                        update(done, total, message + " · 2 KI-Durchläufe", *estimate)
+                if device == CPU_DEVICE:
+                    frames = export_cpu(source, video, start, duration, size, result, work, cancel, job_update,
+                                        method=method, quality=quality, passes=passes)
+                else:
+                    frames = export_nvenc(source, video, start, duration, size, result, work, cancel, job_update,
+                                          method=method, quality=quality, passes=passes,
+                                          native_size=size == (video.width * scale, video.height * scale))
+                dest = commit_result(result, output, source.stem, method, size[1], passes=passes)
+            except (JobError, OSError, ValueError) as exc:
+                LOG.exception("Modell %s", method)
+                on_result(ModelResult(method, None, time.monotonic() - started, str(exc)))
+            else:
+                elapsed = time.monotonic() - started
+                throughput = frames / elapsed
+                LOG.info("%s · %d Frames · %.2f s · %.2f Export-FPS · %.2f× Echtzeit",
+                         model_name(method, device), frames, elapsed, throughput, throughput / video.fps)
+                on_result(ModelResult(method, dest, elapsed))
+            finally:
+                result.unlink(missing_ok=True)

@@ -1,0 +1,24 @@
+AniSD G6i1 SPAN 215K (2x)
+Model author: Sirosky
+https://openmodeldb.info/models/2x-AniSD-Suite
+https://github.com/Sirosky/Upscale-Hub/releases/tag/AniSD-RealPLKSR
+License: Creative Commons Attribution-NonCommercial 4.0 International
+https://creativecommons.org/licenses/by-nc/4.0/
+
+Original checkpoint:
+https://github.com/Sirosky/Upscale-Hub/releases/download/AniSD/2x_AniSD_G6i1_SPAN_215K.pth
+Checkpoint SHA-256: 424d51a7882e8de2cce420372e46e219527eb52017314473e92753bc8e75ac7c
+
+Changes: converted from original FP32 weights with Spandrel 0.4.2 and
+PyTorch 2.10.0, ONNX opset 17 (legacy exporter, dynamo=False). Training-time
+convolution branches are fused for inference. Original no_norm flag is
+retained. Dynamic batch, input height and input width are supported.
+Filename: 2x_AniSD_G6i1_SPAN_215K_fp32_opset17.onnx
+SHA-256: ccc3a73794c7f470d6103d1ad0a028db8433040ce94fae4300894e5aa6772d9a
+
+Compared with original unfused/fused PyTorch and independent ONNX reference
+outputs on non-square inputs with batches 1 and 2, max absolute error < 0.000003.
+TensorRT FP16 inference uses the complete input frame and original 2x scale.
+Fixed target sizes use NVEncC Lanczos4 after model inference when needed.
+Native output preserves the complete 2x result without a post-resize.
+Actual NVIDIA inference and speed require a supported NVIDIA GPU.
