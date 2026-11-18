@@ -27,6 +27,7 @@ def verify_nvenc_quality(source, work, cancel):
                       quality=QUALITY_LEVELS[label], native_size=True)
         args = launch.call_args.args[0]
         assert args[args.index("--qvbr") + 1] == qvbr, (label, args)
+        assert args[args.index("--preset") + 1] == "p5", args
     print("NVENC command verified for all four quality levels.")
 
 
