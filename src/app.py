@@ -421,7 +421,7 @@ class App:
         self.method_labels = {
             model_name(method, device): method for method in METHODS
         }
-        self.method_combo.configure(values=tuple(self.method_labels))
+        self.method_combo.configure(values=tuple(self.method_labels), height=len(self.method_labels))
         labels = {method: name for name, method in self.method_labels.items()}
         if key not in labels:
             key = next((method for method, item in METHODS.items()

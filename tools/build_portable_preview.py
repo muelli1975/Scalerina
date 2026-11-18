@@ -94,6 +94,8 @@ try:
     app = App(root)
     assert app.device.get() == GPU_DEVICE, app.device.get()
     assert set(app.method_labels.values()) == set(METHODS), app.method_labels
+    assert app.method_combo["values"] == tuple(app.method_labels)
+    assert int(app.method_combo["height"]) == len(METHODS)
     assert app.methods() == ("purephoto",), app.methods()
     assert not app.full.get()
     assert app.start.get() == "00:00:00", app.start.get()
@@ -101,8 +103,10 @@ try:
     assert str(app.length_entry.cget("state")) == "normal"
     app.device.set(CPU_DEVICE)
     assert set(app.method_labels.values()) == set(METHODS), app.method_labels
+    assert app.method_combo["values"] == tuple(app.method_labels)
+    assert int(app.method_combo["height"]) == len(METHODS)
     assert app.methods() == ("purephoto",), app.methods()
-    print("Packaged GUI started; all 11 methods, NVIDIA default and 10-second test clip verified.")
+    print("Packaged GUI verified all methods fit in the dropdown, NVIDIA default and 10-second test clip.")
 finally:
     root.destroy()
 """], cwd=application, check=True)
