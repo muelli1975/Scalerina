@@ -12,7 +12,7 @@ Der CPU-Export mit ONNX Runtime und das zeitliche Upscaling mit EDVR-M sind in E
 
 ## Verarbeitung
 
-Bild und Ton werden lokal verarbeitet. Beim ersten NVIDIA-Export richtet die App die benötigten Laufzeitdateien ein. Für den CPU-Pfad ist eine Windows-Prüfung in GitHub Actions vorgesehen.
+Bild und Ton werden lokal verarbeitet. Beim ersten NVIDIA-Export richtet die App die benötigten Laufzeitdateien ein. GitHub Actions prüft den CPU-Export unter Windows mit einem automatisch erzeugten Testclip.
 
 ## Modelle und Laufzeiten
 

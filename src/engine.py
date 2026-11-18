@@ -497,7 +497,10 @@ def export_cpu(source, video, start, duration, size, target, work, cancel, updat
                               start_frame=sample_frame, device=CPU_DEVICE)
             cancel.wait(0.1)
         check_cancel(cancel)
-        for index in (2, 1, 0):
+        # A substantive model error can also make FFmpeg report an empty input.
+        # Prefer the model diagnostic, unless FFmpeg closed the output pipe.
+        model_failed = processes[1][0].returncode == 1
+        for index in ((1, 0, 2) if model_failed else (2, 0, 1)):
             process, args, log_path = processes[index]
             if process.returncode:
                 raise subprocess_error(args, log_path.read_bytes())

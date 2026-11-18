@@ -12,7 +12,7 @@ CPU export with ONNX Runtime and temporal upscaling with EDVR-M are under develo
 
 ## How it works
 
-Input video and audio are processed on the computer running the app. The first NVIDIA export prepares the required runtime files. For development, A Windows GitHub Actions check is being prepared for the CPU path.
+Input video and audio are processed on the computer running the app. The first NVIDIA export prepares the required runtime files. For development, GitHub Actions runs the Windows CPU export check against a generated video.
 
 ## Model and runtime licenses
 
