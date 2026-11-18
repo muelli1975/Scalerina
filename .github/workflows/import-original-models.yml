@@ -1,0 +1,22 @@
+name: Import verified original model assets
+
+on:
+  push:
+    branches: [import-original-models-20261118]
+    paths:
+      - '.github/workflows/import-original-models.yml'
+
+permissions:
+  contents: write
+  statuses: write
+
+jobs:
+  import-models:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - name: Import the authenticated original model archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/import_original_models.py
