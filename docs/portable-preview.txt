@@ -5,14 +5,13 @@ Python, FFmpeg und die Modellgewichte sind für diesen Test enthalten.
 Der Testausschnitt ist beim Start aktiv und auf die ersten 10 Sekunden
 eingestellt. Für einen vollständigen Export „Ganzes Video“ aktivieren.
 
-CPU
-4× PurePhoto SPAN, 2× LiveActionV1 SPAN und 4× ClearRealityV1 SPAN
-stehen offline zur Auswahl.
+CPU und NVIDIA bieten dieselben elf Upscaling-Verfahren an. Die Modelle
+sind in der ZIP enthalten. NVIDIA ist beim ersten Start vorausgewählt und
+lädt die NVIDIA-Laufzeit beim ersten Export. Der CPU-Export ist offline möglich.
 
-NVIDIA
-NVIDIA ist beim ersten Start vorausgewählt. Dieselben drei Modelle stehen
-zur Auswahl. Die NVIDIA-Laufzeit wird beim ersten Export heruntergeladen.
-
-Die vollständige Modellauswahl und die zweite KI-Runde gehören zum vollständigen Paket.
+„Zweiter KI-Durchlauf“ ist verfügbar, wenn die Zielhöhe über der nativen
+Ausgabe des gewählten Modells liegt. Bei 240 px Eingangshöhe und LiveAction 2×
+ist die Option beispielsweise für 720 px verfügbar. Die Statuszeile zeigt
+während der Verarbeitung den Durchsatz in FPS.
 
 Third-party notices: _internal/licenses

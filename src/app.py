@@ -147,12 +147,10 @@ class App:
         self.source = tk.StringVar()
         self.output = tk.StringVar(value=self.settings.get("output", ""))
         preview = (ROOT / "portable_preview.json").is_file()
-        self.available_methods = ("purephoto", "liveaction", "clearreality") if preview else METHODS
-        self.has_second_pass = not preview
         saved_device = self.settings.get("device", GPU_DEVICE)
         self.device = tk.StringVar(value=saved_device if saved_device in DEVICES else GPU_DEVICE)
         self.method_labels = {}
-        default_method = next(iter(self.available_methods))
+        default_method = "purephoto" if preview else next(iter(METHODS))
         saved_method = self.settings.get("method", METHODS[default_method].name)
         self.method = tk.StringVar(value=saved_method)
         self.height = tk.StringVar(value=self.settings.get("height", "1080"))
@@ -403,7 +401,7 @@ class App:
     def update_second_pass_state(self, *_):
         self.update_framing_controls()
         available = False
-        if (self.has_second_pass and self.source_video is not None
+        if (self.source_video is not None
                 and self.probed_source == self.source.get().strip().strip('"')):
             try:
                 height = self.height.get() if self.height.get() in {"2×", "4×"} else int(self.height.get())
@@ -421,7 +419,7 @@ class App:
         key = self.method_labels.get(selected, selected)
         device = self.device.get()
         self.method_labels = {
-            model_name(method, device): method for method in self.available_methods
+            model_name(method, device): method for method in METHODS
         }
         self.method_combo.configure(values=tuple(self.method_labels))
         labels = {method: name for name, method in self.method_labels.items()}

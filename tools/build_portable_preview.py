@@ -9,6 +9,10 @@ from zipfile import ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS
+
 INPUTS = ROOT / "build" / "preview-inputs"
 DIST = ROOT / "dist"
 ARCHIVE = "Scalerina_0.1_Windows_x64_Portable_Test"
@@ -21,11 +25,6 @@ DEPENDENCIES = (
     "darkdetect==0.8.0",
     "packaging==26.0",
 )
-STATIC_MODELS = {
-    "4xPurePhoto-Span.onnx": "c682871242f6b95775a824b6d17515ca0edf2768bed3c462e5daf093d91787d1",
-    "2xLiveActionV1_SPAN_490000.onnx": "bfa72f3c6347076aed140d0836cee30c27ea434c047beeaf9466469483836ecc",
-    "4x-ClearRealityV1.onnx": "58381c8df79457670dbb286d36921a044c506eacfe8826bbb6aefc644826f91a",
-}
 
 
 def sha256(path):
@@ -42,8 +41,17 @@ def copy_checked(source, destination, expected_hash):
 def bundle_models(internal):
     models = internal / "bundled_models"
     models.mkdir()
-    for name, expected_hash in STATIC_MODELS.items():
-        copy_checked(INPUTS / name, models / name, expected_hash)
+    weights = (*ONNX_WEIGHTS.values(), *ONNX_TWO_PASS_WEIGHTS.values())
+    with ZipFile(ROOT / "build" / "model-assets" / "scalerina-models.zip") as archive:
+        for weight in weights:
+            entry = archive.getinfo(weight.path)
+            if entry.file_size != weight.size:
+                raise ValueError(f"Unexpected model file size: {weight.path}")
+            destination = models / weight.path
+            with archive.open(entry) as source, destination.open("wb") as output:
+                shutil.copyfileobj(source, output)
+            if sha256(destination) != weight.sha256:
+                raise ValueError(f"Unexpected model SHA-256: {weight.path}")
 
 
 def bundle_python(target):
@@ -70,7 +78,7 @@ def verify_archive(archive, extracted):
     internal = application / "_internal"
     python = internal / "runtime" / "python" / "python.exe"
     subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_cpu_export.py"),
-                    str(internal), "purephoto", "liveaction", "clearreality"], cwd=application, check=True)
+                    str(internal), "--two-pass", *ONNX_WEIGHTS], cwd=application, check=True)
     subprocess.run([str(python), "-I", "-B", "-c", """
 import sys
 from pathlib import Path
@@ -78,23 +86,23 @@ import tkinter as tk
 
 sys.path.insert(0, str(Path.cwd() / "_internal"))
 from app import App
-from workflows import CPU_DEVICE, GPU_DEVICE
+from workflows import CPU_DEVICE, GPU_DEVICE, METHODS
 
 root = tk.Tk()
 root.withdraw()
 try:
     app = App(root)
     assert app.device.get() == GPU_DEVICE, app.device.get()
-    assert set(app.method_labels.values()) == {"purephoto", "liveaction", "clearreality"}, app.method_labels
+    assert set(app.method_labels.values()) == set(METHODS), app.method_labels
     assert app.methods() == ("purephoto",), app.methods()
     assert not app.full.get()
     assert app.start.get() == "00:00:00", app.start.get()
     assert app.length.get() == "00:00:10", app.length.get()
     assert str(app.length_entry.cget("state")) == "normal"
     app.device.set(CPU_DEVICE)
-    assert set(app.method_labels.values()) == {"purephoto", "liveaction", "clearreality"}, app.method_labels
+    assert set(app.method_labels.values()) == set(METHODS), app.method_labels
     assert app.methods() == ("purephoto",), app.methods()
-    print("Packaged GUI started; NVIDIA default, 10-second test clip and CPU selection verified.")
+    print("Packaged GUI started; all 11 methods, NVIDIA default and 10-second test clip verified.")
 finally:
     root.destroy()
 """], cwd=application, check=True)

@@ -25,4 +25,4 @@ Spare Cores measured 15.2 MB at x264 CRF 18 and 16.7 MB at NVENC P4 CQ 22, with 
 
 ## Packaging
 
-A portable archive needs the application source, packaged Python/Tk, native dependencies, and the registered model files. A source checkout and an Actions CPU test report serve development. A downloadable app build is tracked separately when those packaging inputs and the tests are ready.
+GitHub Actions builds the portable Windows archive from the application code, packaged Python/Tk, pinned FFmpeg, and a pinned revision of the private model-assets branch. The 22 ONNX files match the original VideoUpscale bundle. The builder checks each file's size and SHA-256, then verifies single-pass and two-pass CPU exports for each of the eleven models in an extracted copy.

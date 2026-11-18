@@ -256,14 +256,17 @@ def attach_audio(source_video, original, video, start, duration, dest, cancel):
 
 def report_frames(update, method, done, total, started, stage="", approximate=False, start_frame=0,
                   *, device=GPU_DEVICE):
-    remaining = None
-    if started is not None and total and start_frame < done < total:
-        remaining = (total - done) * (time.monotonic() - started) / (done - start_frame)
+    elapsed = time.monotonic() - started if started is not None else 0
+    fps = (done - start_frame) / elapsed if elapsed > 0 and done > start_frame else 0
+    remaining = (total - done) / fps if fps and total and done < total else None
     count = f"{done} Frames"
     if total:
         mark = "ca. " if approximate else ""
         count = f"{done} / {mark}{total} Frames"
     label = f"{model_name(method, device)} · {count}"
+    if fps:
+        rate = f"{fps:.1f}".replace(".", ",")
+        label += f" · {rate} FPS"
     if stage:
         label += f" · {stage}"
     update(done, total, label, remaining)
