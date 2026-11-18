@@ -3,8 +3,6 @@ from dataclasses import dataclass
 
 GPU_DEVICE = "NVIDIA"
 CPU_DEVICE = "CPU"
-EDVR_METHOD = "edvr"
-EDVR_FRAMES = 5
 
 LIVEACTION_MODEL = "2xLiveActionV1_SPAN_490000.onnx"
 CLEARREALITY_MODEL = "4x-ClearRealityV1.onnx"
@@ -27,7 +25,6 @@ NVENC_ONNX_TWO_PASS_MODELS = {key: name[:-5] + "_2pass.onnx"
                             for key, name in NVENC_ONNX_MODELS.items()}
 # Resize follows the complete native 2x/4x model upscale.
 ONNX_RESIZE = {method: "lanczos4" for method in NVENC_ONNX_MODELS}
-ONNX_RESIZE[EDVR_METHOD] = "lanczos4"
 
 
 def model_name(method, device):
@@ -54,5 +51,4 @@ METHODS = {
     "real_general": Method("4× RealESR General v3 (TensorRT)", "RealESR-General-v3-x4", 4),
     "real_wdn": Method("4× RealESR General WDN v3 (TensorRT)", "RealESR-General-WDN-v3-x4", 4),
     "openproteus": Method("2× OpenProteus Compact (TensorRT)", "OpenProteus-Compact-x2", 2),
-    EDVR_METHOD: Method("4× EDVR-M (TensorRT)", "EDVR-M-x4", 4),
 }

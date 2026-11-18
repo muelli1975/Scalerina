@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-from workflows import (CPU_DEVICE, EDVR_FRAMES, EDVR_METHOD, GPU_DEVICE, METHODS,
+from workflows import (CPU_DEVICE, GPU_DEVICE, METHODS,
                        NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, model_name)
 from framing import FrameGeometry, frame_geometry
 
@@ -293,10 +293,6 @@ def estimated_frames(video, start, duration):
     return max(1, round(length * video.fps)) if length is not None else None
 
 
-def edvr_model_name(width, height):
-    return f"edvrm_x4_{width}x{height}_frames5.onnx"
-
-
 def check_onnx_provider(output, method):
     if TENSORRT_FALLBACK in output:
         details = next(line for line in output.splitlines() if TENSORRT_FALLBACK in line)
@@ -307,11 +303,8 @@ def check_onnx_provider(output, method):
 def run_nvenc(source, video, start, duration, size, encoded, work, cancel, update, started, native, *,
               method, quality=NVENC_QVBR, native_size=False, passes=1):
     width, height = size
-    temporal = method == EDVR_METHOD
-    if temporal:
-        onnx_model = edvr_model_name(video.width, video.height)
-    else:
-        onnx_model = (NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS)[method]
+    weights = NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS
+    onnx_model = weights[method]
     backend = NVENC_ONNX_DIR
     name = backend / NVENC_EXE
     color = ["--colorrange", "auto", "--colormatrix", "auto", "--colorprim", "auto", "--transfer", "auto"]
@@ -330,9 +323,8 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
     cache.mkdir(parents=True, exist_ok=True)
     model = os.path.relpath(MODELS / "onnx" / onnx_model, backend)
     resize = "" if native_size else f",out_res={width}x{height},resize={ONNX_RESIZE[method]}"
-    window = f",frames={EDVR_FRAMES}" if temporal else ""
     vpp = ["--vpp-onnx", f"model={model},provider=tensorrt,prec=fp16,"
-           f"colormatrix={matrix},colorrange={signal_range}{window}{resize}",
+           f"colormatrix={matrix},colorrange={signal_range}{resize}",
            "--vpp-onnx-cache-dir", str(cache)]
     args = [str(name), *reader, *vpp,
             "--codec", "h264", "--profile", "high", "--output-depth", "8", "--preset", "p5",
@@ -576,8 +568,6 @@ def output_size(video, height):
 
 
 def second_pass_available(video, size, method):
-    if method == EDVR_METHOD:
-        return False
     scale = METHODS[method].scale
     # Target sizes are height-based. Codec rounding of the width alone must
     # not activate another AI pass when the native output already covers it.
@@ -610,8 +600,6 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
         raise JobError("Bitte ein Verfahren auswählen.")
     if device not in {CPU_DEVICE, GPU_DEVICE}:
         raise JobError("Bitte ein gültiges Verarbeitungsgerät auswählen.")
-    if device == CPU_DEVICE and any(method not in NVENC_ONNX_MODELS for method in methods):
-        raise JobError("Dieses Verfahren steht nur mit NVIDIA zur Verfügung.")
     video, size = media or inspect_export(source, height, start, duration, cancel, framing=framing)
     size = output_size(video, height)
     if video.geometry:

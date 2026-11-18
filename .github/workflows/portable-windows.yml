@@ -3,8 +3,6 @@ name: Portable Windows preview
 on:
   pull_request:
     paths:
-      - '.github/workflows/edvr-models.yml'
-      - 'tools/edvr_manifest.py'
       - '.github/workflows/portable-windows.yml'
       - 'docs/portable-preview.txt'
       - 'src/**'
@@ -13,56 +11,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: read
   contents: read
 
 jobs:
-  find-edvr-models:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    outputs:
-      run-id: ${{ steps.export.outputs.result }}
-    steps:
-      - uses: actions/github-script@v9
-        id: export
-        with:
-          result-encoding: string
-          script: |
-            const repo = context.repo;
-            const paths = [".github/workflows/edvr-models.yml", "tools/edvr_manifest.py"];
-            async function recipe(ref) {
-              const files = await Promise.all(paths.map(path =>
-                github.rest.repos.getContent({ ...repo, path, ref })));
-              return files.map(file => file.data.sha).join(":");
-            }
-            try {
-              const head = context.payload.pull_request?.head.sha ?? context.sha;
-              const current = await recipe(head);
-              const { data } = await github.rest.actions.listWorkflowRuns({
-                ...repo, workflow_id: "edvr-models.yml", status: "success", per_page: 5
-              });
-              for (const run of data.workflow_runs) {
-                if (run.head_repository?.full_name !== repo.owner + "/" + repo.repo) continue;
-                if (await recipe(run.head_sha) !== current) continue;
-                const { data: artifacts } = await github.rest.actions.listWorkflowRunArtifacts({
-                  ...repo, run_id: run.id, name: "Scalerina-EDVR-M-models"
-                });
-                if (artifacts.artifacts.some(artifact => !artifact.expired)) {
-                  core.info("Using verified EDVR-M models from run " + run.id);
-                  return String(run.id);
-                }
-              }
-            } catch (error) {
-              core.warning("Previous EDVR-M models unavailable. Exporting them in this run.");
-            }
-            return "";
-  edvr-models:
-    needs: find-edvr-models
-    if: ${{ !cancelled() && needs.find-edvr-models.outputs.run-id == '' }}
-    uses: ./.github/workflows/edvr-models.yml
   portable-preview:
-    needs: [find-edvr-models, edvr-models]
-    if: ${{ !cancelled() && (needs.find-edvr-models.outputs.run-id != '' || needs.edvr-models.result == 'success') }}
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -72,16 +24,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v8
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ needs.find-edvr-models.outputs.run-id || github.run_id }}
-          name: Scalerina-EDVR-M-models
-          path: build/preview-inputs/edvr
       - name: Fetch the pinned FFmpeg archive and single-frame models
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path build/preview-inputs -Force | Out-Null
           Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.7z' -OutFile build/preview-inputs/ffmpeg.7z
           Invoke-WebRequest 'https://github.com/starinspace/StarinspaceUpscale/releases/download/Models/4xPurePhoto-Span.onnx' -OutFile build/preview-inputs/4xPurePhoto-Span.onnx
           Invoke-WebRequest 'https://raw.githubusercontent.com/jcj83429/upscaling/f73a3a02874360ec6ced18f8bdd8e43b5d7bba57/2xLiveActionV1_SPAN/2xLiveActionV1_SPAN_490000.onnx' -OutFile build/preview-inputs/2xLiveActionV1_SPAN_490000.onnx
@@ -90,14 +37,14 @@ jobs:
         run: python tools/build_portable_preview.py
       - name: Record the verified ZIP checksum
         run: |
-          $archive = Get-Item dist/Scalerina_0.1_Windows_x64_Portable_CPU_EDVR_Test_320x240.zip
+          $archive = Get-Item dist/Scalerina_0.1_Windows_x64_Portable_Test.zip
           $sha256 = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           "| Package | Bytes | SHA-256 |" >> $env:GITHUB_STEP_SUMMARY
           "| --- | ---: | --- |" >> $env:GITHUB_STEP_SUMMARY
           "| $($archive.Name) | $($archive.Length) | $sha256 |" >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/Scalerina_0.1_Windows_x64_Portable_CPU_EDVR_Test_320x240.zip
+          path: dist/Scalerina_0.1_Windows_x64_Portable_Test.zip
           archive: false
           if-no-files-found: error
           retention-days: 30

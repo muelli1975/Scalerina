@@ -2,7 +2,6 @@
 from dataclasses import dataclass
 import hashlib
 import http.client
-import json
 import os
 from pathlib import Path
 import re
@@ -15,10 +14,10 @@ from urllib.request import Request
 
 from download_https import open_download
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
-                    JobError, capture, check_cancel, edvr_model_name, tool)
-from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, CPU_DEVICE, EDVR_METHOD, GPU_DEVICE,
+                    JobError, capture, check_cancel, tool)
+from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, GPU_DEVICE,
                        LIVEACTION_MODEL, LSDIR_COMPACT_MODEL,
-                       NOMOS_MODEL, NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL, NVENC_ONNX_MODELS,
+                       NOMOS_MODEL, NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL,
                        PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL)
 
@@ -331,18 +330,6 @@ def copy_bundled_model(weight, model, cancel, update):
         stage.replace(model)
 
 
-def edvr_weights():
-    manifest = ROOT / "bundled_models" / "edvr_weights.json"
-    if not manifest.is_file():
-        return {}
-    metadata = json.loads(manifest.read_text(encoding="utf-8"))
-    weights = {}
-    for entry in metadata:
-        size = entry["width"], entry["height"]
-        weights[size] = Weight(edvr_model_name(*size), entry["size"], entry["sha256"])
-    return weights
-
-
 def install_onnx_model(weight, cancel, update):
     model = MODELS / "onnx" / weight.path
     if not valid_size(model, weight.size) or not hash_matches(model, weight.sha256, cancel):
@@ -359,23 +346,10 @@ def install_nvenc_onnx(cancel, update):
     archive.unlink(missing_ok=True)
 
 
-def provision(methods, cancel, update, *, second_pass=False, device=GPU_DEVICE, video=None):
+def provision(methods, cancel, update, *, second_pass=False, device=GPU_DEVICE):
     weights = ONNX_TWO_PASS_WEIGHTS if second_pass else ONNX_WEIGHTS
     for method in methods:
-        if method == EDVR_METHOD:
-            if device == CPU_DEVICE:
-                raise JobError("EDVR-M steht nur mit NVIDIA zur Verfügung.")
-            if video is None:
-                raise JobError("Für EDVR-M muss die Eingangsgröße ermittelt werden.")
-            models = edvr_weights()
-            weight = models.get((video.width, video.height))
-            if weight is None:
-                sizes = ", ".join(f"{w} × {h}" for w, h in models)
-                raise JobError(f"EDVR-M unterstützt in dieser Testversion {sizes} px. "
-                               f"Der vorbereitete Eingang hat {video.width} × {video.height} px.")
-        else:
-            weight = weights[method]
-        install_onnx_model(weight, cancel, update)
+        install_onnx_model(weights[method], cancel, update)
     if device == GPU_DEVICE:
         install_nvenc(cancel, update)
         install_nvenc_onnx(cancel, update)

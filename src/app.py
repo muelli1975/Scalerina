@@ -17,11 +17,11 @@ from engine import (APP_DIR, ROOT, Cancelled, JobError, ModelResult, NVENC_QVBR,
                     inspect_export, output_size, prepare_video, probe, run_job, second_pass_available)
 from framing import ADJUSTMENTS, ASPECT_CHOICES, Framing, parse_ratio
 from crop_preview import CropPreview
-from setup_backend import edvr_weights, ffmpeg_ready, install_ffmpeg, provision
+from setup_backend import ffmpeg_ready, install_ffmpeg, provision
 from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, MUTED, PANEL_BG, TEXT,
                    apply_theme, checkbox, set_control_state)
 from titlebar import install_tk_titlebars
-from workflows import CPU_DEVICE, EDVR_METHOD, GPU_DEVICE, METHODS, model_name
+from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, model_name
 
 VERSION = "0.1"
 DEVICES = (GPU_DEVICE, CPU_DEVICE)
@@ -147,11 +147,10 @@ class App:
         self.source = tk.StringVar()
         self.output = tk.StringVar(value=self.settings.get("output", ""))
         preview = (ROOT / "portable_preview.json").is_file()
-        self.available_methods = ("purephoto", "liveaction", "clearreality", EDVR_METHOD) if preview else METHODS
+        self.available_methods = ("purephoto", "liveaction", "clearreality") if preview else METHODS
         self.has_second_pass = not preview
         saved_device = self.settings.get("device", GPU_DEVICE)
         self.device = tk.StringVar(value=saved_device if saved_device in DEVICES else GPU_DEVICE)
-        self.edvr_sizes = edvr_weights()
         self.method_labels = {}
         default_method = next(iter(self.available_methods))
         saved_method = self.settings.get("method", METHODS[default_method].name)
@@ -175,7 +174,7 @@ class App:
         self.status = tk.StringVar(value="Bereit")
         self.remaining = tk.StringVar(value="")
         self.controls = []
-        title = "Portable Testversion (CPU / EDVR-M)" if preview else "Testversion"
+        title = "Portable Testversion" if preview else "Testversion"
         root.title(f"Scalerina {VERSION} · {title}")
         family = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
         tkfont.nametofont("TkDefaultFont", root=root).configure(family=family, size=10)
@@ -421,7 +420,6 @@ class App:
         device = self.device.get()
         self.method_labels = {
             model_name(method, device): method for method in self.available_methods
-            if method != EDVR_METHOD or (device == GPU_DEVICE and self.edvr_sizes)
         }
         self.method_combo.configure(values=tuple(self.method_labels))
         labels = {method: name for name, method in self.method_labels.items()}
@@ -603,7 +601,7 @@ class App:
                 media = inspect_export(source, height, start, duration, self.cancel, framing=framing)
                 use_second_pass = second_pass and second_pass_available(media[0], media[1], methods[0])
                 provision(methods, self.cancel, update, second_pass=use_second_pass,
-                          device=device, video=media[0])
+                          device=device)
                 run_job(source, output, methods, height, start, duration, self.cancel, update,
                         lambda method: self.events.put(("running", method)),
                         lambda result: self.events.put(("result", result)),

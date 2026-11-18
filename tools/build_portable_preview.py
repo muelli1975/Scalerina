@@ -1,6 +1,5 @@
-"""Build and smoke-test the portable Windows CPU and EDVR-M preview."""
+"""Build and smoke-test the portable Windows preview."""
 import hashlib
-import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,7 +11,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 INPUTS = ROOT / "build" / "preview-inputs"
 DIST = ROOT / "dist"
-ARCHIVE = "Scalerina_0.1_Windows_x64_Portable_CPU_EDVR_Test_320x240"
+ARCHIVE = "Scalerina_0.1_Windows_x64_Portable_Test"
 DEPENDENCIES = (
     "numpy==2.4.1",
     "onnxruntime==1.32.0",
@@ -27,7 +26,6 @@ STATIC_MODELS = {
     "2xLiveActionV1_SPAN_490000.onnx": "bfa72f3c6347076aed140d0836cee30c27ea434c047beeaf9466469483836ecc",
     "4x-ClearRealityV1.onnx": "58381c8df79457670dbb286d36921a044c506eacfe8826bbb6aefc644826f91a",
 }
-GPU_SIZES = {(320, 240), (352, 288)}
 
 
 def sha256(path):
@@ -46,18 +44,6 @@ def bundle_models(internal):
     models.mkdir()
     for name, expected_hash in STATIC_MODELS.items():
         copy_checked(INPUTS / name, models / name, expected_hash)
-    edvr = INPUTS / "edvr" / "bundled_models"
-    manifest = edvr / "edvr_weights.json"
-    entries = json.loads(manifest.read_text(encoding="utf-8"))
-    if len(entries) != len(GPU_SIZES) or {(row["width"], row["height"]) for row in entries} != GPU_SIZES:
-        raise ValueError("Unexpected EDVR-M model dimensions")
-    for row in entries:
-        name = f"edvrm_x4_{row['width']}x{row['height']}_frames5.onnx"
-        model = edvr / name
-        if model.stat().st_size != row["size"]:
-            raise ValueError(f"Unexpected file size for {model.name}")
-        copy_checked(model, models / name, row["sha256"])
-    shutil.copy2(manifest, models)
 
 
 def bundle_python(target):
@@ -92,16 +78,15 @@ import tkinter as tk
 
 sys.path.insert(0, str(Path.cwd() / "_internal"))
 from app import App
-from workflows import CPU_DEVICE, EDVR_METHOD, GPU_DEVICE
+from workflows import CPU_DEVICE, GPU_DEVICE
 
 root = tk.Tk()
 root.withdraw()
 try:
     app = App(root)
     assert app.device.get() == GPU_DEVICE, app.device.get()
-    assert set(app.method_labels.values()) == {"purephoto", "liveaction", "clearreality", EDVR_METHOD}, app.method_labels
+    assert set(app.method_labels.values()) == {"purephoto", "liveaction", "clearreality"}, app.method_labels
     assert app.methods() == ("purephoto",), app.methods()
-    assert set(app.edvr_sizes) == {(320, 240), (352, 288)}, app.edvr_sizes
     assert not app.full.get()
     assert app.start.get() == "00:00:00", app.start.get()
     assert app.length.get() == "00:00:10", app.length.get()

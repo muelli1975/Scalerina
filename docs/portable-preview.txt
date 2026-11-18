@@ -10,13 +10,8 @@ CPU
 stehen offline zur Auswahl.
 
 NVIDIA
-NVIDIA ist beim ersten Start vorausgewählt. Zusätzlich zu den drei oben
-genannten Modellen steht 4× EDVR-M zur Auswahl. Die NVIDIA-Laufzeit wird
-bei der ersten Verwendung heruntergeladen. EDVR-M ist experimentell
-und nutzt Modelle für 320 × 240 und 352 × 288 Pixel. Die vorbereitete
-Eingangsgröße muss zu einem der Modelle passen. Scalerina skaliert den
-Eingang für EDVR-M nicht automatisch auf eine Modellgröße. Der NVIDIA-Export
-muss noch an echter Hardware erprobt werden.
+NVIDIA ist beim ersten Start vorausgewählt. Dieselben drei Modelle stehen
+zur Auswahl. Die NVIDIA-Laufzeit wird beim ersten Export heruntergeladen.
 
 Die vollständige Modellauswahl und die zweite KI-Runde gehören zum vollständigen Paket.
 
