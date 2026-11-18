@@ -19,7 +19,7 @@ def verify_nvenc_quality(source, work, cancel):
     video = probe(source, cancel)
     encoder = Mock(returncode=0)
     encoder.poll.return_value = 0
-    expected = {"Sehr hoch": "22", "Hoch": "24", "Ausgewogen": "26", "Kompakt": "32"}
+    expected = {"Sehr hoch": "22", "Hoch": "24", "Ausgewogen": "26", "Kompakt": "30"}
     for label, qvbr in expected.items():
         with patch("engine.subprocess.Popen", return_value=encoder) as launch:
             run_nvenc(source, video, 0, None, (384, 256), work / "gpu.mp4", work,

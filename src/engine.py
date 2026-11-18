@@ -27,9 +27,9 @@ NVENC_ONNX_DIR = APP_DIR / "backend" / "NVEncC-ONNX-20260627"
 NVENC_EXE = "NVEncC64.exe"
 # The x264 CRF values also identify the saved quality selections.
 DEFAULT_QUALITY = 18
-QUALITY_LEVELS = {"Sehr hoch": 18, "Hoch": 20, "Ausgewogen": 22, "Kompakt": 28}
+QUALITY_LEVELS = {"Sehr hoch": 18, "Hoch": 20, "Ausgewogen": 22, "Kompakt": 26}
 # See the development notes for the published bitrate comparisons.
-NVENC_QVBR_BY_CRF = {18: 22, 20: 24, 22: 26, 28: 32}
+NVENC_QVBR_BY_CRF = {18: 22, 20: 24, 22: 26, 26: 30}
 ONNX_MATRICES = {"bt709", "smpte170m", "bt470bg", "bt2020nc"}
 WINDOWS = os.name == "nt"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if WINDOWS else 0

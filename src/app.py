@@ -159,6 +159,8 @@ class App:
         if self.height.get() not in HEIGHTS:
             self.height.set("1080")
         saved_quality = self.settings.get("quality", DEFAULT_QUALITY)
+        if saved_quality == 28:
+            saved_quality = QUALITY_LEVELS["Kompakt"]
         self.quality = tk.StringVar(value=next((label for label, value in QUALITY_LEVELS.items()
                                              if value == saved_quality), next(iter(QUALITY_LEVELS))))
         self.start = tk.StringVar(value="00:00:00")

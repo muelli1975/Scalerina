@@ -17,11 +17,11 @@ The CPU path uses FFmpeg for decoding and encoding and the ONNX Runtime CPU prov
 | Sehr hoch | 18 | 22 |
 | Hoch | 20 | 24 |
 | Ausgewogen | 22 | 26 |
-| Kompakt | 28 | 32 |
+| Kompakt | 26 | 30 |
 
-The x264 values also identify the saved quality selections. HandBrake recommends RF 18–22 for SD, RF 20–24 for 1080p and RF 22–28 for 2160p. The Compact setting uses CRF 28 as a smaller-file option. Medium is x264's default encoder preset and the CPU preset used in the comparisons below. The encoder preset controls coding effort and can change file size at a given CRF. [HandBrake quality settings](https://handbrake.fr/docs/en/latest/workflow/adjust-quality.html) · [x264 preset help](https://github.com/mirror/x264/blob/master/x264.c#L565-L591)
+The x264 values also identify the saved quality selections. HandBrake recommends RF 18–22 for SD, RF 20–24 for 1080p and RF 22–28 for 2160p. The Compact setting uses CRF 26 to reduce file size while retaining more detail than CRF 28. Saved Compact selections from earlier builds keep their label. Medium is x264's default encoder preset and the CPU preset used in the comparisons below. The encoder preset controls coding effort and can change file size at a given CRF. [HandBrake quality settings](https://handbrake.fr/docs/en/latest/workflow/adjust-quality.html) · [x264 preset help](https://github.com/mirror/x264/blob/master/x264.c#L565-L591)
 
-Spare Cores measured 15.2 MB at x264 CRF 18 and 16.7 MB at NVENC P4 CQ 22, with similar SSIM. The remaining starting values round NVENC CQ estimates of 24.2, 26.4 and 31.9. These come from interpolating the log bitrate tables for x264 CRF 20 and 22 on animation and CRF 28 on live action, then solving for CQ at the same bitrate. The published measurements used other hardware and presets. Actual file sizes depend on the footage and encode settings. [Spare Cores measurements](https://docs.sparecores.com/images/benchmark-ffmpeg/design-history/#nvenc-cq-sweep) · [RTX 4080 bitrate tables](https://github.com/mcxiaoke/ffconv-app/blob/master/docs/ffmpeg/ENCODER-VMAF-BENCHMARK-ANALYSIS-20260923.md)
+Spare Cores measured 15.2 MB at x264 CRF 18 and 16.7 MB at NVENC P4 CQ 22, with similar SSIM. Interpolating the published log bitrate tables gives NVENC CQ estimates of 24.2 and 26.4 for x264 CRF 20 and 22 on animation. For CRF 26 the corresponding CQ estimates are 30.1 on live action and 30.7 on animation. QVBR 30 favors the higher-quality end of those estimates. The published measurements used other hardware and presets. Actual file sizes depend on the footage and encode settings. [Spare Cores measurements](https://docs.sparecores.com/images/benchmark-ffmpeg/design-history/#nvenc-cq-sweep) · [RTX 4080 bitrate tables](https://github.com/mcxiaoke/ffconv-app/blob/master/docs/ffmpeg/ENCODER-VMAF-BENCHMARK-ANALYSIS-20260923.md)
 
 ## Packaging
 
