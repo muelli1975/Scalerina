@@ -11,11 +11,11 @@ after both model invocations, then encodes the selected MP4 quality once.
 The two-pass graphs retain the licenses and attribution of the original
 models. See the individual model notices in this directory for the authors,
 original download sources, checkpoint conversion notes and license terms.
-Composition performed with ONNX 1.23.2. Dynamic batch and image sizes remain
+For the eleven original models, composition was performed with ONNX 1.23.2. Dynamic batch and image sizes remain
 supported. Original constants are represented as shared initializers.
 
 The native combined scale is 4x for 2x models, and 16x for 4x models.
-All eleven graphs passed the ONNX checker and matched separate evaluations
+The eleven original graphs passed the ONNX checker and matched separate evaluations
 of the original model twice using ONNX ReferenceEvaluator on two distinct
 non-square input shapes, batches 1 and 2 (maximum absolute difference 0).
 This numerical CPU validation does not measure NVIDIA TensorRT performance.
@@ -66,3 +66,9 @@ purephoto: 4xPurePhoto-Span_2pass.onnx
 Original: c682871242f6b95775a824b6d17515ca0edf2768bed3c462e5daf093d91787d1
 Two-pass: 7976192081ae8e05e4fb1302d404f029e6eeb4b37ed0efc4de0f9e046b773ffb
 
+nomos_multijpg: 4xNomosUni_span_multijpg_fp32_opset17_2pass.onnx
+Original: d25d888b3e2cb57eb6172c0f460d9c3ab069b3758e34486e7656ed253aad27b2
+Two-pass: 7b364e7715212cf2d778b599702a769355b92e00147dac602ab391435f18c39c
+This additional graph was exported from the same FP32 model invoked twice;
+ONNX Runtime was compared with the PyTorch model for batches 1 and 2 on
+two non-square input sizes (maximum clamped RGB difference below 0.000051).

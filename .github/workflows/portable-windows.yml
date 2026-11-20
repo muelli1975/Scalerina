@@ -1,0 +1,57 @@
+name: Portable Windows preview
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/portable-windows.yml'
+      - 'docs/portable-preview.txt'
+      - 'src/**'
+      - 'tests/windows_cpu_export.py'
+      - 'tests/windows_launcher.ps1'
+      - 'tools/build_portable_preview.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable-preview:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Check out the verified model assets
+        uses: actions/checkout@v6
+        with:
+          ref: 'cc1ab18c11dddfcc7a630f8874e2d70ef4281d34'
+          path: build/model-assets
+          persist-credentials: false
+      - name: Fetch the pinned FFmpeg archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path build/preview-inputs -Force | Out-Null
+          Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.7z' -OutFile build/preview-inputs/ffmpeg.7z
+      - name: Build the ZIP and test the extracted copy
+        run: |
+          python -m pip install PyInstaller==6.22.2 Pillow==13.0.0 customtkinter==5.2.2 darkdetect==0.8.0 packaging==26.0 truststore==0.10.5
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/build_portable_preview.py
+      - name: Record the verified ZIP checksum
+        run: |
+          $archive = Get-Item dist/Scalerina_0.1_Windows_x64_Portable_Test.zip
+          $sha256 = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          "| Package | Bytes | SHA-256 |" >> $env:GITHUB_STEP_SUMMARY
+          "| --- | ---: | --- |" >> $env:GITHUB_STEP_SUMMARY
+          "| $($archive.Name) | $($archive.Length) | $sha256 |" >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/Scalerina_0.1_Windows_x64_Portable_Test.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30

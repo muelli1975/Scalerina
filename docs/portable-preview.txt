@@ -1,0 +1,23 @@
+Scalerina 0.1 – Portable Testversion für Windows x64
+
+Die ZIP vollständig in einen beschreibbaren Ordner entpacken und Scalerina.exe starten.
+Python, FFmpeg und die Modellgewichte sind enthalten. Nach dem Entpacken
+stehen FFmpeg und FFprobe beim ersten Start direkt zur Verfügung.
+Der Testausschnitt ist beim Start aktiv und auf die ersten 10 Sekunden
+eingestellt. Für einen vollständigen Export „Ganzes Video“ aktivieren.
+
+CPU und NVIDIA bieten dieselben zwölf Upscaling-Verfahren an. Die Modelle
+sind in der ZIP enthalten. NVIDIA ist beim ersten Start vorausgewählt und
+lädt die NVIDIA-Laufzeit beim ersten Export. Der CPU-Export ist offline möglich.
+
+„Zweiter KI-Durchlauf“ ist verfügbar, wenn die Zielhöhe über der nativen
+Ausgabe des gewählten Modells liegt. Bei 240 px Eingangshöhe und LiveAction 2×
+ist die Option beispielsweise für 720 px verfügbar. Die Statuszeile zeigt
+während der Verarbeitung den Durchsatz in FPS.
+
+Unter „Ausschnitt wählen …“ lassen sich die Ränder vor dem Hochskalieren
+entfernen. Bei „Automatisch (Quelle)“ können die Ränder unabhängig bewegt
+werden. Mit festem Seitenverhältnis und „Beschneiden“ bleibt das gewählte
+Verhältnis erhalten. Die Video-Info zeigt bei Beschnitt auch die Nutzmaße.
+
+Third-party notices: _internal/licenses

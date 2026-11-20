@@ -2,7 +2,6 @@
 from dataclasses import dataclass
 import hashlib
 import http.client
-import json
 import os
 from pathlib import Path
 import re
@@ -15,10 +14,10 @@ from urllib.request import Request
 
 from download_https import open_download
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
-                    JobError, capture, check_cancel, edvr_model_name, tool)
-from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, CPU_DEVICE, EDVR_METHOD, GPU_DEVICE,
+                    JobError, capture, check_cancel)
+from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, GPU_DEVICE,
                        LIVEACTION_MODEL, LSDIR_COMPACT_MODEL,
-                       NOMOS_MODEL, NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL, NVENC_ONNX_MODELS,
+                       NOMOS_MODEL, NOMOS_MULTIJPG_MODEL, NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL,
                        PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL)
 
@@ -63,6 +62,8 @@ ONNX_WEIGHTS = {
                  "3e09f0b53df275d4f422fef95ea8c9f8379cd0e32ad1cd786798d95904553bac"),
     "nomos_strong": Weight(NOMOS_STRONG_MODEL, 1718952,
                  "7e50aa41311aad9282bfd805b300aae783f173b9a4da4594498bb0c1f748efba"),
+    "nomos_multijpg": Weight(NOMOS_MULTIJPG_MODEL, 1717340,
+                           "d25d888b3e2cb57eb6172c0f460d9c3ab069b3758e34486e7656ed253aad27b2"),
     "anisd": Weight(ANISD_MODEL, 1656320,
                  "ccc3a73794c7f470d6103d1ad0a028db8433040ce94fae4300894e5aa6772d9a"),
     "nomos_uni": Weight(NOMOS_UNI_MODEL, 2409826,
@@ -89,6 +90,8 @@ ONNX_TWO_PASS_WEIGHTS = {
                      "ecad047c13f5f7cc15c6a2b81dc25983a18956260db0495b40a79ea881265ca8"),
     "nomos_strong": Weight(NVENC_ONNX_TWO_PASS_MODELS["nomos_strong"], 1734559,
                      "14ff86c9daf2a432b9283e132c92dceaa1279154d307281218a065ce40410283"),
+    "nomos_multijpg": Weight(NVENC_ONNX_TWO_PASS_MODELS["nomos_multijpg"], 1732777,
+                           "7b364e7715212cf2d778b599702a769355b92e00147dac602ab391435f18c39c"),
     "anisd": Weight(NVENC_ONNX_TWO_PASS_MODELS["anisd"], 1671731,
                      "f3c23b5f397943ff7253027faad27084b21b93d05a9df6ba4b98ef66313a72ba"),
     "nomos_uni": Weight(NVENC_ONNX_TWO_PASS_MODELS["nomos_uni"], 2418373,
@@ -237,36 +240,6 @@ def tar_command():
     raise JobError("bsdtar fehlt.")
 
 
-def ffmpeg_ready():
-    if os.name == "nt" and (ROOT / "ffmpeg.7z").is_file():
-        return all((ROOT / "tools" / name).is_file() for name in ("ffmpeg.exe", "ffprobe.exe"))
-    try:
-        tool("ffmpeg")
-        tool("ffprobe")
-        return True
-    except JobError:
-        return False
-
-
-def install_ffmpeg(cancel, update):
-    if ffmpeg_ready():
-        return
-    target = ROOT / "tools"
-    archive = ROOT / "ffmpeg.7z"
-    if not archive.is_file():
-        raise JobError("Das enthaltene FFmpeg-Archiv fehlt. Die ZIP bitte vollständig entpacken.")
-    update(None, None, "Mitgeliefertes FFmpeg wird entpackt …")
-    with tempfile.TemporaryDirectory(prefix=".ffmpeg-", dir=ROOT) as directory:
-        folder = Path(directory)
-        member = "ffmpeg-9.0.2-essentials_build"
-        members = [member + "/bin/" + name for name in ("ffmpeg.exe", "ffprobe.exe")]
-        capture([tar_command(), "-xf", str(archive), "-C", str(folder), *members], cancel)
-        target.mkdir(exist_ok=True)
-        for name in members:
-            file = folder / name
-            file.replace(target / file.name)
-
-
 def nvenc_ready(folder, required):
     return all((folder / name).is_file() for name in required)
 
@@ -331,18 +304,6 @@ def copy_bundled_model(weight, model, cancel, update):
         stage.replace(model)
 
 
-def edvr_weights():
-    manifest = ROOT / "bundled_models" / "edvr_weights.json"
-    if not manifest.is_file():
-        return {}
-    metadata = json.loads(manifest.read_text(encoding="utf-8"))
-    weights = {}
-    for entry in metadata:
-        size = entry["width"], entry["height"]
-        weights[size] = Weight(edvr_model_name(*size), entry["size"], entry["sha256"])
-    return weights
-
-
 def install_onnx_model(weight, cancel, update):
     model = MODELS / "onnx" / weight.path
     if not valid_size(model, weight.size) or not hash_matches(model, weight.sha256, cancel):
@@ -359,23 +320,10 @@ def install_nvenc_onnx(cancel, update):
     archive.unlink(missing_ok=True)
 
 
-def provision(methods, cancel, update, *, second_pass=False, device=GPU_DEVICE, video=None):
+def provision(methods, cancel, update, *, second_pass=False, device=GPU_DEVICE):
     weights = ONNX_TWO_PASS_WEIGHTS if second_pass else ONNX_WEIGHTS
     for method in methods:
-        if method == EDVR_METHOD:
-            if device == CPU_DEVICE:
-                raise JobError("EDVR-M steht nur mit NVIDIA zur Verfügung.")
-            if video is None:
-                raise JobError("Für EDVR-M muss die Eingangsgröße ermittelt werden.")
-            models = edvr_weights()
-            weight = models.get((video.width, video.height))
-            if weight is None:
-                sizes = ", ".join(f"{w} × {h}" for w, h in models)
-                raise JobError(f"EDVR-M unterstützt in dieser Testversion {sizes} px. "
-                               f"Der vorbereitete Eingang hat {video.width} × {video.height} px.")
-        else:
-            weight = weights[method]
-        install_onnx_model(weight, cancel, update)
+        install_onnx_model(weights[method], cancel, update)
     if device == GPU_DEVICE:
         install_nvenc(cancel, update)
         install_nvenc_onnx(cancel, update)

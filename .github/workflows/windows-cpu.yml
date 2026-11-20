@@ -22,11 +22,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Check Python and build the Windows launcher
-        run: |
-          python -m compileall -q src
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          go build -trimpath -ldflags '-H=windowsgui' -o (Join-Path $env:RUNNER_TEMP 'Scalerina.exe') src/launcher_windows.go
+      - name: Check Python source
+        run: python -m compileall -q src
       - name: Install CPU dependencies
         run: python -m pip install numpy==2.4.1 onnxruntime==1.32.0 truststore==0.10.5
       - name: Prepare pinned test inputs
@@ -34,11 +31,14 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Path src/bundled_models | Out-Null
-          $archive = "src/ffmpeg.7z"
+          $archive = Join-Path $env:RUNNER_TEMP "ffmpeg.7z"
           Invoke-WebRequest "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.7z" -OutFile $archive
           if ((Get-FileHash $archive -Algorithm SHA256).Hash -ine "4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077") {
               throw "Unexpected FFmpeg archive checksum"
           }
+          New-Item -ItemType Directory -Path src/tools -Force | Out-Null
+          tar -xf $archive -C src/tools --strip-components 2 ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe ffmpeg-9.0.2-essentials_build/bin/ffprobe.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $model = "src/bundled_models/4xPurePhoto-Span.onnx"
           Invoke-WebRequest "https://github.com/starinspace/StarinspaceUpscale/releases/download/Models/4xPurePhoto-Span.onnx" -OutFile $model
           if ((Get-FileHash $model -Algorithm SHA256).Hash -ine "c682871242f6b95775a824b6d17515ca0edf2768bed3c462e5daf093d91787d1") {
