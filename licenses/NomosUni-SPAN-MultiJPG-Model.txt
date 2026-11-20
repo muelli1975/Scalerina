@@ -1,0 +1,13 @@
+4x-NomosUni_span_multijpg by Helaman
+https://openmodeldb.info/models/4x-NomosUni-span-multijpg
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Original PyTorch checkpoint
+https://drive.google.com/file/d/1FXxLeajpbUIWw0vkjzz5jMNNyr0AC6vA/view
+SHA-256: 6951fda486a7e571391c61796ea4b8aac42a8381a53ffb66d8325223d7be4a0c
+
+Scalerina exports the checkpoint to FP32 ONNX opset 17 with dynamic batch,
+height and width. The inference convolutions are fused. The optional
+two-pass graph runs the same model twice and clips RGB to [0, 1] between
+passes. The model remains under the license above.

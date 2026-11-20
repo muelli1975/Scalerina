@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-from workflows import (CPU_DEVICE, EDVR_FRAMES, EDVR_METHOD, GPU_DEVICE, METHODS,
+from workflows import (CPU_DEVICE, GPU_DEVICE, METHODS,
                        NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, model_name)
 from framing import FrameGeometry, frame_geometry
 
@@ -25,9 +25,11 @@ MODELS = APP_DIR / "models"
 NVENC_DIR = APP_DIR / "backend" / "NVEncC-9.41"
 NVENC_ONNX_DIR = APP_DIR / "backend" / "NVEncC-ONNX-20260627"
 NVENC_EXE = "NVEncC64.exe"
-# Agreed NVENC export quality.
-NVENC_QVBR = 18
-QUALITY_LEVELS = {"Sehr hoch": 18, "Hoch": 20, "Ausgewogen": 22, "Kompakt": 28}
+# The x264 CRF values also identify the saved quality selections.
+DEFAULT_QUALITY = 18
+QUALITY_LEVELS = {"Sehr hoch": 18, "Hoch": 20, "Ausgewogen": 22, "Kompakt": 26}
+# See the development notes for the published bitrate comparisons.
+NVENC_QVBR_BY_CRF = {18: 22, 20: 24, 22: 26, 26: 30}
 ONNX_MATRICES = {"bt709", "smpte170m", "bt470bg", "bt2020nc"}
 WINDOWS = os.name == "nt"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
@@ -80,7 +82,9 @@ class ModelResult:
 
 def tool(name):
     local = ROOT / "tools" / (name + (".exe" if WINDOWS else ""))
-    path = str(local) if local.is_file() else shutil.which(name)
+    if local.is_file():
+        return str(local)
+    path = None if (ROOT / "portable_preview.json").is_file() else shutil.which(name)
     if not path:
         raise JobError(f"{name} fehlt. Bitte die Programm-ZIP vollständig entpacken.")
     return path
@@ -196,7 +200,7 @@ def ffmpeg(*args):
 
 
 def prepare_video(video, framing=None):
-    if framing is None or framing.ratio is None:
+    if framing is None or (framing.ratio is None and framing.crop is None):
         return video
     try:
         geometry = frame_geometry(video.width, video.height, framing)
@@ -254,14 +258,17 @@ def attach_audio(source_video, original, video, start, duration, dest, cancel):
 
 def report_frames(update, method, done, total, started, stage="", approximate=False, start_frame=0,
                   *, device=GPU_DEVICE):
-    remaining = None
-    if started is not None and total and start_frame < done < total:
-        remaining = (total - done) * (time.monotonic() - started) / (done - start_frame)
+    elapsed = time.monotonic() - started if started is not None else 0
+    fps = (done - start_frame) / elapsed if elapsed > 0 and done > start_frame else 0
+    remaining = (total - done) / fps if fps and total and done < total else None
     count = f"{done} Frames"
     if total:
         mark = "ca. " if approximate else ""
         count = f"{done} / {mark}{total} Frames"
     label = f"{model_name(method, device)} · {count}"
+    if fps:
+        rate = f"{fps:.1f}".replace(".", ",")
+        label += f" · {rate} FPS"
     if stage:
         label += f" · {stage}"
     update(done, total, label, remaining)
@@ -293,10 +300,6 @@ def estimated_frames(video, start, duration):
     return max(1, round(length * video.fps)) if length is not None else None
 
 
-def edvr_model_name(width, height):
-    return f"edvrm_x4_{width}x{height}_frames5.onnx"
-
-
 def check_onnx_provider(output, method):
     if TENSORRT_FALLBACK in output:
         details = next(line for line in output.splitlines() if TENSORRT_FALLBACK in line)
@@ -305,13 +308,10 @@ def check_onnx_provider(output, method):
 
 
 def run_nvenc(source, video, start, duration, size, encoded, work, cancel, update, started, native, *,
-              method, quality=NVENC_QVBR, native_size=False, passes=1):
+              method, quality=DEFAULT_QUALITY, native_size=False, passes=1):
     width, height = size
-    temporal = method == EDVR_METHOD
-    if temporal:
-        onnx_model = edvr_model_name(video.width, video.height)
-    else:
-        onnx_model = (NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS)[method]
+    weights = NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS
+    onnx_model = weights[method]
     backend = NVENC_ONNX_DIR
     name = backend / NVENC_EXE
     color = ["--colorrange", "auto", "--colormatrix", "auto", "--colorprim", "auto", "--transfer", "auto"]
@@ -330,13 +330,13 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
     cache.mkdir(parents=True, exist_ok=True)
     model = os.path.relpath(MODELS / "onnx" / onnx_model, backend)
     resize = "" if native_size else f",out_res={width}x{height},resize={ONNX_RESIZE[method]}"
-    window = f",frames={EDVR_FRAMES}" if temporal else ""
     vpp = ["--vpp-onnx", f"model={model},provider=tensorrt,prec=fp16,"
-           f"colormatrix={matrix},colorrange={signal_range}{window}{resize}",
+           f"colormatrix={matrix},colorrange={signal_range}{resize}",
            "--vpp-onnx-cache-dir", str(cache)]
+    qvbr = NVENC_QVBR_BY_CRF[quality]
     args = [str(name), *reader, *vpp,
             "--codec", "h264", "--profile", "high", "--output-depth", "8", "--preset", "p5",
-            "--qvbr", str(quality), "--sar", "1:1", *color,
+            "--qvbr", str(qvbr), "--sar", "1:1", *color,
             "--log-opt", "color=off", "-o", str(encoded)]
     total = video.native_frames if native else estimated_frames(video, start, duration)
     report_frames(update, method, 0, total, started, "NVDEC" if native else "FFmpeg-Eingabe", approximate=not native)
@@ -359,7 +359,7 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
                                        stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
             stack.callback(stop_process, decoder)
             input_stream = stack.enter_context(decoder.stdout)
-        LOG.info("MP4 · H.264 High (NVENC P5, QVBR %d) · 8 Bit 4:2:0", quality)
+        LOG.info("MP4 · H.264 High (NVENC P5, QVBR %d) · 8 Bit 4:2:0", qvbr)
         LOG.debug("%r", args)
         encoder = subprocess.Popen(args, stdin=input_stream, stdout=logger, stderr=logger,
                                    cwd=backend, creationflags=NO_WINDOW)
@@ -410,7 +410,7 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
 
 
 def export_nvenc(source, video, start, duration, size, target, work, cancel, update, *,
-                 method, quality=NVENC_QVBR, native_size=False, passes=1):
+                 method, quality=DEFAULT_QUALITY, native_size=False, passes=1):
     encoded = work / "nvenc.mp4"
     started = time.monotonic()
     try:
@@ -437,7 +437,7 @@ def export_nvenc(source, video, start, duration, size, target, work, cancel, upd
 
 
 def export_cpu(source, video, start, duration, size, target, work, cancel, update, *,
-               method, quality=NVENC_QVBR, passes=1):
+               method, quality=DEFAULT_QUALITY, passes=1):
     weights = NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS
     model = MODELS / "onnx" / weights[method]
     factor = METHODS[method].scale ** passes
@@ -450,6 +450,8 @@ def export_cpu(source, video, start, duration, size, target, work, cancel, updat
                     "-vf", f"{decode_filters(video)},{rgb_filter}", "-c:v", "rawvideo",
                     "-f", "rawvideo", "pipe:1")
     python = Path(sys.executable).with_name("python.exe") if WINDOWS else Path(sys.executable)
+    if getattr(sys, "frozen", False):
+        python = ROOT / "runtime" / "python" / "python.exe"
     infer = [str(python), "-u", str(ROOT / "cpu_inference.py"), str(model), str(video.width),
              str(video.height), str(model_width), str(model_height)]
     to_yuv = (f"scale={size[0]}:{size[1]}:flags=lanczos+accurate_rnd:in_range=pc:"
@@ -497,7 +499,10 @@ def export_cpu(source, video, start, duration, size, target, work, cancel, updat
                               start_frame=sample_frame, device=CPU_DEVICE)
             cancel.wait(0.1)
         check_cancel(cancel)
-        for index in (2, 1, 0):
+        # A substantive model error can also make FFmpeg report an empty input.
+        # Prefer the model diagnostic, unless FFmpeg closed the output pipe.
+        model_failed = processes[1][0].returncode == 1
+        for index in ((1, 0, 2) if model_failed else (2, 0, 1)):
             process, args, log_path = processes[index]
             if process.returncode:
                 raise subprocess_error(args, log_path.read_bytes())
@@ -573,8 +578,6 @@ def output_size(video, height):
 
 
 def second_pass_available(video, size, method):
-    if method == EDVR_METHOD:
-        return False
     scale = METHODS[method].scale
     # Target sizes are height-based. Codec rounding of the width alone must
     # not activate another AI pass when the native output already covers it.
@@ -597,7 +600,7 @@ def inspect_export(source, height, start, duration, cancel, *, framing=None):
 
 
 def run_job(source, output, methods, height, start, duration, cancel, update, on_start, on_result,
-            media=None, *, quality=NVENC_QVBR, second_pass=False, framing=None, device=GPU_DEVICE):
+            media=None, *, quality=DEFAULT_QUALITY, second_pass=False, framing=None, device=GPU_DEVICE):
     if quality not in QUALITY_LEVELS.values():
         raise JobError("Bitte eine gültige Videoqualität auswählen.")
     unknown = set(methods) - METHODS.keys()
@@ -607,8 +610,6 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
         raise JobError("Bitte ein Verfahren auswählen.")
     if device not in {CPU_DEVICE, GPU_DEVICE}:
         raise JobError("Bitte ein gültiges Verarbeitungsgerät auswählen.")
-    if device == CPU_DEVICE and any(method not in NVENC_ONNX_MODELS for method in methods):
-        raise JobError("Dieses Verfahren steht nur mit NVIDIA zur Verfügung.")
     video, size = media or inspect_export(source, height, start, duration, cancel, framing=framing)
     size = output_size(video, height)
     if video.geometry:
