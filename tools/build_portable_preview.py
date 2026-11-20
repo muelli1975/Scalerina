@@ -84,6 +84,7 @@ def verify_archive(archive, extracted):
 import sys
 from pathlib import Path
 import tkinter as tk
+from time import monotonic, sleep
 from tkinter import ttk
 
 sys.path.insert(0, str(Path.cwd() / "_internal"))
@@ -139,12 +140,25 @@ try:
         assert app.crop_position == (0.2, 0.7)
         assert app.current_framing().mode == "Beschneiden"
         assert app.methods() == ("purephoto",)
-        app.model_hints.schedule("realbasicvsr")
-        root.after_cancel(app.model_hints.timer)
-        app.model_hints.show()
+        root.deiconify()
+        root.update()
+        root.tk.call("ttk::combobox::Post", str(combo))
+        listing = f"{popup}.f.l"
+        root.tk.call(listing, "see", "end")
+        root.update()
+        bounds = root.tk.call(listing, "bbox", "end")
+        assert len(bounds) == 4, bounds
+        root.tk.call("event", "generate", listing, "<Motion>", "-x", 5, "-y", int(bounds[1]) + 2)
+        deadline = monotonic() + 3
+        while app.model_hints.window is None and monotonic() < deadline:
+            root.update()
+            sleep(0.03)
+        assert app.model_hints.key == "realbasicvsr"
         tip, = app.model_hints.window.winfo_children()
         assert tip.cget("text") == DESCRIPTIONS["realbasicvsr"][int(code == "en")]
-        app.model_hints.hide()
+        root.tk.call("ttk::combobox::Unpost", str(combo))
+        root.update()
+        assert app.model_hints.window is None
     print("Packaged GUI verified model hints, DE/EN switching, export selections and test clip.")
 finally:
     root.destroy()
