@@ -204,6 +204,8 @@ try:
 finally:
     root.destroy()
 """], cwd=application, check=True)
+    subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / "tests" / "windows_launcher.ps1"),
+                    str(application)], cwd=extracted, check=True)
 
 
 def main():
@@ -214,7 +216,7 @@ def main():
         stage = Path(folder)
         app = stage / "Scalerina"
         internal = app / "_internal"
-        shutil.copytree(ROOT / "src", internal, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.copytree(ROOT / "src", internal, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "ScalerinaLauncher.cs"))
         shutil.copytree(ROOT / "licenses", internal / "licenses")
         (internal / "portable_preview.json").write_text("{}\n", encoding="utf-8")
         bundle_models(internal)
