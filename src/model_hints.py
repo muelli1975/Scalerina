@@ -181,13 +181,26 @@ class ModelHints:
         combo = self.control
         popup = combo.tk.call("ttk::combobox::PopdownWindow", str(combo))
         listing = str(popup) + ".f.l"
+        menu = str(popup) + ".menu"
 
-        def select(index):
-            if not int(combo.tk.call("winfo", "ismapped", listing)):
-                self.hide()
-                return
+        def highlight(index):
             values = keys()
             self.schedule(values[int(index)] if str(index).isdigit() and int(index) < len(values) else None)
+
+        if int(combo.tk.call("winfo", "exists", menu)):
+            # Aqua uses a native menu in newer Tk versions.
+            select_cmd = combo.register(highlight)
+            hide_cmd = combo.register(self.hide)
+            combo.tk.call("bind", menu, "<<MenuSelect>>", f"+{select_cmd} [{menu} index active]")
+            combo.tk.call("bind", menu, "<Unmap>", "+" + hide_cmd)
+            combo.bind("<<ComboboxSelected>>", self.hide, add="+")
+            return
+
+        def select(index):
+            if int(combo.tk.call("winfo", "ismapped", listing)):
+                highlight(index)
+            else:
+                self.hide()
 
         def scrolled(y):
             combo.after_idle(lambda: select(combo.tk.call(listing, "nearest", int(y))))
