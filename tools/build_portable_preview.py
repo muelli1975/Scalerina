@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from build_windows_launcher import build_launcher
-from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS
+from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS, tar_command
 
 INPUTS = ROOT / "build" / "preview-inputs"
 DIST = ROOT / "dist"
@@ -33,10 +33,19 @@ def sha256(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def copy_checked(source, destination, expected_hash):
-    if sha256(source) != expected_hash:
-        raise ValueError(f"Unexpected SHA-256 for {source.name}")
-    shutil.copy2(source, destination)
+def bundle_ffmpeg(internal):
+    archive = INPUTS / "ffmpeg.7z"
+    if sha256(archive) != "4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077":
+        raise ValueError("Unexpected SHA-256 for the FFmpeg archive")
+    target = internal / "tools"
+    target.mkdir(exist_ok=True)
+    member = "ffmpeg-9.0.2-essentials_build/bin/"
+    names = ("ffmpeg.exe", "ffprobe.exe")
+    with TemporaryDirectory(dir=ROOT / "build") as folder:
+        subprocess.run([tar_command(), "-xf", str(archive), "-C", folder,
+                        *(member + name for name in names)], check=True)
+        for name in names:
+            shutil.move(str(Path(folder) / member / name), target / name)
 
 
 def bundle_models(internal):
@@ -80,6 +89,8 @@ def verify_archive(archive, extracted):
         content.extractall(extracted)
     application = extracted / "Scalerina"
     internal = application / "_internal"
+    subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / "tests" / "windows_launcher.ps1"),
+                    str(application)], cwd=extracted, check=True)
     python = internal / "runtime" / "python" / "python.exe"
     subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_cpu_export.py"),
                     str(internal), "--two-pass", *ONNX_WEIGHTS], cwd=application, check=True)
@@ -204,8 +215,6 @@ try:
 finally:
     root.destroy()
 """], cwd=application, check=True)
-    subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / "tests" / "windows_launcher.ps1"),
-                    str(application)], cwd=extracted, check=True)
 
 
 def main():
@@ -220,8 +229,7 @@ def main():
         shutil.copytree(ROOT / "licenses", internal / "licenses")
         (internal / "portable_preview.json").write_text("{}\n", encoding="utf-8")
         bundle_models(internal)
-        copy_checked(INPUTS / "ffmpeg.7z", internal / "ffmpeg.7z",
-                     "4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077")
+        bundle_ffmpeg(internal)
         bundle_python(internal / "runtime" / "python")
         build_launcher(app / "Scalerina.exe")
         shutil.copy2(ROOT / "docs" / "portable-preview.txt", app / "Liesmich.txt")

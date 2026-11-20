@@ -18,6 +18,24 @@ function Wait-Window([scriptblock]$query) {
 if ([Reflection.AssemblyName]::GetAssemblyName($exe).Name -ne 'Scalerina') {
     throw 'Unexpected launcher assembly.'
 }
+foreach ($tool in @('ffmpeg.exe','ffprobe.exe')) {
+    if (!(Test-Path (Join-Path $Application ("_internal/tools/" + $tool)))) {
+        throw "Missing ready-to-run tool $tool"
+    }
+}
+if (Test-Path (Join-Path $Application '_internal/ffmpeg.7z')) { throw 'Unexpected nested archive.' }
+if (Test-Path (Join-Path $Application 'settings.json')) { throw 'First-launch test requires fresh settings.' }
+$fresh = Start-Process $exe -WorkingDirectory $env:RUNNER_TEMP -PassThru
+try {
+    $window = Wait-Window { Get-AppWindow }
+    if (!$window.CloseMainWindow() -or !$fresh.WaitForExit(10000) -or $fresh.ExitCode -ne 0) {
+        throw 'Closing immediately after first launch did not exit cleanly.'
+    }
+} finally {
+    Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object Path -eq $python | Stop-Process -Force
+    if (!$fresh.HasExited) { $fresh.Kill() }
+}
+Write-Host 'Closed a fresh installation immediately and released the launcher.'
 $first = Start-Process $exe -WorkingDirectory $env:RUNNER_TEMP -PassThru
 $second = $null
 try {

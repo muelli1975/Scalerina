@@ -1,7 +1,8 @@
 Scalerina 0.1 – Portable Testversion für Windows x64
 
 Die ZIP vollständig in einen beschreibbaren Ordner entpacken und Scalerina.exe starten.
-Python, FFmpeg und die Modellgewichte sind für diesen Test enthalten.
+Python, FFmpeg und die Modellgewichte sind enthalten. Nach dem Entpacken
+stehen FFmpeg und FFprobe beim ersten Start direkt zur Verfügung.
 Der Testausschnitt ist beim Start aktiv und auf die ersten 10 Sekunden
 eingestellt. Für einen vollständigen Export „Ganzes Video“ aktivieren.
 
