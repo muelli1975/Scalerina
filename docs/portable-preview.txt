@@ -14,4 +14,9 @@ Ausgabe des gewählten Modells liegt. Bei 240 px Eingangshöhe und LiveAction 2�
 ist die Option beispielsweise für 720 px verfügbar. Die Statuszeile zeigt
 während der Verarbeitung den Durchsatz in FPS.
 
+Unter „Ausschnitt wählen …“ lassen sich die Ränder vor dem Hochskalieren
+entfernen. Bei „Automatisch (Quelle)“ können die Ränder unabhängig bewegt
+werden. Mit festem Seitenverhältnis und „Beschneiden“ bleibt das gewählte
+Verhältnis erhalten. Die Video-Info zeigt bei Beschnitt auch die Nutzmaße.
+
 Third-party notices: _internal/licenses

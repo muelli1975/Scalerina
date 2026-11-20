@@ -6,6 +6,7 @@ on:
       - '.github/workflows/portable-windows.yml'
       - 'docs/portable-preview.txt'
       - 'src/**'
+      - 'tools/build_windows_launcher.py'
       - 'tests/windows_cpu_export.py'
       - 'tools/build_portable_preview.py'
   workflow_dispatch:

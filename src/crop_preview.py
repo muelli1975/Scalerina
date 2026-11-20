@@ -9,7 +9,7 @@ from tkinter import ttk
 from PIL import Image, ImageEnhance, ImageTk
 
 from engine import Cancelled, preview_frame
-from framing import frame_geometry
+from framing import drag_crop, frame_geometry
 from language import DisplayText, static_labels, translate
 from theme import APP_BG, GOLD_LIGHT, MUTED, SECONDARY_BG
 from timeline import Timeline
@@ -20,7 +20,7 @@ class CropPreview:
     def __init__(self, parent, source, video, framing, start, duration, on_apply, on_close,
                  parse_time, format_time):
         self.source, self.video, self.framing = source, video, framing
-        self.position = framing.position
+        self.crop = framing.crop
         self.on_apply, self.on_close = on_apply, on_close
         self.parse_time, self.format_time = parse_time, format_time
         self.start = start
@@ -68,6 +68,7 @@ class CropPreview:
         self.canvas = tk.Canvas(body, background=SECONDARY_BG, highlightthickness=0, borderwidth=0)
         self.canvas.grid(row=2, column=0, sticky="nsew")
         self.canvas.bind("<Configure>", lambda _event: self.render())
+        self.canvas.bind("<Motion>", self.hover)
         self.canvas.bind("<ButtonPress-1>", self.begin_drag)
         self.canvas.bind("<B1-Motion>", self.drag_to)
         self.canvas.bind("<ButtonRelease-1>", lambda _event: setattr(self, "drag", None))
@@ -79,6 +80,7 @@ class CropPreview:
         actions = ttk.Frame(body)
         actions.grid(row=5, column=0, sticky="ew", pady=(12, 0))
         ttk.Button(actions, text="Zentrieren", command=self.center).pack(side="left")
+        ttk.Button(actions, text="Zurücksetzen", command=self.reset).pack(side="left", padx=8)
         self.apply_button = ttk.Button(actions, text="Übernehmen", command=self.apply,
                                        style="Primary.TButton", state="disabled")
         self.apply_button.pack(side="right")
@@ -172,8 +174,9 @@ class CropPreview:
         self.timer = self.dialog.after(50, self.poll)
 
     def geometry(self):
-        return frame_geometry(self.video.width, self.video.height,
-                              replace(self.framing, position=self.position))
+        width, height = self.video.width, self.video.height
+        geometry = frame_geometry(width, height, replace(self.framing, crop=self.crop))
+        return (geometry and geometry.crop) or (width, height, 0, 0)
 
     def render(self):
         self.canvas.delete("all")
@@ -181,13 +184,12 @@ class CropPreview:
         if self.image is None:
             self.photo = None
             return
-        geometry = self.geometry()
         width, height = self.video.width, self.video.height
         ratio = min(max(1, self.canvas.winfo_width() - 16) / width,
                     max(1, self.canvas.winfo_height() - 16) / height)
         shown_w, shown_h = max(1, round(width * ratio)), max(1, round(height * ratio))
         shown = self.image.resize((shown_w, shown_h), Image.Resampling.LANCZOS)
-        crop_w, crop_h, x, y = geometry.crop or (width, height, 0, 0)
+        crop_w, crop_h, x, y = self.geometry()
         sx, sy = shown_w / width, shown_h / height
         box = (round(x * sx), round(y * sy), round((x + crop_w) * sx), round((y + crop_h) * sy))
         display = ImageEnhance.Brightness(shown).enhance(0.35)
@@ -199,39 +201,65 @@ class CropPreview:
         self.canvas.create_rectangle(left + box[0], top + box[1], left + box[2], top + box[3],
                                      outline=GOLD_LIGHT, width=2)
         self.display_box = (left, top, sx, sy)
-        self.note.set(f"Ausschnitt: {crop_w} × {crop_h} px · Rahmen mit der Maus verschieben")
+        x0, y0, x1, y1 = left + box[0], top + box[1], left + box[2], top + box[3]
+        self.handles = {v + h: (cx, cy)
+                        for v, cy in (("n", y0), ("", (y0+y1)/2), ("s", y1))
+                        for h, cx in (("w", x0), ("", (x0+x1)/2), ("e", x1)) if v or h}
+        for cx, cy in self.handles.values():
+            self.canvas.create_rectangle(cx-3, cy-3, cx+3, cy+3, fill=GOLD_LIGHT, outline=SECONDARY_BG)
+        self.note.set(f"Ausschnitt: {crop_w} × {crop_h} px · Griffe ziehen, um die Größe zu ändern. Innen ziehen, um den Rahmen zu verschieben.")
+
+    def hit_test(self, event):
+        if self.display_box is None:
+            return None
+        handle = min(self.handles, key=lambda h: (self.handles[h][0]-event.x)**2 + (self.handles[h][1]-event.y)**2)
+        cx, cy = self.handles[handle]
+        if max(abs(cx-event.x), abs(cy-event.y)) <= 8:
+            return handle
+        left, top = self.handles["nw"]
+        right, bottom = self.handles["se"]
+        if left <= event.x <= right and top <= event.y <= bottom:
+            return "move"
+        return None
+
+    def hover(self, event):
+        cursors = {"move": "fleur", "n": "sb_v_double_arrow", "s": "sb_v_double_arrow",
+                   "w": "sb_h_double_arrow", "e": "sb_h_double_arrow"}
+        handle = self.hit_test(event)
+        self.canvas.configure(cursor=cursors.get(handle, "crosshair" if handle else ""))
 
     def begin_drag(self, event):
-        if self.display_box is None:
-            return
-        self.time_entry.selection_clear()
-        self.canvas.focus_set()
-        left, top, sx, sy = self.display_box
-        crop_w, crop_h, x, y = self.geometry().crop or (self.video.width, self.video.height, 0, 0)
-        if left + x * sx <= event.x <= left + (x + crop_w) * sx and top + y * sy <= event.y <= top + (y + crop_h) * sy:
-            self.drag = (event.x, event.y, x, y)
+        handle = self.hit_test(event)
+        if handle:
+            self.time_entry.selection_clear()
+            self.canvas.focus_set()
+            self.drag = (handle, event.x, event.y, self.geometry())
 
     def drag_to(self, event):
         if self.drag is None or self.display_box is None:
             return
+        handle, mouse_x, mouse_y, rect = self.drag
         _, _, sx, sy = self.display_box
-        mouse_x, mouse_y, x, y = self.drag
-        geometry = self.geometry()
-        room_x, room_y = self.video.width - geometry.width, self.video.height - geometry.height
-        self.position = (
-            min(1, max(0, (x + (event.x - mouse_x) / sx) / room_x)) if room_x else 0.5,
-            min(1, max(0, (y + (event.y - mouse_y) / sy) / room_y)) if room_y else 0.5,
-        )
+        self.crop = drag_crop(rect, handle, (event.x-mouse_x)/sx, (event.y-mouse_y)/sy,
+                              self.video.width, self.video.height, self.framing.ratio)
         self.render()
 
     def center(self):
-        self.position = (0.5, 0.5)
+        w, h, _, _ = self.geometry()
+        self.crop = (w, h, 2 * round((self.video.width-w)/4), 2 * round((self.video.height-h)/4))
         self.drag = None
+        self.render()
+
+    def reset(self):
+        self.framing = replace(self.framing, position=(0.5, 0.5))
+        self.crop = self.drag = None
         self.render()
 
     def apply(self):
         if self.image is not None:
-            self.on_apply(self.position)
+            rect = self.geometry()
+            full = (self.video.width, self.video.height, 0, 0)
+            self.on_apply(rect if rect != full else None)
             self.close()
 
     def destroyed(self, event):

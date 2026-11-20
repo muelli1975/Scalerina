@@ -39,7 +39,7 @@ SECOND_PASS_TIP = (
 ADJUSTMENT_TIP = (
     "Anpassen: Streckt oder staucht das vollständige Bild auf das gewählte Seitenverhältnis.\n\n"
     "Beschneiden: Behält die Bildproportionen bei und entfernt überstehende Bildbereiche. "
-    "Der Ausschnitt lässt sich über ‚Ausschnitt wählen …‘ verschieben."
+    "Über ‚Ausschnitt wählen …‘ lassen sich Position und Größe ändern."
 )
 
 
@@ -134,12 +134,14 @@ def open_path(path):
 class App:
     def __init__(self, root):
         self.root = root
+        if os.name == "nt":
+            root.iconbitmap(default=str(ROOT / "assets" / "scalerina.ico"))
         self.events = queue.Queue()
         self.cancel = threading.Event()
         self.probe_cancel = threading.Event()
         self.source_video = None
         self.probed_source = None
-        self.crop_position = (0.5, 0.5)
+        self.crop_rect = None
         self.crop_preview = None
         self.busy = False
         self.closing = False
@@ -381,20 +383,20 @@ class App:
     def source_changed(self, *_):
         self.probe_cancel.set()
         self.source_video = self.probed_source = None
-        self.crop_position = (0.5, 0.5)
+        self.crop_rect = None
         self.info.set("")
         self.update_second_pass_state()
 
     def aspect_changed(self, *_):
-        self.crop_position = (0.5, 0.5)
+        self.crop_rect = None
         self.update_second_pass_state()
 
     def current_framing(self):
         if self.aspect.get() == ASPECT_CHOICES[0]:
-            return Framing()
+            return Framing(crop=self.crop_rect)
         try:
             value = self.custom_aspect.get() if self.aspect.get() == ASPECT_CHOICES[-1] else self.aspect.get()
-            return Framing(parse_ratio(value), self.adjustment.get(), self.crop_position)
+            return Framing(parse_ratio(value), self.adjustment.get(), crop=self.crop_rect)
         except ValueError as exc:
             raise JobError(str(exc)) from exc
 
@@ -407,7 +409,7 @@ class App:
         manual = self.aspect.get() != ASPECT_CHOICES[0]
         self.adjust_combo.configure(state="readonly" if manual and not self.busy else "disabled")
         self.custom_aspect_entry.configure(state="disabled" if self.busy else "normal")
-        can_crop = manual and self.adjustment.get() == "Beschneiden" and self.source_video is not None
+        can_crop = self.source_video is not None and (not manual or self.adjustment.get() == "Beschneiden")
         try:
             self.current_framing()
         except JobError:
@@ -422,7 +424,7 @@ class App:
             return
         try:
             framing = self.current_framing()
-            if framing.ratio is None or framing.mode != "Beschneiden":
+            if framing.ratio is not None and framing.mode != "Beschneiden":
                 return
             source = Path(self.source.get().strip().strip('"')).expanduser().resolve()
             if not source.is_file():
@@ -437,18 +439,19 @@ class App:
             messagebox.showerror(translate("Ausschnitt wählen"), translate(str(exc)), parent=self.root)
             return
 
-        def apply_position(position):
-            self.crop_position = position
+        def apply_crop(rect):
+            self.crop_rect = rect
             self.update_second_pass_state()
 
         self.crop_preview = CropPreview(self.root, source, self.source_video, framing, start, duration,
-            apply_position, lambda: setattr(self, "crop_preview", None), parse_duration, format_duration)
+            apply_crop, lambda: setattr(self, "crop_preview", None), parse_duration, format_duration)
 
     def update_second_pass_state(self, *_):
         self.update_framing_controls()
         available = False
         if (self.source_video is not None
                 and self.probed_source == self.source.get().strip().strip('"')):
+            video = self.source_video
             try:
                 height = self.height.get() if self.height.get() in {"2×", "4×"} else int(self.height.get())
                 video = prepare_video(self.source_video, self.current_framing())
@@ -456,6 +459,7 @@ class App:
                 available = second_pass_available(video, size, self.methods()[0])
             except (ValueError, KeyError, JobError):
                 pass
+            self.update_source_info(self.source_video, video)
         if not available and not self.busy:
             self.second_pass.set(False)
         set_control_state(self.second_pass_box, "normal" if available and not self.busy else "disabled")
@@ -554,9 +558,7 @@ class App:
             data = None
             try:
                 data = probe(Path(value), local_cancel)
-                duration = f" · {format_duration(data.duration)}" if data.duration is not None else ""
-                flags = " · HDR" if data.hdr else " · Halbbilder" if data.interlaced else ""
-                message = f"{data.width} × {data.height} · {float(data.fps):.3f} fps{duration}{flags}"
+                message = ""
             except (OSError, ValueError, JobError) as exc:
                 message = str(exc).splitlines()[0][:110]
             except Cancelled:
@@ -564,6 +566,15 @@ class App:
             if not local_cancel.is_set():
                 self.events.put(("info", value, message, data, local_cancel))
         threading.Thread(target=work, daemon=True).start()
+
+    def update_source_info(self, source, prepared):
+        size = f"{source.width} × {source.height}"
+        if (prepared.width, prepared.height) != (source.width, source.height):
+            label = "Ausschnitt" if prepared.geometry.crop else "Angepasst"
+            size += f" · {label} {prepared.width} × {prepared.height}"
+        duration = f" · {format_duration(source.duration)}" if source.duration is not None else ""
+        flags = " · HDR" if source.hdr else " · Halbbilder" if source.interlaced else ""
+        self.info.set(f"{size} · {float(source.fps):.3f} fps{duration}{flags}")
 
     def cut_state(self):
         state = "disabled" if self.busy or self.full.get() else "normal"

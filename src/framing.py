@@ -29,6 +29,7 @@ class Framing:
     ratio: Fraction | None = None
     mode: str = "Anpassen"
     position: tuple[float, float] = (0.5, 0.5)
+    crop: tuple[int, int, int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,13 @@ class FrameGeometry:
 
 def frame_geometry(width, height, framing):
     ratio = framing.ratio
+    if framing.crop is not None and (ratio is None or framing.mode == "Beschneiden"):
+        w, h, x, y = framing.crop
+        if (min(w, h) < 2 or min(x, y) < 0 or x + w > width or y + h > height
+                or any(v % 2 for v in framing.crop)):
+            raise ValueError("Ungültiger Ausschnitt.")
+        crop = framing.crop if (w, h) != (width, height) else None
+        return FrameGeometry(width, height, w, h, ratio or Fraction(w, h), crop)
     if ratio is None:
         return None
     if ratio <= 0 or framing.mode not in ADJUSTMENTS:
@@ -66,3 +74,29 @@ def frame_geometry(width, height, framing):
     y = min(room_y, max(0, 2 * round(room_y * framing.position[1] / 2)))
     crop = (crop_w, crop_h, x, y) if (crop_w, crop_h) != (width, height) else None
     return FrameGeometry(width, height, crop_w, crop_h, ratio, crop)
+
+
+def drag_crop(rect, handle, dx, dy, width, height, ratio):
+    """Move or resize from the drag-start rectangle in square-pixel source coordinates."""
+    w, h, x, y = rect
+    if handle == "move":
+        return (w, h, min(width - w, max(0, x + 2 * round(dx / 2))),
+                min(height - h, max(0, y + 2 * round(dy / 2))))
+    horizontal = -1 if "w" in handle else 1 if "e" in handle else 0
+    vertical = -1 if "n" in handle else 1 if "s" in handle else 0
+    max_w = x + w if horizontal < 0 else width - x if horizontal > 0 else width
+    max_h = y + h if vertical < 0 else height - y if vertical > 0 else height
+    wanted_w, wanted_h = w + horizontal * dx, h + vertical * dy
+    if ratio is not None:
+        r = float(ratio)
+        if horizontal and vertical:
+            wanted_h = (r * wanted_w + wanted_h) / (1 + r * r)
+        elif horizontal:
+            wanted_h = wanted_w / r
+        wanted_h = min(max_h, max_w / r, max(2, 2 / r, wanted_h))
+        wanted_w = wanted_h * r
+    new_w, new_h = min(max_w, even(wanted_w)), min(max_h, even(wanted_h))
+    left = x + w - new_w if horizontal < 0 else x if horizontal else x + (w - new_w) / 2
+    top = y + h - new_h if vertical < 0 else y if vertical else y + (h - new_h) / 2
+    return (new_w, new_h, min(width - new_w, max(0, 2 * round(left / 2))),
+            min(height - new_h, max(0, 2 * round(top / 2))))

@@ -198,7 +198,7 @@ def ffmpeg(*args):
 
 
 def prepare_video(video, framing=None):
-    if framing is None or framing.ratio is None:
+    if framing is None or (framing.ratio is None and framing.crop is None):
         return video
     try:
         geometry = frame_geometry(video.width, video.height, framing)

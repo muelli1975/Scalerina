@@ -10,6 +10,7 @@ ENGLISH = {
     "Videodatei": "Video file", "Ausgabeordner": "Output folder", "Auswählen …": "Browse …",
     "Verfahren": "Method", "Zielgröße": "Target size", "Videoqualität": "Video quality",
     "Gerät": "Device", "Zweiter KI-Durchlauf": "Second AI pass", "Seitenverhältnis": "Aspect ratio",
+    "Ungültiger Ausschnitt.": "Invalid crop.", "Zurücksetzen": "Reset",
     "Ausschnitt wählen …": "Choose crop …", "Testausschnitt": "Test clip", "Länge": "Length",
     "Ganzes Video": "Entire video", "Rechenzeit": "Processing time", "Ausgabe": "Output",
     "Abbrechen": "Cancel", "Sehr hoch": "Very high", "Hoch": "High", "Ausgewogen": "Balanced",
@@ -39,8 +40,8 @@ ENGLISH = {
         "Automatic uses the aspect ratio stored in the file. A fixed ratio can correct distorted proportions or define a crop.",
     "Verarbeitet das bereits vergrößerte Bild erneut mit demselben Modell. Nur verfügbar, wenn die Zielgröße über der Ausgabe des ersten Durchlaufs liegt. Kann Details stärker betonen, aber auch Bildfehler verstärken. Benötigt deutlich mehr Rechenzeit.":
         "Processes the enlarged image again with the same model. Available when the target exceeds the output of the first pass. Can emphasize detail and artifacts. Takes substantially longer.",
-    "Anpassen: Streckt oder staucht das vollständige Bild auf das gewählte Seitenverhältnis.\n\nBeschneiden: Behält die Bildproportionen bei und entfernt überstehende Bildbereiche. Der Ausschnitt lässt sich über ‚Ausschnitt wählen …‘ verschieben.":
-        "Stretch fits the entire image to the selected aspect ratio.\n\nCrop preserves the proportions and trims the edges. Use ‘Choose crop …’ to move the crop.",
+    "Anpassen: Streckt oder staucht das vollständige Bild auf das gewählte Seitenverhältnis.\n\nBeschneiden: Behält die Bildproportionen bei und entfernt überstehende Bildbereiche. Über ‚Ausschnitt wählen …‘ lassen sich Position und Größe ändern.":
+        "Stretch fits the entire image to the selected aspect ratio.\n\nCrop preserves the proportions and trims the edges. Use ‘Choose crop …’ to move or resize the crop.",
     "Fehler bei der Ausführung.": "Execution failed.", "Die Datei enthält keine abspielbare Videospur.": "The file contains no playable video stream.",
     "Die Bildrate der Videospur konnte nicht ermittelt werden.": "Could not determine the frame rate.",
     "Die Tonspur fehlt in der Ausgabe.": "The audio stream is missing from the output.",
@@ -83,7 +84,9 @@ TEMPLATES = (
     ("Restzeit ca. {}", "About {} left"), ("{} fertig, {} fehlgeschlagen", "{} completed, {} failed"),
     ("{} Exporte fertig", "{} exports completed"), ("{} / ca. {} Frames", "{} / approx. {} frames"),
     ("{} statt {} Frames", "{} instead of {} frames"), ("{} Frames", "{} frames"), ("{} FPS", "{} FPS"),
-    ("Ausschnitt: {} × {} px · Rahmen mit der Maus verschieben", "Crop: {} × {} px · Drag the frame to reposition"),
+    ("Ausschnitt: {} × {} px · Griffe ziehen, um die Größe zu ändern. Innen ziehen, um den Rahmen zu verschieben.",
+     "Crop: {} × {} px · Drag handles to resize. Drag inside to move the frame."),
+    ("Ausschnitt {} × {}", "Crop {} × {}"), ("Angepasst {} × {}", "Adjusted {} × {}"),
     ("Kontrollbild konnte nicht geladen werden: {}", "Could not load preview frame: {}"),
     ("{} fehlt. Bitte die Programm-ZIP vollständig entpacken.", "{} is missing. Extract the entire program ZIP."),
     ("Die Zielhöhe muss über der Eingangshöhe von {} px liegen.", "Target height must exceed the input height of {} px."),

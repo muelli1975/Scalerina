@@ -11,6 +11,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from build_windows_launcher import build_launcher
 from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS
 
 INPUTS = ROOT / "build" / "preview-inputs"
@@ -129,7 +130,7 @@ try:
     app.quality.set("Hoch")
     app.aspect.set("4:3")
     app.adjustment.set("Beschneiden")
-    app.crop_position = (0.2, 0.7)
+    app.crop_rect = (160, 120, 12, 6)
     for code, name, heading, quality in (("en", "English", "Method", "High"),
                                          ("de", "Deutsch", "Verfahren", "Hoch")):
         app.language_name.set(name)
@@ -137,7 +138,7 @@ try:
         assert load_settings()["language"] == code
         assert app.results.heading("model", "text") == heading
         assert app.choices[0].display.get() == quality
-        assert app.crop_position == (0.2, 0.7)
+        assert app.crop_rect == (160, 120, 12, 6)
         assert app.current_framing().mode == "Beschneiden"
         assert app.methods() == ("purephoto",)
         root.deiconify()
@@ -159,6 +160,46 @@ try:
         root.tk.call("ttk::combobox::Unpost", str(combo))
         root.update()
         assert app.model_hints.window is None
+    from fractions import Fraction
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from PIL import Image
+    from crop_preview import CropPreview
+    from engine import Video
+    from framing import ASPECT_CHOICES
+    source = Path.cwd() / "_internal" / "assets" / "scalerina.ico"
+    app.source.set(str(source))
+    app.source_video = Video(320, 240, Fraction(25), 4, 0, False, False, False)
+    app.probed_source = str(source)
+    app.aspect.set(ASPECT_CHOICES[0])
+    assert str(app.crop_button.cget("state")) == "normal"
+    def open_preview():
+        with patch.object(CropPreview, "request"):
+            app.choose_crop()
+        preview = app.crop_preview
+        root.update_idletasks()
+        preview.image = Image.new("RGB", (320, 240))
+        preview.render()
+        return preview
+    preview = open_preview()
+    x, y = preview.handles["w"]
+    sx = preview.display_box[2]
+    preview.begin_drag(SimpleNamespace(x=x, y=y))
+    preview.drag_to(SimpleNamespace(x=x+8*sx, y=y))
+    assert preview.geometry() == (312, 240, 8, 0)
+    preview.apply()
+    assert "320 × 240 · Ausschnitt 312 × 240" in app.info.get()
+    app.language_name.set("English")
+    app.change_language()
+    assert "Crop 312 × 240" in app.info.get()
+    preview = open_preview()
+    preview.reset()
+    preview.close()
+    assert app.crop_rect == (312, 240, 8, 0)
+    preview = open_preview()
+    preview.reset()
+    preview.apply()
+    assert app.crop_rect is None and "Crop" not in app.info.get()
     print("Packaged GUI verified model hints, DE/EN switching, export selections and test clip.")
 finally:
     root.destroy()
@@ -180,8 +221,7 @@ def main():
         copy_checked(INPUTS / "ffmpeg.7z", internal / "ffmpeg.7z",
                      "4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077")
         bundle_python(internal / "runtime" / "python")
-        subprocess.run(["go", "build", "-trimpath", "-ldflags", "-H=windowsgui",
-                        "-o", str(app / "Scalerina.exe"), "src/launcher_windows.go"], cwd=ROOT, check=True)
+        build_launcher(app / "Scalerina.exe")
         shutil.copy2(ROOT / "docs" / "portable-preview.txt", app / "Liesmich.txt")
         archive = Path(shutil.make_archive(str(DIST / ARCHIVE), "zip", stage, app.name))
     with TemporaryDirectory(prefix="Scalerina ZIP Test ", dir=ROOT / "build") as folder:
