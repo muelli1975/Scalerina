@@ -87,6 +87,7 @@ def verify_archive(archive, extracted):
             raise ValueError(f"ZIP CRC check failed for {invalid}")
         content.extractall(extracted)
     application = extracted / "Scalerina"
+    subprocess.run([sys.executable, str(ROOT / "tests" / "portable_guides.py"), str(application)], check=True)
     internal = application / "_internal"
     subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / "tests" / "windows_launcher.ps1"),
                     str(application)], cwd=extracted, check=True)
@@ -249,7 +250,8 @@ def main():
         dist = importlib.metadata.distribution("PyInstaller")
         license_file = next(f for f in dist.files if f.name == "COPYING.txt")
         shutil.copy2(dist.locate_file(license_file), internal / "licenses/PyInstaller-COPYING.txt")
-        shutil.copy2(ROOT / "docs" / "portable-preview.txt", app / "Liesmich.txt")
+        for name in ("README_DE.md", "README_EN.md"):
+            shutil.copy2(ROOT / "docs" / "portable" / name, app / name)
         archive = Path(shutil.make_archive(str(DIST / ARCHIVE), "zip", stage, app.name))
     with TemporaryDirectory(prefix="Scalerina ZIP Test ", dir=ROOT / "build") as folder:
         verify_archive(archive, Path(folder))

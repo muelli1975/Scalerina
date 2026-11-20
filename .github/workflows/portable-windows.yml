@@ -4,7 +4,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/portable-windows.yml'
-      - 'docs/portable-preview.txt'
+      - 'docs/portable/**'
+      - 'tests/portable_guides.py'
       - 'src/**'
       - 'tests/windows_cpu_export.py'
       - 'tests/windows_launcher.ps1'
