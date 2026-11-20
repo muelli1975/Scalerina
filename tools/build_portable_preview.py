@@ -41,17 +41,20 @@ def copy_checked(source, destination, expected_hash):
 def bundle_models(internal):
     models = internal / "bundled_models"
     models.mkdir()
-    weights = (*ONNX_WEIGHTS.values(), *ONNX_TWO_PASS_WEIGHTS.values())
-    with ZipFile(ROOT / "build" / "model-assets" / "scalerina-models.zip") as archive:
-        for weight in weights:
-            entry = archive.getinfo(weight.path)
-            if entry.file_size != weight.size:
-                raise ValueError(f"Unexpected model file size: {weight.path}")
-            destination = models / weight.path
-            with archive.open(entry) as source, destination.open("wb") as output:
-                shutil.copyfileobj(source, output)
-            if sha256(destination) != weight.sha256:
-                raise ValueError(f"Unexpected model SHA-256: {weight.path}")
+    assets = ROOT / "build" / "model-assets"
+    with (ZipFile(assets / "scalerina-models.zip") as original,
+          ZipFile(assets / "multijpg-models.zip") as multijpg):
+        for method, single_pass in ONNX_WEIGHTS.items():
+            archive = multijpg if method == "nomos_multijpg" else original
+            for weight in (single_pass, ONNX_TWO_PASS_WEIGHTS[method]):
+                entry = archive.getinfo(weight.path)
+                if entry.file_size != weight.size:
+                    raise ValueError(f"Unexpected model file size: {weight.path}")
+                destination = models / weight.path
+                with archive.open(entry) as source, destination.open("wb") as output:
+                    shutil.copyfileobj(source, output)
+                if sha256(destination) != weight.sha256:
+                    raise ValueError(f"Unexpected model SHA-256: {weight.path}")
 
 
 def bundle_python(target):

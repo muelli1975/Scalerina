@@ -24,10 +24,10 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Check out the verified original model assets
+      - name: Check out the verified model assets
         uses: actions/checkout@v6
         with:
-          ref: '9c21e06eb72fe3425b446aa41e9b2ca18230e2cb'
+          ref: 'cc1ab18c11dddfcc7a630f8874e2d70ef4281d34'
           path: build/model-assets
           persist-credentials: false
       - name: Fetch the pinned FFmpeg archive

@@ -5,7 +5,7 @@ Python, FFmpeg und die Modellgewichte sind für diesen Test enthalten.
 Der Testausschnitt ist beim Start aktiv und auf die ersten 10 Sekunden
 eingestellt. Für einen vollständigen Export „Ganzes Video“ aktivieren.
 
-CPU und NVIDIA bieten dieselben elf Upscaling-Verfahren an. Die Modelle
+CPU und NVIDIA bieten dieselben zwölf Upscaling-Verfahren an. Die Modelle
 sind in der ZIP enthalten. NVIDIA ist beim ersten Start vorausgewählt und
 lädt die NVIDIA-Laufzeit beim ersten Export. Der CPU-Export ist offline möglich.
 

@@ -6,7 +6,7 @@ Scalerina ist eine portable Windows-App zum lokalen Hochskalieren von Videos mit
 
 ## Entwicklungsstand
 
-Die Testversion bietet elf Upscaler auf CPU und NVIDIA an. Auf NVIDIA verwendet Scalerina TensorRT mit NVEncC.
+Die Testversion bietet zwölf Upscaler auf CPU und NVIDIA an. Auf NVIDIA verwendet Scalerina TensorRT mit NVEncC.
 
 Der CPU-Export nutzt ONNX Runtime. Die [Entwicklungsnotizen](docs/development.md) beschreiben den Prüfumfang.
 

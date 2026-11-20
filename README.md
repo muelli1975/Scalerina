@@ -6,7 +6,7 @@ Scalerina is a portable Windows desktop app for local AI video upscaling. It exp
 
 ## Development status
 
-All eleven upscalers are available on CPU and NVIDIA. On NVIDIA, Scalerina uses TensorRT with NVEncC.
+All twelve upscalers are available on CPU and NVIDIA. On NVIDIA, Scalerina uses TensorRT with NVEncC.
 
 CPU export uses ONNX Runtime. See the [development notes](docs/development.md) for the current validation scope.
 

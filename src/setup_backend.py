@@ -17,7 +17,7 @@ from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, 
                     JobError, capture, check_cancel, tool)
 from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, GPU_DEVICE,
                        LIVEACTION_MODEL, LSDIR_COMPACT_MODEL,
-                       NOMOS_MODEL, NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
+                       NOMOS_MODEL, NOMOS_MULTIJPG_MODEL, NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL,
                        PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL)
 
@@ -62,6 +62,8 @@ ONNX_WEIGHTS = {
                  "3e09f0b53df275d4f422fef95ea8c9f8379cd0e32ad1cd786798d95904553bac"),
     "nomos_strong": Weight(NOMOS_STRONG_MODEL, 1718952,
                  "7e50aa41311aad9282bfd805b300aae783f173b9a4da4594498bb0c1f748efba"),
+    "nomos_multijpg": Weight(NOMOS_MULTIJPG_MODEL, 1717340,
+                           "d25d888b3e2cb57eb6172c0f460d9c3ab069b3758e34486e7656ed253aad27b2"),
     "anisd": Weight(ANISD_MODEL, 1656320,
                  "ccc3a73794c7f470d6103d1ad0a028db8433040ce94fae4300894e5aa6772d9a"),
     "nomos_uni": Weight(NOMOS_UNI_MODEL, 2409826,
@@ -88,6 +90,8 @@ ONNX_TWO_PASS_WEIGHTS = {
                      "ecad047c13f5f7cc15c6a2b81dc25983a18956260db0495b40a79ea881265ca8"),
     "nomos_strong": Weight(NVENC_ONNX_TWO_PASS_MODELS["nomos_strong"], 1734559,
                      "14ff86c9daf2a432b9283e132c92dceaa1279154d307281218a065ce40410283"),
+    "nomos_multijpg": Weight(NVENC_ONNX_TWO_PASS_MODELS["nomos_multijpg"], 1732777,
+                           "7b364e7715212cf2d778b599702a769355b92e00147dac602ab391435f18c39c"),
     "anisd": Weight(NVENC_ONNX_TWO_PASS_MODELS["anisd"], 1671731,
                      "f3c23b5f397943ff7253027faad27084b21b93d05a9df6ba4b98ef66313a72ba"),
     "nomos_uni": Weight(NVENC_ONNX_TWO_PASS_MODELS["nomos_uni"], 2418373,

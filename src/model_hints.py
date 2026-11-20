@@ -23,6 +23,10 @@ DESCRIPTIONS = {
     "nomos_strong": (
         "Vor allem für Fotos mit stärkeren Qualitätsverlusten. Strong wurde auf die ausgeprägtesten Bildstörungen der drei Varianten trainiert.",
         "Primarily for more heavily degraded photos. Of the three variants, Strong was trained with the most severe degradations."),
+    # https://openmodeldb.info/models/4x-NomosUni-span-multijpg
+    "nomos_multijpg": (
+        "Schneller 4×-Allrounder für JPEG-komprimiertes und bereits skaliertes Bildmaterial. Trainiert mit JPEG-Qualitäten bis hinunter zu 40 und mehreren Verfahren zum Verkleinern und Vergrößern.",
+        "Fast general-purpose 4× upscaler for JPEG-compressed and previously resized images. Trained with JPEG quality down to 40 and several downsampling and upsampling methods."),
     # https://github.com/Sirosky/Upscale-Hub/releases/tag/AniSD
     "anisd": (
         "Für digital produzierte SD-Anime von DVD oder aus dem Web. Diese SPAN-Variante empfiehlt der Autor als Allrounder. Sie soll typische Störungen mindern und die Zeichnung ohne Überschärfung erhalten.",

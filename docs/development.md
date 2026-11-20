@@ -25,4 +25,4 @@ Spare Cores measured 15.2 MB at x264 CRF 18 and 16.7 MB at NVENC P4 CQ 22, with 
 
 ## Packaging
 
-GitHub Actions builds the portable Windows archive from the application code, packaged Python/Tk, pinned FFmpeg, and a pinned revision of the private model-assets branch. The 22 ONNX files match the original VideoUpscale bundle. The builder checks each file's size and SHA-256, then verifies single-pass and two-pass CPU exports for each of the eleven models in an extracted copy.
+GitHub Actions builds the portable Windows archive from the application code, packaged Python/Tk, pinned FFmpeg, and a pinned revision of the private model-assets branch. The model assets include the 22 original VideoUpscale ONNX files and the two FP32 exports of Helaman’s NomosUni SPAN MultiJPG 4× checkpoint. The builder checks each file's size and SHA-256, then verifies single-pass and two-pass CPU exports for each of the twelve models in an extracted copy.
