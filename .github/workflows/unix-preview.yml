@@ -1,0 +1,75 @@
+name: Portable CPU preview for Linux and macOS
+on:
+  pull_request:
+    paths: ['src/**', 'tools/**', 'tests/**', 'docs/unix-preview.md', '.github/workflows/unix-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: cc1ab18c11dddfcc7a630f8874e2d70ef4281d34
+          path: build/model-assets
+          persist-credentials: false
+      - uses: actions/cache@v4
+        id: media
+        with:
+          path: build/native-media
+          key: scalerina-${{ runner.os }}-${{ runner.arch }}-ffmpeg-946fcce-x264-c24e06c-${{ hashFiles('tools/build_native_media.sh') }}
+      - if: steps.media.outputs.cache-hit != 'true'
+        uses: actions/checkout@v6
+        with:
+          repository: FFmpeg/FFmpeg
+          ref: 946fcce07b6dcd0331c8cc609192aeff5e1924f8
+          path: build/ffmpeg
+          persist-credentials: false
+      - if: steps.media.outputs.cache-hit != 'true'
+        uses: actions/checkout@v6
+        with:
+          repository: mirror/x264
+          ref: c24e06c2e184345ceb33eb20a15d1024d9fd3497
+          path: build/x264
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y nasm xauth xvfb
+      - if: steps.media.outputs.cache-hit != 'true'
+        run: bash tools/build_native_media.sh
+      - run: bash tools/build_unix_preview.sh
+      - name: Verify the extracted CPU application
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/Scalerina test"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            ditto -x -k dist/*.zip "$RUNNER_TEMP/Scalerina test"
+          else
+            tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP/Scalerina test"
+          fi
+          root="$RUNNER_TEMP/Scalerina test/Scalerina"
+          py="$root/_internal/runtime/python/bin/python3.12"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            "$py" -I -B tests/unix_preview.py "$root"
+          else
+            xvfb-run -a "$py" -I -B tests/unix_preview.py "$root"
+          fi
+          models=$("$py" -B -c 'import sys; sys.path.insert(0,sys.argv[1]); from workflows import METHODS; print(" ".join(METHODS))' "$root/_internal")
+          "$py" -I -B tests/windows_cpu_export.py "$root/_internal" --two-pass $models
+      - uses: actions/upload-artifact@v7
+        with:
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30

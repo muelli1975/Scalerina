@@ -26,7 +26,7 @@ from titlebar import install_tk_titlebars
 from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, model_name
 
 VERSION = "0.1"
-DEVICES = (GPU_DEVICE, CPU_DEVICE)
+DEVICES = (GPU_DEVICE, CPU_DEVICE) if os.name == "nt" else (CPU_DEVICE,)
 HEIGHTS = ("2×", "4×", "720", "1080", "1440", "2160")
 SETTINGS = APP_DIR / "settings.json"
 RUN_LOG_NAME = re.compile(r"(?:Export|ComfyUI)-(\d{8}-\d{6}-\d{6})\.log")
@@ -128,7 +128,7 @@ def open_path(path):
         else:
             os.startfile(str(path))
     else:
-        subprocess.Popen(["xdg-open", str(path)])
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
 
 
 class App:
@@ -152,8 +152,8 @@ class App:
         self.source = tk.StringVar()
         self.output = tk.StringVar(value=self.settings.get("output", ""))
         preview = (ROOT / "portable_preview.json").is_file()
-        saved_device = self.settings.get("device", GPU_DEVICE)
-        self.device = tk.StringVar(value=saved_device if saved_device in DEVICES else GPU_DEVICE)
+        saved_device = self.settings.get("device", DEVICES[0])
+        self.device = tk.StringVar(value=saved_device if saved_device in DEVICES else DEVICES[0])
         self.method_labels = {}
         self.default_method = "purephoto" if preview else next(iter(METHODS))
         saved_method = self.settings.get("method", METHODS[self.default_method].name)
@@ -469,7 +469,7 @@ class App:
         self.method_labels = {
             model_name(method, device): method for method in METHODS
         }
-        self.method_combo.configure(values=tuple(self.method_labels))
+        self.method_combo.configure(values=tuple(self.method_labels), height=len(self.method_labels))
         labels = {method: name for name, method in self.method_labels.items()}
         if key not in labels:
             key = next((method for method, item in METHODS.items()

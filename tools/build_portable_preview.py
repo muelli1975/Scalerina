@@ -111,7 +111,7 @@ try:
     assert app.device.get() == GPU_DEVICE, app.device.get()
     assert set(app.method_labels.values()) == set(METHODS), app.method_labels
     assert app.method_combo["values"] == tuple(app.method_labels)
-    assert int(app.method_combo["height"]) == 10 < len(METHODS)
+    assert int(app.method_combo["height"]) == len(METHODS)
     assert app.methods() == ("purephoto",), app.methods()
     assert not app.full.get()
     assert app.start.get() == "00:00:00", app.start.get()
@@ -120,18 +120,13 @@ try:
     app.device.set(CPU_DEVICE)
     assert set(app.method_labels.values()) == set(METHODS), app.method_labels
     assert app.method_combo["values"] == tuple(app.method_labels)
-    assert int(app.method_combo["height"]) == 10 < len(METHODS)
+    assert int(app.method_combo["height"]) == len(METHODS)
     assert app.methods() == ("purephoto",), app.methods()
     combo = app.method_combo
     popup = root.tk.call("ttk::combobox::PopdownWindow", str(combo))
     root.tk.call("ttk::combobox::ConfigureListbox", str(combo))
     scrollbar = f"{popup}.f.sb"
-    assert root.tk.call("winfo", "manager", scrollbar) == "grid"
-    scroll_style = str(root.tk.call(scrollbar, "cget", "-style")) or "Vertical.TScrollbar"
-    style = ttk.Style(root)
-    for option, color in (("background", "#333333"), ("troughcolor", "#181818"), ("arrowcolor", "#b8b8b8")):
-        assert style.lookup(scroll_style, option) == color
-    assert style.lookup(scroll_style, "background", ("active",)) == "#282828"
+    assert not root.tk.call("winfo", "manager", scrollbar)
     from model_hints import DESCRIPTIONS
     from app import load_settings
     from language import translate
@@ -155,7 +150,7 @@ try:
         root.update()
         root.tk.call("ttk::combobox::Post", str(combo))
         listing = f"{popup}.f.l"
-        root.tk.call(listing, "see", "end")
+        assert not int(root.tk.call("winfo", "ismapped", scrollbar))
         root.update()
         bounds = root.tk.call(listing, "bbox", "end")
         assert len(bounds) == 4, bounds
