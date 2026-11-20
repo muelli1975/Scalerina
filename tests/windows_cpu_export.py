@@ -50,10 +50,12 @@ def verify_cpu_exports(root, methods, cancel, *, width, height, count, second_pa
     source = root / ("moving-two-pass.mp4" if second_pass else "moving-single-pass.mp4")
     capture(ffmpeg(
         "-f", "lavfi", "-i", f"testsrc2=size={width}x{height}:rate={fps}",
-        "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=48000:duration=1",
+        "-f", "lavfi", "-i", f"sine=frequency=880:sample_rate=48000:duration={float((count + 2) / fps):.9f}",
         "-frames:v", str(count), "-c:v", "libx264", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-shortest", source,
     ), cancel)
+    _, source_count = probe(source, cancel, count=True)
+    assert source_count == count, (source_count, count)
     provision(methods, cancel, print, device=CPU_DEVICE, second_pass=second_pass)
     if not second_pass:
         verify_nvenc_quality(source, root, cancel)
