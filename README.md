@@ -6,13 +6,13 @@ Scalerina is a portable Windows desktop app for local AI video upscaling. It exp
 
 ## Development status
 
-The current source comes from the VideoUpscale 0.1 test build. The existing NVIDIA path uses NVEncC and TensorRT. PurePhoto SPAN 4× is part of the original model set.
+The preview includes eleven single-frame upscalers and RealBasicVSR 4×. RealBasicVSR cleans frames and aligns neighboring frames in overlapping sequences before reconstructing the native 4× image. It uses ONNX Runtime on CPU or DirectML on NVIDIA. The other NVIDIA upscalers use NVEncC and TensorRT.
 
 CPU export uses ONNX Runtime. See the [development notes](docs/development.md) for the current validation scope.
 
 ## How it works
 
-Input video and audio are processed on the computer running the app. The first NVIDIA export prepares the required runtime files. For development, GitHub Actions runs the Windows CPU export check against a generated video.
+Input video and audio are processed on the computer running the app. RealBasicVSR includes its model files and runtime in the portable ZIP. The single-frame NVIDIA models prepare their TensorRT runtime on first use. For development, GitHub Actions runs the Windows CPU export check against a generated video.
 
 ## Model and runtime licenses
 

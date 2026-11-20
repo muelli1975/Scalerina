@@ -89,6 +89,9 @@ from tkinter import ttk
 sys.path.insert(0, str(Path.cwd() / "_internal"))
 from app import App
 from workflows import CPU_DEVICE, GPU_DEVICE, METHODS
+sys.path.insert(0, str(Path.cwd() / "_internal" / "realbasic_dml"))
+import onnxruntime as dml
+assert "DmlExecutionProvider" in dml.get_available_providers(), dml.get_available_providers()
 
 root = tk.Tk()
 root.withdraw()
@@ -111,11 +114,13 @@ try:
     combo = app.method_combo
     popup = root.tk.call("ttk::combobox::PopdownWindow", str(combo))
     root.tk.call("ttk::combobox::ConfigureListbox", str(combo))
-    assert root.tk.call("winfo", "manager", f"{popup}.f.sb") == "grid"
+    scrollbar = f"{popup}.f.sb"
+    assert root.tk.call("winfo", "manager", scrollbar) == "grid"
+    scroll_style = str(root.tk.call(scrollbar, "cget", "-style")) or "Vertical.TScrollbar"
     style = ttk.Style(root)
     for option, color in (("background", "#333333"), ("troughcolor", "#181818"), ("arrowcolor", "#b8b8b8")):
-        assert style.lookup("Vertical.TScrollbar", option) == color
-    assert style.lookup("Vertical.TScrollbar", "background", ("active",)) == "#282828"
+        assert style.lookup(scroll_style, option) == color
+    assert style.lookup(scroll_style, "background", ("active",)) == "#282828"
     print("Packaged GUI verified all methods, scrollable dropdown, NVIDIA default and test clip.")
 finally:
     root.destroy()

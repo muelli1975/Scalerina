@@ -18,8 +18,8 @@ WEIGHTS = ("https://download.openmmlab.com/mmediting/restorers/real_basicvsr/"
            "realbasicvsr_c64b20_1x30x8_lr5e-5_150k_reds_20211104-52f77c2c.pth")
 
 
-def conv(a, b, size=3):
-    return nn.Conv2d(a, b, size, padding=size // 2)
+def conv(in_channels, out_channels, size=3):
+    return nn.Conv2d(in_channels, out_channels, size, padding=size // 2)
 
 
 class Residual(nn.Module):
@@ -138,7 +138,7 @@ def convert(folder):
         urlretrieve(WEIGHTS, weights)
     with weights.open("rb") as f:
         checksum = hashlib.file_digest(f, "sha256").hexdigest()
-    if not checksum.startswith("52f77c2c"):
+    if checksum != "52f77c2c835aaa3fe675b3959b2f85010a6c6f63f77f7e279394646e55a4e376":
         raise ValueError(f"Wrong RealBasicVSR checkpoint: {checksum}")
     print(f"Official RealBasicVSR checkpoint SHA-256: {checksum}", flush=True)
     tensors = torch.load(weights, map_location="cpu", weights_only=True)["state_dict"]

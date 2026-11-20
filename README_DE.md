@@ -6,13 +6,13 @@ Scalerina ist eine portable Windows-App zum lokalen Hochskalieren von Videos mit
 
 ## Entwicklungsstand
 
-Der Quellstand basiert auf VideoUpscale 0.1. Der vorhandene NVIDIA-Pfad nutzt NVEncC und TensorRT. PurePhoto SPAN 4× gehört zur bestehenden Modellauswahl.
+Die Testversion enthält elf Einzelbild-Upscaler und RealBasicVSR 4×. RealBasicVSR bereinigt die Bilder und wertet benachbarte Frames in überlappenden Bildfolgen aus. Das Modell berechnet eine native 4×-Ausgabe mit ONNX Runtime auf der CPU oder DirectML auf NVIDIA. Die übrigen NVIDIA-Verfahren nutzen NVEncC und TensorRT.
 
 Der CPU-Export nutzt ONNX Runtime. Die [Entwicklungsnotizen](docs/development.md) beschreiben den Prüfumfang.
 
 ## Verarbeitung
 
-Bild und Ton werden lokal verarbeitet. Beim ersten NVIDIA-Export richtet die App die benötigten Laufzeitdateien ein. GitHub Actions prüft den CPU-Export unter Windows mit einem automatisch erzeugten Testclip.
+Bild und Ton werden lokal verarbeitet. Gewichte und Laufzeit für RealBasicVSR sind in der portablen ZIP enthalten. Für die NVIDIA-Einzelbildmodelle richtet die App TensorRT beim ersten Einsatz ein. GitHub Actions prüft den CPU-Export unter Windows mit einem automatisch erzeugten Testclip.
 
 ## Modelle und Laufzeiten
 
