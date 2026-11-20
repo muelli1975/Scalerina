@@ -805,7 +805,22 @@ class App:
             self.root.destroy()
 
 
-if __name__ == "__main__":
+def main():
+    # Scope the single-instance lock to this portable installation.
+    lock = None
+    if os.name == "nt":
+        import msvcrt
+        folder = APP_DIR / "logs"
+        folder.mkdir(exist_ok=True)
+        lock = (folder / "application.lock").open("a+b")
+        try:
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            lock.close()
+            from ctypes import windll
+            windll.user32.MessageBoxW(None, "Scalerina ist bereits geöffnet.\nScalerina is already open.", "Scalerina", 64)
+            return
     try:
         tk_root = tk.Tk()
         App(tk_root)
@@ -816,3 +831,10 @@ if __name__ == "__main__":
         folder.mkdir(exist_ok=True)
         (folder / "Start.log").write_text(traceback.format_exc(), encoding="utf-8")
         raise
+    finally:
+        if lock is not None:
+            lock.close()
+
+
+if __name__ == "__main__":
+    main()

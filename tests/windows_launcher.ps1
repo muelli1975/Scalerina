@@ -1,10 +1,9 @@
 param([Parameter(Mandatory)][string]$Application)
 $ErrorActionPreference = 'Stop'
 $exe = Join-Path $Application 'Scalerina.exe'
-$python = Join-Path $Application '_internal/runtime/python/pythonw.exe'
 function Get-AppWindow {
-    Get-Process pythonw -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -eq $python -and $_.MainWindowTitle -like 'Scalerina*' }
+    Get-Process Scalerina -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -eq $exe -and $_.MainWindowTitle -like 'Scalerina*' -and $_.MainWindowTitle -ne 'Scalerina' }
 }
 function Wait-Window([scriptblock]$query) {
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
@@ -14,9 +13,6 @@ function Wait-Window([scriptblock]$query) {
         Start-Sleep -Milliseconds 200
     } while ([DateTime]::UtcNow -lt $deadline)
     throw 'Expected Scalerina window did not appear.'
-}
-if ([Reflection.AssemblyName]::GetAssemblyName($exe).Name -ne 'Scalerina') {
-    throw 'Unexpected launcher assembly.'
 }
 foreach ($tool in @('ffmpeg.exe','ffprobe.exe')) {
     if (!(Test-Path (Join-Path $Application ("_internal/tools/" + $tool)))) {
@@ -32,7 +28,6 @@ try {
         throw 'Closing immediately after first launch did not exit cleanly.'
     }
 } finally {
-    Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object Path -eq $python | Stop-Process -Force
     if (!$fresh.HasExited) { $fresh.Kill() }
 }
 Write-Host 'Closed a fresh installation immediately and released the launcher.'
@@ -52,9 +47,8 @@ try {
     if (!$app.CloseMainWindow() -or !$first.WaitForExit(20000) -or $first.ExitCode -ne 0) {
         throw 'The application did not exit cleanly.'
     }
-    Write-Host 'Packaged C# launcher opened the GUI, prevented a second instance and exited normally.'
+    Write-Host 'Packaged PyInstaller application opened the GUI, prevented a second instance and exited normally.'
 } finally {
     if ($second -and !$second.HasExited) { $second.Kill() }
-    Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object Path -eq $python | Stop-Process -Force
     if (!$first.HasExited) { $first.Kill() }
 }

@@ -6,7 +6,6 @@ on:
       - '.github/workflows/portable-windows.yml'
       - 'docs/portable-preview.txt'
       - 'src/**'
-      - 'tools/build_windows_launcher.py'
       - 'tests/windows_cpu_export.py'
       - 'tests/windows_launcher.ps1'
       - 'tools/build_portable_preview.py'
@@ -39,7 +38,10 @@ jobs:
           New-Item -ItemType Directory -Path build/preview-inputs -Force | Out-Null
           Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.7z' -OutFile build/preview-inputs/ffmpeg.7z
       - name: Build the ZIP and test the extracted copy
-        run: python tools/build_portable_preview.py
+        run: |
+          python -m pip install PyInstaller==6.22.2 Pillow==13.0.0 customtkinter==5.2.2 darkdetect==0.8.0 packaging==26.0 truststore==0.10.5
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/build_portable_preview.py
       - name: Record the verified ZIP checksum
         run: |
           $archive = Get-Item dist/Scalerina_0.1_Windows_x64_Portable_Test.zip

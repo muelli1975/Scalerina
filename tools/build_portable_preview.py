@@ -11,7 +11,6 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from build_windows_launcher import build_launcher
 from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS, tar_command
 
 INPUTS = ROOT / "build" / "preview-inputs"
@@ -238,13 +237,23 @@ def main():
         stage = Path(folder)
         app = stage / "Scalerina"
         internal = app / "_internal"
-        shutil.copytree(ROOT / "src", internal, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "ScalerinaLauncher.cs"))
+        shutil.copytree(ROOT / "src", internal, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         shutil.copytree(ROOT / "licenses", internal / "licenses")
         (internal / "portable_preview.json").write_text("{}\n", encoding="utf-8")
         bundle_models(internal)
         bundle_ffmpeg(internal)
         bundle_python(internal / "runtime" / "python")
-        build_launcher(app / "Scalerina.exe")
+        subprocess.run([sys.executable, "-m", "PyInstaller", "--clean", "--noconfirm",
+                        "--onedir", "--windowed", "--noupx", "--name", "Scalerina",
+                        "--icon", str(ROOT / "src/assets/scalerina.ico"),
+                        "--collect-data", "customtkinter",
+                        "--distpath", str(stage / "frozen"), "--workpath", str(stage / "work"),
+                        "--specpath", str(stage), str(ROOT / "src/app.py")], check=True)
+        shutil.copytree(stage / "frozen/Scalerina", app, dirs_exist_ok=True)
+        import importlib.metadata
+        dist = importlib.metadata.distribution("PyInstaller")
+        license_file = next(f for f in dist.files if f.name == "COPYING.txt")
+        shutil.copy2(dist.locate_file(license_file), internal / "licenses/PyInstaller-COPYING.txt")
         shutil.copy2(ROOT / "docs" / "portable-preview.txt", app / "Liesmich.txt")
         archive = Path(shutil.make_archive(str(DIST / ARCHIVE), "zip", stage, app.name))
     with TemporaryDirectory(prefix="Scalerina ZIP Test ", dir=ROOT / "build") as folder:

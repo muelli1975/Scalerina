@@ -450,6 +450,8 @@ def export_cpu(source, video, start, duration, size, target, work, cancel, updat
                     "-vf", f"{decode_filters(video)},{rgb_filter}", "-c:v", "rawvideo",
                     "-f", "rawvideo", "pipe:1")
     python = Path(sys.executable).with_name("python.exe") if WINDOWS else Path(sys.executable)
+    if getattr(sys, "frozen", False):
+        python = ROOT / "runtime" / "python" / "python.exe"
     infer = [str(python), "-u", str(ROOT / "cpu_inference.py"), str(model), str(video.width),
              str(video.height), str(model_width), str(model_height)]
     to_yuv = (f"scale={size[0]}:{size[1]}:flags=lanczos+accurate_rnd:in_range=pc:"
