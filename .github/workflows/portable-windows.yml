@@ -8,6 +8,7 @@ on:
       - 'src/**'
       - 'tests/windows_cpu_export.py'
       - 'tools/build_portable_preview.py'
+      - 'tools/build_realbasicvsr.py'
   workflow_dispatch:
 
 permissions:
@@ -16,7 +17,7 @@ permissions:
 jobs:
   portable-preview:
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
@@ -36,6 +37,14 @@ jobs:
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Path build/preview-inputs -Force | Out-Null
           Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.7z' -OutFile build/preview-inputs/ffmpeg.7z
+      - name: Convert and verify the official RealBasicVSR model
+        shell: pwsh
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m pip install onnx==1.17.0 onnxruntime==1.32.0 numpy==2.4.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/build_realbasicvsr.py build/preview-inputs/realbasicvsr
       - name: Build the ZIP and test the extracted copy
         run: python tools/build_portable_preview.py
       - name: Record the verified ZIP checksum

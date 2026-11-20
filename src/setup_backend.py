@@ -19,7 +19,7 @@ from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, GPU_DEVICE,
                        LIVEACTION_MODEL, LSDIR_COMPACT_MODEL,
                        NOMOS_MODEL, NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL,
-                       PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL)
+                       PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL, REALBASICVSR)
 
 DOWNLOADS = APP_DIR / "downloads"
 NVENC_ARCHIVE = "NVEncC_9.41_x64.7z"
@@ -348,8 +348,14 @@ def install_nvenc_onnx(cancel, update):
 
 def provision(methods, cancel, update, *, second_pass=False, device=GPU_DEVICE):
     weights = ONNX_TWO_PASS_WEIGHTS if second_pass else ONNX_WEIGHTS
-    for method in methods:
+    single_frame = [method for method in methods if method != REALBASICVSR]
+    if REALBASICVSR in methods:
+        folder = ROOT / "bundled_models" / REALBASICVSR
+        if any(not (folder / (stage + ".onnx")).is_file()
+               for stage in ("clean", "align", "backward", "forward", "reconstruct")):
+            raise JobError("Die RealBasicVSR-Modellgewichte fehlen. Die portable ZIP vollständig entpacken.")
+    for method in single_frame:
         install_onnx_model(weights[method], cancel, update)
-    if device == GPU_DEVICE:
+    if device == GPU_DEVICE and single_frame:
         install_nvenc(cancel, update)
         install_nvenc_onnx(cancel, update)

@@ -41,6 +41,7 @@ def copy_checked(source, destination, expected_hash):
 def bundle_models(internal):
     models = internal / "bundled_models"
     models.mkdir()
+    shutil.copytree(INPUTS / "realbasicvsr", models / "realbasicvsr")
     weights = (*ONNX_WEIGHTS.values(), *ONNX_TWO_PASS_WEIGHTS.values())
     with ZipFile(ROOT / "build" / "model-assets" / "scalerina-models.zip") as archive:
         for weight in weights:
@@ -78,11 +79,12 @@ def verify_archive(archive, extracted):
     internal = application / "_internal"
     python = internal / "runtime" / "python" / "python.exe"
     subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_cpu_export.py"),
-                    str(internal), "--two-pass", *ONNX_WEIGHTS], cwd=application, check=True)
+                    str(internal), "--two-pass", *ONNX_WEIGHTS, "realbasicvsr"], cwd=application, check=True)
     subprocess.run([str(python), "-I", "-B", "-c", """
 import sys
 from pathlib import Path
 import tkinter as tk
+from tkinter import ttk
 
 sys.path.insert(0, str(Path.cwd() / "_internal"))
 from app import App
@@ -95,7 +97,7 @@ try:
     assert app.device.get() == GPU_DEVICE, app.device.get()
     assert set(app.method_labels.values()) == set(METHODS), app.method_labels
     assert app.method_combo["values"] == tuple(app.method_labels)
-    assert int(app.method_combo["height"]) == len(METHODS)
+    assert int(app.method_combo["height"]) == 10 < len(METHODS)
     assert app.methods() == ("purephoto",), app.methods()
     assert not app.full.get()
     assert app.start.get() == "00:00:00", app.start.get()
@@ -104,9 +106,17 @@ try:
     app.device.set(CPU_DEVICE)
     assert set(app.method_labels.values()) == set(METHODS), app.method_labels
     assert app.method_combo["values"] == tuple(app.method_labels)
-    assert int(app.method_combo["height"]) == len(METHODS)
+    assert int(app.method_combo["height"]) == 10 < len(METHODS)
     assert app.methods() == ("purephoto",), app.methods()
-    print("Packaged GUI verified all methods fit in the dropdown, NVIDIA default and 10-second test clip.")
+    combo = app.method_combo
+    popup = root.tk.call("ttk::combobox::PopdownWindow", str(combo))
+    root.tk.call("ttk::combobox::ConfigureListbox", str(combo))
+    assert root.tk.call("winfo", "manager", f"{popup}.f.sb") == "grid"
+    style = ttk.Style(root)
+    for option, color in (("background", "#333333"), ("troughcolor", "#181818"), ("arrowcolor", "#b8b8b8")):
+        assert style.lookup("Vertical.TScrollbar", option) == color
+    assert style.lookup("Vertical.TScrollbar", "background", ("active",)) == "#282828"
+    print("Packaged GUI verified all methods, scrollable dropdown, NVIDIA default and test clip.")
 finally:
     root.destroy()
 """], cwd=application, check=True)
@@ -127,6 +137,9 @@ def main():
         copy_checked(INPUTS / "ffmpeg.7z", internal / "ffmpeg.7z",
                      "4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077")
         bundle_python(internal / "runtime" / "python")
+        subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "--no-deps",
+                        "--no-compile", "--target", str(internal / "realbasic_dml"),
+                        "onnxruntime-directml==1.24.4"], check=True)
         subprocess.run(["go", "build", "-trimpath", "-ldflags", "-H=windowsgui",
                         "-o", str(app / "Scalerina.exe"), "src/launcher_windows.go"], cwd=ROOT, check=True)
         shutil.copy2(ROOT / "docs" / "portable-preview.txt", app / "Liesmich.txt")
