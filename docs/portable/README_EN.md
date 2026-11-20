@@ -1,0 +1,29 @@
+# Scalerina · Portable preview 0.1
+
+[Deutsch](README_DE.md)
+
+## Getting started
+
+Extract the entire archive into a writable folder.
+
+| System | Launch | Processing |
+|---|---|---|
+| Windows x64 | `Scalerina.exe` | NVIDIA or CPU |
+| Ubuntu 24.04 x64 | `./Start.sh` | CPU |
+| macOS 15 or later, Apple Silicon | Open `Scalerina.app` in the extracted folder | CPU |
+
+The Mac preview is ad hoc signed. Python, FFmpeg, FFprobe and the weights for all twelve upscalers are included. CPU export works offline and encodes H.264 with x264.
+
+## Upscaling a video
+
+Choose a video file, an output folder, an upscaler and a target size. Scalerina exports progressive SDR footage as H.264 MP4. On first launch, the test clip defaults to the first ten seconds. Choose **Entire video** for a full export. The status bar shows the processing speed in frames per second.
+
+Use **Choose crop …** to remove unwanted borders. With **Automatic (source)** you can move each edge independently. With a fixed aspect ratio and **Crop**, the selection keeps the chosen proportions. The video information also shows the cropped dimensions.
+
+**Second AI pass** is available when the target height exceeds the model’s native output height. With a 240-pixel input, LiveAction 2× produces 480 pixels on its first pass. For a 720-pixel target, you can select a second pass.
+
+## NVIDIA on Windows
+
+On Windows, NVIDIA is selected on first launch. For the first GPU export, Scalerina downloads NVEncC and the ONNX/TensorRT runtime to the `downloads` folder. Once it has verified the archives and installed the runtime in `backend`, it removes the archives. A remaining `.download` file lets the app resume an interrupted download. You can delete an empty `downloads` folder.
+
+[Third-party sources and licenses](_internal/licenses/)

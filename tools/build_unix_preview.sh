@@ -27,7 +27,7 @@ cd -- "$(dirname -- "$0")"
 exec "$PWD/_internal/runtime/python/bin/python3.12" -E -s -B "$PWD/_internal/app.py"
 START
 chmod +x "$root/Start.sh"
-cp docs/unix-preview.md "$root/README.md"
+cp docs/portable/README_DE.md docs/portable/README_EN.md "$root/"
 if [[ $(uname -s) == Darwin ]]; then
     bundle="$root/Scalerina.app/Contents"
     mkdir -p "$bundle/MacOS" "$bundle/Resources"

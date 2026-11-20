@@ -1,7 +1,7 @@
 name: Portable CPU preview for Linux and macOS
 on:
   pull_request:
-    paths: ['src/**', 'tools/**', 'tests/**', 'docs/unix-preview.md', '.github/workflows/unix-preview.yml']
+    paths: ['src/**', 'tools/**', 'tests/**', 'docs/portable/**', '.github/workflows/unix-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -58,6 +58,7 @@ jobs:
           fi
           root="$RUNNER_TEMP/Scalerina test/Scalerina"
           py="$root/_internal/runtime/python/bin/python3.12"
+          "$py" -I -B tests/portable_guides.py "$root"
           if [[ "$RUNNER_OS" == macOS ]]; then
             "$py" -I -B tests/unix_preview.py "$root"
           else
