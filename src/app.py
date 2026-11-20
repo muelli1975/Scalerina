@@ -153,8 +153,8 @@ class App:
         saved_device = self.settings.get("device", GPU_DEVICE)
         self.device = tk.StringVar(value=saved_device if saved_device in DEVICES else GPU_DEVICE)
         self.method_labels = {}
-        default_method = "purephoto" if preview else next(iter(METHODS))
-        saved_method = self.settings.get("method", METHODS[default_method].name)
+        self.default_method = "purephoto" if preview else next(iter(METHODS))
+        saved_method = self.settings.get("method", METHODS[self.default_method].name)
         self.method = tk.StringVar(value=saved_method)
         self.height = tk.StringVar(value=self.settings.get("height", "1080"))
         if self.height.get() not in HEIGHTS:
@@ -472,7 +472,7 @@ class App:
         if key not in labels:
             key = next((method for method, item in METHODS.items()
                         if selected in (item.name, model_name(method, CPU_DEVICE)) and method in labels),
-                       next(iter(labels)))
+                       self.default_method)
         self.method.set(labels[key])
 
     def persist(self):

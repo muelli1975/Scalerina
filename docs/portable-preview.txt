@@ -5,12 +5,9 @@ Python, FFmpeg und die Modellgewichte sind für diesen Test enthalten.
 Der Testausschnitt ist beim Start aktiv und auf die ersten 10 Sekunden
 eingestellt. Für einen vollständigen Export „Ganzes Video“ aktivieren.
 
-CPU und NVIDIA bieten dieselben zwölf Upscaling-Verfahren an. Die Modelle
+CPU und NVIDIA bieten dieselben elf Upscaling-Verfahren an. Die Modelle
 sind in der ZIP enthalten. NVIDIA ist beim ersten Start vorausgewählt und
-lädt für die Einzelbildmodelle die TensorRT-Laufzeit beim ersten Export.
-RealBasicVSR 4× nutzt überlappende Bildfolgen und läuft mit den mitgelieferten
-Gewichten auf CPU oder NVIDIA (DirectML). Für NVIDIA kodiert FFmpeg mit NVENC,
-für CPU mit x264. Der CPU-Export ist offline möglich.
+lädt die NVIDIA-Laufzeit beim ersten Export. Der CPU-Export ist offline möglich.
 
 „Zweiter KI-Durchlauf“ ist verfügbar, wenn die Zielhöhe über der nativen
 Ausgabe des gewählten Modells liegt. Bei 240 px Eingangshöhe und LiveAction 2×

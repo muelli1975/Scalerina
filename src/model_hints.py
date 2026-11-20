@@ -1,7 +1,7 @@
 """Bilingual descriptions keyed by model identity, shared with RestoRenate."""
 import tkinter as tk
 
-# Keep the two portable copies identical so descriptions also work offline.
+# Keep descriptions for shared models identical in both portable apps.
 DESCRIPTIONS = {
     # https://openmodeldb.info/models/2x-LiveActionV1-SPAN
     "liveaction": (
@@ -47,10 +47,6 @@ DESCRIPTIONS = {
     "openproteus": (
         "Für hochwertige, rauscharme Realaufnahmen aus Film und Fernsehen in HD oder Full HD. Ziel ist eine originalgetreue Vergrößerung in Richtung 4K, ohne Kanten zu überschärfen.",
         "For high-quality, low-noise HD or Full HD live-action film and TV. Designed for faithful enlargement toward 4K while avoiding oversharpened edges."),
-    # https://github.com/ckkelvinchan/RealBasicVSR
-    "realbasicvsr": (
-        "Für niedrig aufgelöste Videos mit Rauschen und Artefakten. Bereinigt die Einzelbilder, bevor es Informationen aus aufeinanderfolgenden Bildern zur Detailrekonstruktion nutzt.",
-        "For low-resolution video with noise and artifacts. Cleans each frame before combining information across frames to reconstruct detail."),
     # https://openmodeldb.info/models/4x-Nomos2-hq-mosr
     "Nomos2 HQ MoSR 4×": (
         "Für saubere Fotos, trainiert auf Vorlagen ohne künstliche Qualitätsverluste. Bei sichtbaren JPEG-Artefakten empfiehlt der Autor, sie vor dem Vergrößern zu reduzieren.",

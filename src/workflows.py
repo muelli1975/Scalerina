@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 GPU_DEVICE = "NVIDIA"
 CPU_DEVICE = "CPU"
-REALBASICVSR = "realbasicvsr"
 
 LIVEACTION_MODEL = "2xLiveActionV1_SPAN_490000.onnx"
 CLEARREALITY_MODEL = "4x-ClearRealityV1.onnx"
@@ -52,5 +51,4 @@ METHODS = {
     "real_general": Method("4× RealESR General v3 (TensorRT)", "RealESR-General-v3-x4", 4),
     "real_wdn": Method("4× RealESR General WDN v3 (TensorRT)", "RealESR-General-WDN-v3-x4", 4),
     "openproteus": Method("2× OpenProteus Compact (TensorRT)", "OpenProteus-Compact-x2", 2),
-    REALBASICVSR: Method("4× RealBasicVSR", "RealBasicVSR-x4", 4),
 }

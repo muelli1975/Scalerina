@@ -77,21 +77,6 @@ def verify_cpu_exports(root, methods, cancel, *, width, height, count, second_pa
         print(f"CPU {mode} export verified for {method}: {actual_count} frames at {fps} fps with audio.")
 
 
-def verify_temporal_context():
-    import numpy as np
-    from realbasicvsr import Network, restore_window
-
-    model = Network(source_path / "bundled_models" / "realbasicvsr", CPU_DEVICE)
-    rng = np.random.default_rng(2026)
-    center = rng.random((1, 3, 66, 68), dtype=np.float32)
-    neighbor = np.roll(center, 1, axis=3)
-    reference, = restore_window(model, [center, center, center], 1, 2)
-    for frames in ([neighbor, center, center], [center, center, neighbor]):
-        changed, = restore_window(model, frames, 1, 2)
-        assert float(np.abs(changed - reference).max()) > 1e-4
-    print("RealBasicVSR center frame responds to both previous and following frames.")
-
-
 def main():
     logging.basicConfig(level=logging.DEBUG)
     cancel = threading.Event()
@@ -103,12 +88,6 @@ def main():
     with tempfile.TemporaryDirectory(prefix="scalerina-ci-") as folder:
         root = Path(folder)
         verify_cpu_exports(root, methods, cancel, width=96, height=64, count=15)
-        if "realbasicvsr" in methods:
-            verify_temporal_context()
-            assert b"h264_nvenc" in capture(ffmpeg("-encoders"), cancel)
-            # Cross a temporal window boundary and also exercise a real 240p input.
-            verify_cpu_exports(root, ("realbasicvsr",), cancel, width=68, height=66, count=31)
-            verify_cpu_exports(root, ("realbasicvsr",), cancel, width=320, height=240, count=3)
         if two_pass:
             verify_cpu_exports(root, methods, cancel, width=32, height=32, count=2, second_pass=True)
 

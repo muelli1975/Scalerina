@@ -41,7 +41,6 @@ def copy_checked(source, destination, expected_hash):
 def bundle_models(internal):
     models = internal / "bundled_models"
     models.mkdir()
-    shutil.copytree(INPUTS / "realbasicvsr", models / "realbasicvsr")
     weights = (*ONNX_WEIGHTS.values(), *ONNX_TWO_PASS_WEIGHTS.values())
     with ZipFile(ROOT / "build" / "model-assets" / "scalerina-models.zip") as archive:
         for weight in weights:
@@ -79,7 +78,7 @@ def verify_archive(archive, extracted):
     internal = application / "_internal"
     python = internal / "runtime" / "python" / "python.exe"
     subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_cpu_export.py"),
-                    str(internal), "--two-pass", *ONNX_WEIGHTS, "realbasicvsr"], cwd=application, check=True)
+                    str(internal), "--two-pass", *ONNX_WEIGHTS], cwd=application, check=True)
     subprocess.run([str(python), "-I", "-B", "-c", """
 import sys
 from pathlib import Path
@@ -90,9 +89,6 @@ from tkinter import ttk
 sys.path.insert(0, str(Path.cwd() / "_internal"))
 from app import App
 from workflows import CPU_DEVICE, GPU_DEVICE, METHODS
-sys.path.insert(0, str(Path.cwd() / "_internal" / "realbasic_dml"))
-import onnxruntime as dml
-assert "DmlExecutionProvider" in dml.get_available_providers(), dml.get_available_providers()
 
 root = tk.Tk()
 root.withdraw()
@@ -125,6 +121,7 @@ try:
     from model_hints import DESCRIPTIONS
     from app import load_settings
     from language import translate
+    last_method = tuple(app.method_labels.values())[-1]
     assert set(METHODS) <= set(DESCRIPTIONS)
     app.quality.set("Hoch")
     app.aspect.set("4:3")
@@ -153,9 +150,9 @@ try:
         while app.model_hints.window is None and monotonic() < deadline:
             root.update()
             sleep(0.03)
-        assert app.model_hints.key == "realbasicvsr"
+        assert app.model_hints.key == last_method
         tip, = app.model_hints.window.winfo_children()
-        assert tip.cget("text") == DESCRIPTIONS["realbasicvsr"][int(code == "en")]
+        assert tip.cget("text") == DESCRIPTIONS[last_method][int(code == "en")]
         root.tk.call("ttk::combobox::Unpost", str(combo))
         root.update()
         assert app.model_hints.window is None
@@ -180,9 +177,6 @@ def main():
         copy_checked(INPUTS / "ffmpeg.7z", internal / "ffmpeg.7z",
                      "4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077")
         bundle_python(internal / "runtime" / "python")
-        subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "--no-deps",
-                        "--no-compile", "--target", str(internal / "realbasic_dml"),
-                        "onnxruntime-directml==1.24.4"], check=True)
         subprocess.run(["go", "build", "-trimpath", "-ldflags", "-H=windowsgui",
                         "-o", str(app / "Scalerina.exe"), "src/launcher_windows.go"], cwd=ROOT, check=True)
         shutil.copy2(ROOT / "docs" / "portable-preview.txt", app / "Liesmich.txt")

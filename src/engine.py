@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-from workflows import (CPU_DEVICE, GPU_DEVICE, METHODS, REALBASICVSR,
+from workflows import (CPU_DEVICE, GPU_DEVICE, METHODS,
                        NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, model_name)
 from framing import FrameGeometry, frame_geometry
 
@@ -434,8 +434,10 @@ def export_nvenc(source, video, start, duration, size, target, work, cancel, upd
         encoded.unlink(missing_ok=True)
 
 
-def export_with_ffmpeg(source, video, start, duration, size, target, work, cancel, update, *,
-                       method, device, quality=DEFAULT_QUALITY, passes=1):
+def export_cpu(source, video, start, duration, size, target, work, cancel, update, *,
+               method, quality=DEFAULT_QUALITY, passes=1):
+    weights = NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS
+    model = MODELS / "onnx" / weights[method]
     factor = METHODS[method].scale ** passes
     model_width, model_height = video.width * factor, video.height * factor
     limit = ["-t", f"{duration:.9f}"] if duration is not None else []
@@ -446,38 +448,24 @@ def export_with_ffmpeg(source, video, start, duration, size, target, work, cance
                     "-vf", f"{decode_filters(video)},{rgb_filter}", "-c:v", "rawvideo",
                     "-f", "rawvideo", "pipe:1")
     python = Path(sys.executable).with_name("python.exe") if WINDOWS else Path(sys.executable)
-    if method == REALBASICVSR:
-        infer = [str(python), "-u", str(ROOT / "realbasicvsr.py"),
-                 str(ROOT / "bundled_models" / REALBASICVSR), device,
-                 str(video.width), str(video.height), str(passes)]
-    else:
-        weights = NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS
-        model = MODELS / "onnx" / weights[method]
-        infer = [str(python), "-u", str(ROOT / "cpu_inference.py"), str(model), str(video.width),
-                 str(video.height), str(model_width), str(model_height)]
+    infer = [str(python), "-u", str(ROOT / "cpu_inference.py"), str(model), str(video.width),
+             str(video.height), str(model_width), str(model_height)]
     to_yuv = (f"scale={size[0]}:{size[1]}:flags=lanczos+accurate_rnd:in_range=pc:"
               "out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1")
-    encoded = work / "encoded.mp4"
-    if device == GPU_DEVICE:
-        qvbr = NVENC_QVBR_BY_CRF[quality]
-        codec = ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", qvbr, "-b:v", "0"]
-        LOG.info("MP4 · H.264 High (NVENC P5, QVBR %d) · 8 Bit 4:2:0", qvbr)
-    else:
-        codec = ["-c:v", "libx264", "-preset", "medium", "-crf", quality]
-        LOG.info("MP4 · H.264 High (libx264, CRF %d) · 8 Bit 4:2:0", quality)
+    encoded = work / "cpu.mp4"
     encode = ffmpeg("-xerror", "-f", "rawvideo", "-pixel_format", "rgb48le", "-video_size",
                     f"{model_width}x{model_height}", "-framerate", video.fps_arg, "-i", "pipe:0",
-                    "-an", "-vf", to_yuv, *codec,
+                    "-an", "-vf", to_yuv, "-c:v", "libx264", "-preset", "medium", "-crf", quality,
                     "-profile:v", "high", "-colorspace", "bt709", "-color_range", "tv",
                     "-color_primaries", "bt709", "-color_trc", "bt709", encoded)
     total = estimated_frames(video, start, duration)
-    backend = "DirectML" if device == GPU_DEVICE else "CPU"
-    report_frames(update, method, 0, total, None, f"{backend}-Modell wird geladen …", approximate=True,
-                  device=device)
+    report_frames(update, method, 0, total, None, "CPU-Modell wird geladen …", approximate=True,
+                  device=CPU_DEVICE)
+    LOG.info("MP4 · H.264 High (libx264, CRF %d) · 8 Bit 4:2:0", quality)
     started = time.monotonic()
     with ExitStack() as stack:
         processes = []
-        for stage, args in (("decode", decode), ("inference", infer), ("encode", encode)):
+        for stage, args in (("decode", decode), ("onnx-cpu", infer), ("encode", encode)):
             log_path = work / f"{stage}.log"
             log_stream = stack.enter_context(log_path.open("wb"))
             stdin = processes[-1][0].stdout if processes else subprocess.DEVNULL
@@ -488,7 +476,7 @@ def export_with_ffmpeg(source, video, start, duration, size, target, work, cance
             processes.append((process, args, log_path))
             if stdin != subprocess.DEVNULL:
                 stdin.close()
-        progress = stack.enter_context((work / "inference.log").open("rb"))
+        progress = stack.enter_context((work / "onnx-cpu.log").open("rb"))
         tail = b""
         last_done = -1
         sample_time, sample_frame = None, 0
@@ -503,8 +491,8 @@ def export_with_ffmpeg(source, video, start, duration, size, target, work, cance
                 if done and sample_time is None:
                     sample_time, sample_frame = time.monotonic(), done
                 count = max(done, total) if total is not None else None
-                report_frames(update, method, done, count, sample_time, backend, approximate=True,
-                              start_frame=sample_frame, device=device)
+                report_frames(update, method, done, count, sample_time, "CPU", approximate=True,
+                              start_frame=sample_frame, device=CPU_DEVICE)
             cancel.wait(0.1)
         check_cancel(cancel)
         # A substantive model error can also make FFmpeg report an empty input.
@@ -520,9 +508,9 @@ def export_with_ffmpeg(source, video, start, duration, size, target, work, cance
             raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
         frames = int(input_counts[-1])
         if not model_counts or int(model_counts[-1]) != frames:
-            raise JobError("Die Modellverarbeitung hat nicht alle Eingabeframes ausgegeben.")
+            raise JobError("Die CPU-Verarbeitung hat nicht alle Eingabeframes ausgegeben.")
     finish_export(encoded, source, video, start, frames, size, target, cancel, update, method, started,
-                  device=device)
+                  device=CPU_DEVICE)
     return frames
 
 
@@ -642,10 +630,9 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
                 if passes == 2:
                     def job_update(done, total, message, *estimate):
                         update(done, total, message + " · 2 KI-Durchläufe", *estimate)
-                if device == CPU_DEVICE or method == REALBASICVSR:
-                    frames = export_with_ffmpeg(source, video, start, duration, size, result, work, cancel,
-                                                job_update, method=method, device=device,
-                                                quality=quality, passes=passes)
+                if device == CPU_DEVICE:
+                    frames = export_cpu(source, video, start, duration, size, result, work, cancel, job_update,
+                                        method=method, quality=quality, passes=passes)
                 else:
                     frames = export_nvenc(source, video, start, duration, size, result, work, cancel, job_update,
                                           method=method, quality=quality, passes=passes,

@@ -47,7 +47,7 @@ ENGLISH = {
     "MP4 wird gespeichert …": "Saving MP4 …", "FFmpeg-Eingabe": "FFmpeg input",
     "TensorRT-Engine wird vorbereitet …": "Preparing TensorRT engine …", "2 KI-Durchläufe": "2 AI passes",
     "Der gewählte Ausschnitt enthält keine Frames.": "The selected clip contains no frames.",
-    "Die Modellverarbeitung hat nicht alle Eingabeframes ausgegeben.": "The model did not return all input frames.",
+    "Die CPU-Verarbeitung hat nicht alle Eingabeframes ausgegeben.": "CPU processing did not return all input frames.",
     "Für dieses Video ist keine freie Dateinummer verfügbar.": "No unused file number is available for this video.",
     "Bitte eine gültige Zielgröße auswählen.": "Select a valid target size.",
     "Die Ausgabegröße liegt außerhalb von 64–4096 px je Seite.": "Each output dimension must be between 64 and 4096 px.",
@@ -72,17 +72,10 @@ ENGLISH = {
     "Der Download ist größer als erwartet.": "The download is larger than expected.",
     "Die SHA-256-Prüfsumme stimmt nicht.": "SHA-256 checksum mismatch.",
     "Windows konnte das Download-Zertifikat nicht prüfen.": "Windows could not verify the download certificate.",
-    "Die RealBasicVSR-Modellgewichte fehlen. Die portable ZIP vollständig entpacken.":
-        "The RealBasicVSR weights are missing. Extract the entire portable ZIP.",
     "Das Modell muss RGB-Daten als FP32 verarbeiten.": "The model must process FP32 RGB data.",
     "Die mitgelieferte CPU-Laufzeit konnte nicht geladen werden.": "Could not load the bundled CPU runtime.",
     "FFmpeg hat ein unvollständiges Bild geliefert.": "FFmpeg returned an incomplete frame.",
     "Das CPU-Modell hat ein ungültiges Ausgabebild geliefert.": "The CPU model returned an invalid frame.",
-    "RealBasicVSR hat keine NVIDIA-Grafikkarte für DirectML gefunden.": "RealBasicVSR could not find an NVIDIA adapter for DirectML.",
-    "DirectX konnte die Grafikkarten nicht ermitteln.": "DirectX could not enumerate the graphics adapters.",
-    "Unerwartete RealBasicVSR-Ausgabegröße.": "Unexpected RealBasicVSR output dimensions.",
-    "Die mitgelieferte DirectML-Laufzeit konnte nicht geladen werden.": "Could not load the bundled DirectML runtime.",
-    "RealBasicVSR hat ungültige Bildwerte ausgegeben.": "RealBasicVSR returned invalid pixel values.",
 }
 
 # Worker events carry formatted messages. Only translate complete known templates.
@@ -107,7 +100,6 @@ TEMPLATES = (
     ("Im NVEncC-Archiv fehlen Laufzeitdateien: {}.", "Runtime files are missing from the NVEncC archive: {}."),
     ("Das mitgelieferte Modell {} fehlt. Die ZIP bitte vollständig entpacken.", "The bundled model {} is missing. Extract the entire ZIP."),
     ("Die Prüfsumme des mitgelieferten Modells {} stimmt nicht.", "Checksum mismatch for bundled model {}."),
-    ("DirectML konnte die Modellstufe {} nicht laden.", "DirectML could not load model stage {}."),
     ("Auflösung {} statt {} px", "resolution {} instead of {} px"),
     ("Bildrate {} statt {} fps", "frame rate {} instead of {} fps"),
 )
