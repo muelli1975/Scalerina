@@ -10,6 +10,7 @@ from PIL import Image, ImageEnhance, ImageTk
 
 from engine import Cancelled, preview_frame
 from framing import frame_geometry
+from language import DisplayText, static_labels, translate
 from theme import APP_BG, GOLD_LIGHT, MUTED, SECONDARY_BG
 from timeline import Timeline
 from titlebar import restyle_tk_titlebar
@@ -33,7 +34,6 @@ class CropPreview:
         self.image = self.photo = self.drag = self.timer = None
         self.display_box = None
         self.dialog = tk.Toplevel(parent, background=APP_BG)
-        self.dialog.title("Ausschnitt wählen")
         self.dialog.geometry("820x620")
         self.dialog.minsize(600, 440)
         self.dialog.transient(parent)
@@ -56,7 +56,9 @@ class CropPreview:
         self.time_entry.bind("<Return>", lambda _event: self.request())
         self.time_entry.bind("<FocusOut>", lambda _event: self.time_entry.selection_clear())
         end_label = format_time(self.end) if self.end is not None else "Dauer unbekannt"
-        ttk.Label(clock, text="/ " + end_label, foreground=MUTED).pack(side="left")
+        self.end_label = end_label
+        self.end_widget = ttk.Label(clock, foreground=MUTED)
+        self.end_widget.pack(side="left")
         last = max(start, self.end - 1 / float(video.fps)) if self.end is not None else start
         self.timeline = Timeline(body, from_=start, to=last, command=self.position_changed,
                                  state="normal" if last > start else "disabled")
@@ -69,7 +71,7 @@ class CropPreview:
         self.canvas.bind("<ButtonPress-1>", self.begin_drag)
         self.canvas.bind("<B1-Motion>", self.drag_to)
         self.canvas.bind("<ButtonRelease-1>", lambda _event: setattr(self, "drag", None))
-        self.note = tk.StringVar(value="Kontrollbild wird geladen …")
+        self.note = DisplayText(value="Kontrollbild wird geladen …")
         ttk.Label(body, textvariable=self.note, foreground=MUTED, wraplength=760).grid(
             row=3, column=0, sticky="w", pady=(9, 0))
         ttk.Label(body, text="Ein fester Ausschnitt gilt für das gesamte Video.", foreground=MUTED).grid(
@@ -81,11 +83,20 @@ class CropPreview:
                                        style="Primary.TButton", state="disabled")
         self.apply_button.pack(side="right")
         ttk.Button(actions, text="Abbrechen", command=self.close).pack(side="right", padx=(0, 8))
+        self.static_labels = static_labels(body)
+        self.refresh_language()
         self.dialog.update_idletasks()
         restyle_tk_titlebar(self.dialog)
         self.dialog.grab_set()
         self.timer = self.dialog.after(50, self.poll)
         self.request()
+
+    def refresh_language(self):
+        self.dialog.title(translate("Ausschnitt wählen"))
+        self.end_widget.configure(text="/ " + translate(self.end_label))
+        for widget, text in self.static_labels:
+            widget.configure(text=translate(text))
+        self.note.refresh()
 
     def position_changed(self, value):
         self.seconds = float(value)

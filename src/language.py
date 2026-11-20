@@ -1,0 +1,187 @@
+"""Offline user-interface translations. Saved choices always use their original keys."""
+import re
+import tkinter as tk
+from tkinter import ttk
+
+LANGUAGES = {"de": "Deutsch", "en": "English"}
+ENGLISH = {
+    "Dauer unbekannt": "Duration unknown",
+    "Portable Testversion": "Portable preview", "Testversion": "Preview",
+    "Videodatei": "Video file", "Ausgabeordner": "Output folder", "Auswählen …": "Browse …",
+    "Verfahren": "Method", "Zielgröße": "Target size", "Videoqualität": "Video quality",
+    "Gerät": "Device", "Zweiter KI-Durchlauf": "Second AI pass", "Seitenverhältnis": "Aspect ratio",
+    "Ausschnitt wählen …": "Choose crop …", "Testausschnitt": "Test clip", "Länge": "Length",
+    "Ganzes Video": "Entire video", "Rechenzeit": "Processing time", "Ausgabe": "Output",
+    "Abbrechen": "Cancel", "Sehr hoch": "Very high", "Hoch": "High", "Ausgewogen": "Balanced",
+    "Kompakt": "Compact", "Automatisch (Quelle)": "Automatic (source)", "Benutzerdefiniert …": "Custom …",
+    "Anpassen": "Stretch", "Beschneiden": "Crop", "Bereit": "Ready", "Ausschnitt wählen": "Choose crop",
+    "Zeitformat HH:MM:SS": "Time format HH:MM:SS",
+    "Bitte eine vorhandene Videodatei auswählen.": "Select an existing video file.",
+    "Bitte eine Länge größer als 00:00:00 eingeben.": "Enter a length greater than 00:00:00.",
+    "Die Startzeit liegt hinter dem Videoende.": "The start time is past the end of the video.",
+    "Einstellungen konnten nicht gespeichert werden.": "Could not save settings.",
+    "Videodatei öffnen": "Open video file", "Alle Dateien": "All files", "Ausgabeordner wählen": "Choose output folder",
+    "FFmpeg wird vorbereitet …": "Preparing FFmpeg …", "Abgebrochen": "Canceled",
+    "Video wird geprüft …": "Inspecting video …", "Halbbilder": "Interlaced",
+    "Bitte eine gültige Videoqualität auswählen.": "Select a valid video quality.",
+    "Bitte Zeiten im Format HH:MM:SS und eine Länge größer als 00:00:00 eingeben.":
+        "Enter times as HH:MM:SS and a length greater than 00:00:00.",
+    "Export wird vorbereitet …": "Preparing export …", "Wartet …": "Waiting …",
+    "Export fehlgeschlagen.": "Export failed.", "Wird verarbeitet …": "Processing …",
+    "Fehler · Doppelklick für Details": "Error · Double-click for details", "Export fertig": "Export complete",
+    "Protokoll öffnen": "Open log", "Schließen": "Close", "Wird abgebrochen …": "Canceling …",
+    "Zeitposition": "Time position", "Ein fester Ausschnitt gilt für das gesamte Video.": "The same crop applies to the entire video.",
+    "Zentrieren": "Center", "Übernehmen": "Apply", "Kontrollbild wird geladen …": "Loading preview frame …",
+    "Bitte eine gültige Zeitposition im gewählten Videoabschnitt eingeben (HH:MM:SS).":
+        "Enter a valid time within the selected clip (HH:MM:SS).",
+    "CPU verarbeitet und kodiert das Video ohne Grafikkarte.": "CPU mode processes and encodes the video without a graphics card.",
+    "Automatisch berücksichtigt das in der Datei hinterlegte Seitenverhältnis. Eine feste Vorgabe kann falsche Bildproportionen korrigieren oder einen Beschnitt bestimmen.":
+        "Automatic uses the aspect ratio stored in the file. A fixed ratio can correct distorted proportions or define a crop.",
+    "Verarbeitet das bereits vergrößerte Bild erneut mit demselben Modell. Nur verfügbar, wenn die Zielgröße über der Ausgabe des ersten Durchlaufs liegt. Kann Details stärker betonen, aber auch Bildfehler verstärken. Benötigt deutlich mehr Rechenzeit.":
+        "Processes the enlarged image again with the same model. Available when the target exceeds the output of the first pass. Can emphasize detail and artifacts. Takes substantially longer.",
+    "Anpassen: Streckt oder staucht das vollständige Bild auf das gewählte Seitenverhältnis.\n\nBeschneiden: Behält die Bildproportionen bei und entfernt überstehende Bildbereiche. Der Ausschnitt lässt sich über ‚Ausschnitt wählen …‘ verschieben.":
+        "Stretch fits the entire image to the selected aspect ratio.\n\nCrop preserves the proportions and trims the edges. Use ‘Choose crop …’ to move the crop.",
+    "Fehler bei der Ausführung.": "Execution failed.", "Die Datei enthält keine abspielbare Videospur.": "The file contains no playable video stream.",
+    "Die Bildrate der Videospur konnte nicht ermittelt werden.": "Could not determine the frame rate.",
+    "Die Tonspur fehlt in der Ausgabe.": "The audio stream is missing from the output.",
+    "MP4 wird gespeichert …": "Saving MP4 …", "FFmpeg-Eingabe": "FFmpeg input",
+    "TensorRT-Engine wird vorbereitet …": "Preparing TensorRT engine …", "2 KI-Durchläufe": "2 AI passes",
+    "Der gewählte Ausschnitt enthält keine Frames.": "The selected clip contains no frames.",
+    "Die Modellverarbeitung hat nicht alle Eingabeframes ausgegeben.": "The model did not return all input frames.",
+    "Für dieses Video ist keine freie Dateinummer verfügbar.": "No unused file number is available for this video.",
+    "Bitte eine gültige Zielgröße auswählen.": "Select a valid target size.",
+    "Die Ausgabegröße liegt außerhalb von 64–4096 px je Seite.": "Each output dimension must be between 64 and 4096 px.",
+    "Startzeit und Länge des Ausschnitts prüfen.": "Check the start time and clip length.",
+    "Diese Testversion verarbeitet progressive SDR-Videos. HDR und Halbbildmaterial bitte vorab umwandeln.":
+        "This preview processes progressive SDR video. Convert HDR or interlaced footage first.",
+    "Bitte ein Verfahren auswählen.": "Select a method.",
+    "Bitte ein gültiges Verarbeitungsgerät auswählen.": "Select a valid processing device.",
+    "Bitte das Seitenverhältnis als Breite:Höhe eingeben, z. B. 4:3 oder 2,39:1.": "Enter the aspect ratio as width:height, e.g. 4:3 or 2.39:1.",
+    "Breite und Höhe des Seitenverhältnisses müssen größer als null sein.": "Both aspect ratio dimensions must be greater than zero.",
+    "Bitte ein gültiges Seitenverhältnis und eine Anpassung auswählen.": "Select a valid aspect ratio and adjustment.",
+    "Die Position des Ausschnitts ist ungültig.": "Invalid crop position.",
+    "bsdtar fehlt.": "bsdtar is missing.", "Der Download ist unvollständig.": "The download is incomplete.",
+    "Windows stellt tar.exe für die portable Einrichtung nicht bereit.": "Windows tar.exe is unavailable for portable setup.",
+    "Das enthaltene FFmpeg-Archiv fehlt. Die ZIP bitte vollständig entpacken.": "The bundled FFmpeg archive is missing. Extract the entire ZIP.",
+    "Mitgeliefertes FFmpeg wird entpackt …": "Extracting bundled FFmpeg …",
+    "NVEncC wird eingerichtet …": "Setting up NVEncC …",
+    "ONNX- und TensorRT-Laufzeit wird eingerichtet …": "Setting up ONNX and TensorRT runtimes …",
+    "Der Server meldet eine abweichende Dateigröße.": "The server reported an unexpected file size.",
+    "Der Server liefert einen ungültigen Downloadbereich.": "The server returned an invalid download range.",
+    "Der Server hat den angeforderten Downloadbereich nicht bestätigt.": "The server did not confirm the requested download range.",
+    "Der Download ist größer als erwartet.": "The download is larger than expected.",
+    "Die SHA-256-Prüfsumme stimmt nicht.": "SHA-256 checksum mismatch.",
+    "Windows konnte das Download-Zertifikat nicht prüfen.": "Windows could not verify the download certificate.",
+    "Die RealBasicVSR-Modellgewichte fehlen. Die portable ZIP vollständig entpacken.":
+        "The RealBasicVSR weights are missing. Extract the entire portable ZIP.",
+    "Das Modell muss RGB-Daten als FP32 verarbeiten.": "The model must process FP32 RGB data.",
+    "Die mitgelieferte CPU-Laufzeit konnte nicht geladen werden.": "Could not load the bundled CPU runtime.",
+    "FFmpeg hat ein unvollständiges Bild geliefert.": "FFmpeg returned an incomplete frame.",
+    "Das CPU-Modell hat ein ungültiges Ausgabebild geliefert.": "The CPU model returned an invalid frame.",
+    "RealBasicVSR hat keine NVIDIA-Grafikkarte für DirectML gefunden.": "RealBasicVSR could not find an NVIDIA adapter for DirectML.",
+    "DirectX konnte die Grafikkarten nicht ermitteln.": "DirectX could not enumerate the graphics adapters.",
+    "Unerwartete RealBasicVSR-Ausgabegröße.": "Unexpected RealBasicVSR output dimensions.",
+    "Die mitgelieferte DirectML-Laufzeit konnte nicht geladen werden.": "Could not load the bundled DirectML runtime.",
+    "RealBasicVSR hat ungültige Bildwerte ausgegeben.": "RealBasicVSR returned invalid pixel values.",
+}
+
+# Worker events carry formatted messages. Only translate complete known templates.
+TEMPLATES = (
+    ("Restzeit ca. {}", "About {} left"), ("{} fertig, {} fehlgeschlagen", "{} completed, {} failed"),
+    ("{} Exporte fertig", "{} exports completed"), ("{} / ca. {} Frames", "{} / approx. {} frames"),
+    ("{} statt {} Frames", "{} instead of {} frames"), ("{} Frames", "{} frames"), ("{} FPS", "{} FPS"),
+    ("Ausschnitt: {} × {} px · Rahmen mit der Maus verschieben", "Crop: {} × {} px · Drag the frame to reposition"),
+    ("Kontrollbild konnte nicht geladen werden: {}", "Could not load preview frame: {}"),
+    ("{} fehlt. Bitte die Programm-ZIP vollständig entpacken.", "{} is missing. Extract the entire program ZIP."),
+    ("Die Zielhöhe muss über der Eingangshöhe von {} px liegen.", "Target height must exceed the input height of {} px."),
+    ("Unbekanntes Verfahren: {}.", "Unknown method: {}."),
+    ("{} ergibt {} × {} px. H.264 mit NVENC unterstützt höchstens 4096 × 4096 px. Bitte eine kleinere Zielgröße wählen.",
+     "{} produces {} × {} px. H.264 with NVENC supports up to 4096 × 4096 px. Select a smaller target."),
+    ("NVEncC konnte TensorRT für {} nicht aktivieren. Details stehen im Exportprotokoll.", "NVEncC could not enable TensorRT for {}. See the export log."),
+    ("{}-Modell wird geladen …", "Loading {} model …"), ("{} wird geprüft …", "Verifying {} …"),
+    ("{} wird geladen …", "Downloading {} …"), ("{} wird eingerichtet …", "Setting up {} …"),
+    ("{} MiB geladen", "{} MiB downloaded"), ("Download wird erneut versucht ({}/3) …", "Retrying download ({}/3) …"),
+    ("Windows konnte das Download-Zertifikat für {} nicht prüfen.", "Windows could not verify the download certificate for {}."),
+    ("Der Server liefert {} anstelle der erwarteten Datei.", "The server returned {} instead of the expected file."),
+    ("Unerwarteter HTTP-Status {}.", "Unexpected HTTP status {}."),
+    ("Im NVEncC-Archiv fehlen Laufzeitdateien: {}.", "Runtime files are missing from the NVEncC archive: {}."),
+    ("Das mitgelieferte Modell {} fehlt. Die ZIP bitte vollständig entpacken.", "The bundled model {} is missing. Extract the entire ZIP."),
+    ("Die Prüfsumme des mitgelieferten Modells {} stimmt nicht.", "Checksum mismatch for bundled model {}."),
+    ("DirectML konnte die Modellstufe {} nicht laden.", "DirectML could not load model stage {}."),
+    ("Auflösung {} statt {} px", "resolution {} instead of {} px"),
+    ("Bildrate {} statt {} fps", "frame rate {} instead of {} fps"),
+)
+PATTERNS = [(re.compile("(.*?)".join(map(re.escape, source.split("{}")))), target) for source, target in TEMPLATES]
+_current = "de"
+
+
+def set_language(code):
+    global _current
+    _current = code if code in LANGUAGES else "de"
+    return _current
+
+
+def translate(text):
+    if _current == "de" or not text:
+        return text
+    if text in ENGLISH:
+        return ENGLISH[text]
+    if text.startswith("Exportprüfung fehlgeschlagen: "):
+        checks = text.removeprefix("Exportprüfung fehlgeschlagen: ").removesuffix(".")
+        return "Export verification failed: " + "; ".join(translate(part) for part in checks.split("; ")) + "."
+    for pattern, target in PATTERNS:
+        match = pattern.fullmatch(text)
+        if match and (" · " not in text or text.startswith("Ausschnitt: ")):
+            values = match.groups()
+            if target in ("{} FPS", "{} MiB downloaded"):
+                values = tuple(value.replace(",", ".") for value in values)
+            return target.format(*values)
+    if " · " in text:
+        return " · ".join(translate(part) for part in text.split(" · "))
+    return text
+
+
+class DisplayText(tk.StringVar):
+    def __init__(self, value=""):
+        self.original = value
+        super().__init__(value=translate(value))
+
+    def set(self, value):
+        self.original = value
+        super().set(translate(value))
+
+    def refresh(self):
+        self.set(self.original)
+
+
+class ChoiceLabels:
+    """Keep display labels independent of the values used by the export engine."""
+    def __init__(self, combo, canonical, values):
+        self.combo, self.canonical, self.values = combo, canonical, tuple(values)
+        self.display = tk.StringVar(master=combo)
+        combo.configure(textvariable=self.display)
+        combo.bind("<<ComboboxSelected>>", self.selected, add="+")
+        canonical.trace_add("write", self.refresh)
+        self.refresh()
+
+    def selected(self, _event):
+        index = self.combo.current()
+        if index >= 0:
+            self.canonical.set(self.values[index])
+
+    def refresh(self, *_):
+        self.combo.configure(values=tuple(translate(v) for v in self.values))
+        self.display.set(translate(self.canonical.get()))
+
+
+def static_labels(container):
+    """Record original labels, including CTk checkboxes, without traversing their internals."""
+    labels = []
+    for widget in container.winfo_children():
+        if isinstance(widget, ttk.Frame):
+            labels.extend(static_labels(widget))
+        elif isinstance(widget, (ttk.Label, ttk.Button)) or widget.__class__.__name__ == "CTkCheckBox":
+            text = str(widget.cget("text"))
+            if text in ENGLISH:
+                labels.append((widget, text))
+    return labels

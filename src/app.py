@@ -17,6 +17,8 @@ from engine import (APP_DIR, ROOT, Cancelled, DEFAULT_QUALITY, JobError, ModelRe
                     inspect_export, output_size, prepare_video, probe, run_job, second_pass_available)
 from framing import ADJUSTMENTS, ASPECT_CHOICES, Framing, parse_ratio
 from crop_preview import CropPreview
+from language import ChoiceLabels, DisplayText, LANGUAGES, set_language, static_labels, translate
+from model_hints import ModelHints
 from setup_backend import ffmpeg_ready, install_ffmpeg, provision
 from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, MUTED, PANEL_BG, TEXT,
                    apply_theme, checkbox, set_control_state)
@@ -65,7 +67,7 @@ class Tooltip:
         window.wm_attributes("-topmost", True)
         frame = tk.Frame(window, background=PANEL_BG, highlightbackground=BORDER, highlightthickness=1)
         frame.pack()
-        tk.Label(frame, text=self.text, background=PANEL_BG, foreground=TEXT,
+        tk.Label(frame, text=translate(self.text), background=PANEL_BG, foreground=TEXT,
                  justify="left", wraplength=360, padx=10, pady=7).pack()
         window.update_idletasks()
         x = min(self.widget.winfo_rootx(), window.winfo_screenwidth() - window.winfo_reqwidth() - 8)
@@ -144,6 +146,7 @@ class App:
         self.log_folder = APP_DIR / "logs"
         self.export_log = None
         self.settings = load_settings()
+        self.language = set_language(self.settings.get("language"))
         self.source = tk.StringVar()
         self.output = tk.StringVar(value=self.settings.get("output", ""))
         preview = (ROOT / "portable_preview.json").is_file()
@@ -170,18 +173,19 @@ class App:
         self.custom_aspect = tk.StringVar(value=self.settings.get("custom_aspect", ""))
         saved_adjustment = self.settings.get("adjustment", ADJUSTMENTS[0])
         self.adjustment = tk.StringVar(value=saved_adjustment if saved_adjustment in ADJUSTMENTS else ADJUSTMENTS[0])
-        self.info = tk.StringVar(value="")
-        self.status = tk.StringVar(value="Bereit")
-        self.remaining = tk.StringVar(value="")
+        self.info = DisplayText(value="")
+        self.status = DisplayText(value="Bereit")
+        self.remaining = DisplayText(value="")
         self.controls = []
-        title = "Portable Testversion" if preview else "Testversion"
-        root.title(f"Scalerina {VERSION} · {title}")
+        self.edition = "Portable Testversion" if preview else "Testversion"
         family = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
         tkfont.nametofont("TkDefaultFont", root=root).configure(family=family, size=10)
         style = apply_theme(root)
         style.configure("Muted.TLabel", foreground=MUTED)
         style.configure("Gold.TLabel", foreground=LIGHT)
         self.build()
+        self.static_labels = static_labels(self.root)
+        self.refresh_language()
         self.update_methods()
         self.source.trace_add("write", self.source_changed)
         self.device.trace_add("write", self.update_methods)
@@ -234,6 +238,13 @@ class App:
         ttk.Label(top, text="Scalerina", foreground=LIGHT,
                   font=("Segoe UI" if os.name == "nt" else "DejaVu Sans", 20)).pack(side="left")
 
+        self.language_name = tk.StringVar(value=LANGUAGES[self.language])
+        selector = ttk.Combobox(top, textvariable=self.language_name, values=tuple(LANGUAGES.values()),
+                                width=9, state="readonly")
+        selector.pack(side="right")
+        selector.bind("<<ComboboxSelected>>", self.change_language)
+        self.controls.append(selector)
+
         paths = ttk.Frame(body)
         paths.grid(row=1, column=0, sticky="ew")
         paths.columnconfigure(1, weight=1)
@@ -246,6 +257,9 @@ class App:
         opts.columnconfigure(1, weight=1)
         ttk.Label(opts, text="Verfahren").grid(row=0, column=0, sticky="w", padx=(0, 13))
         self.method_combo = ttk.Combobox(opts, textvariable=self.method, state="readonly")
+        self.model_hints = ModelHints(self.method_combo, lambda: self.method_labels.get(self.method.get()),
+                                      lambda: self.language)
+        self.model_hints.bind_combobox(lambda: tuple(self.method_labels.values()))
         self.method_combo.grid(row=0, column=1, sticky="ew", padx=(0, 16))
         ttk.Label(opts, text="Zielgröße").grid(row=0, column=2, padx=(0, 6))
         height = ttk.Combobox(opts, textvariable=self.height, values=HEIGHTS,
@@ -281,6 +295,9 @@ class App:
         self.adjust_combo = ttk.Combobox(self.aspect_row, textvariable=self.adjustment,
                                          values=ADJUSTMENTS, state="readonly", width=12)
         self.adjust_combo.pack(side="left", padx=(8, 0))
+        self.choices = (ChoiceLabels(quality, self.quality, QUALITY_LEVELS),
+                        ChoiceLabels(self.aspect_combo, self.aspect, ASPECT_CHOICES),
+                        ChoiceLabels(self.adjust_combo, self.adjustment, ADJUSTMENTS))
         self.crop_button = ttk.Button(self.aspect_row, text="Ausschnitt wählen …", command=self.choose_crop)
         self.crop_button.pack(side="left", padx=(8, 0))
         self.aspect_tip = Tooltip(self.aspect_combo,
@@ -313,6 +330,7 @@ class App:
         self.results.grid(row=4, column=0, sticky="nsew")
         self.results.bind("<Double-1>", self.show_result)
         self.result_details = {}
+        self.result_labels = {}
 
         status = ttk.Frame(body)
         status.grid(row=5, column=0, sticky="ew", pady=(8, 5))
@@ -328,6 +346,34 @@ class App:
         self.export_button.pack(side="right")
         self.cancel_button = ttk.Button(footer, text="Abbrechen", command=self.stop, state="disabled")
         self.cancel_button.pack(side="right", padx=(0, 7))
+
+    def change_language(self, _event=None):
+        code = next(code for code, label in LANGUAGES.items() if label == self.language_name.get())
+        self.language = set_language(code)
+        self.refresh_language()
+        self.persist()
+
+    def refresh_language(self):
+        self.root.title(f"Scalerina {VERSION} · {translate(self.edition)}")
+        for widget, text in self.static_labels:
+            widget.configure(text=translate(text))
+        for choices in self.choices:
+            choices.refresh()
+        for column, label in (("model", "Verfahren"), ("time", "Rechenzeit"), ("out", "Ausgabe")):
+            self.results.heading(column, text=translate(label))
+        for item, label in self.result_labels.items():
+            self.results.set(item, "out", translate(label))
+        for field in (self.info, self.status, self.remaining):
+            field.refresh()
+        self.model_hints.hide()
+        for tip in (self.device_tip, self.second_pass_tip, self.aspect_tip, self.adjust_tip):
+            tip.hide()
+        if self.crop_preview is not None:
+            self.crop_preview.refresh_language()
+
+    def result_status(self, item, text):
+        self.result_labels[item] = text
+        self.results.set(item, "out", translate(text))
 
     def update_height_unit(self, *_):
         self.height_unit.set("" if self.height.get() in {"2×", "4×"} else "px")
@@ -388,7 +434,7 @@ class App:
             if self.source_video.duration is not None and start >= self.source_video.duration:
                 raise ValueError("Die Startzeit liegt hinter dem Videoende.")
         except (ValueError, JobError) as exc:
-            messagebox.showerror("Ausschnitt wählen", str(exc), parent=self.root)
+            messagebox.showerror(translate("Ausschnitt wählen"), translate(str(exc)), parent=self.root)
             return
 
         def apply_position(position):
@@ -432,7 +478,7 @@ class App:
     def persist(self):
         data = {
             "output": self.output.get().strip(), "method": self.method.get(), "height": self.height.get(),
-            "device": self.device.get(),
+            "device": self.device.get(), "language": self.language,
             "quality": QUALITY_LEVELS[self.quality.get()],
             "input_folder": self.settings.get("input_folder", ""),
             "aspect": self.aspect.get(), "custom_aspect": self.custom_aspect.get(),
@@ -447,9 +493,9 @@ class App:
 
     def pick_source(self):
         value = filedialog.askopenfilename(
-            parent=self.root, title="Videodatei öffnen",
+            parent=self.root, title=translate("Videodatei öffnen"),
             initialdir=self.settings.get("input_folder") or str(Path.home()),
-            filetypes=[("Videos", "*.mp4 *.mkv *.mov *.m4v *.avi *.wmv *.asf *.webm *.m2ts *.mts *.mpg *.mpeg"), ("Alle Dateien", "*.*")],
+            filetypes=[("Videos", "*.mp4 *.mkv *.mov *.m4v *.avi *.wmv *.asf *.webm *.m2ts *.mts *.mpg *.mpeg"), (translate("Alle Dateien"), "*.*")],
         )
         if value:
             self.source.set(value)
@@ -457,7 +503,7 @@ class App:
             self.inspect()
 
     def pick_output(self):
-        value = filedialog.askdirectory(parent=self.root, title="Ausgabeordner wählen",
+        value = filedialog.askdirectory(parent=self.root, title=translate("Ausgabeordner wählen"),
                                         initialdir=self.output.get() or self.settings.get("input_folder") or str(Path.home()))
         if value:
             self.output.set(value)
@@ -560,10 +606,10 @@ class App:
             output = Path(dest).expanduser().resolve() if dest else source.parent / "output"
             self.log_folder.mkdir(exist_ok=True)
         except (ValueError, OverflowError):
-            messagebox.showerror("Testausschnitt", "Bitte Zeiten im Format HH:MM:SS und eine Länge größer als 00:00:00 eingeben.", parent=self.root)
+            messagebox.showerror(translate("Testausschnitt"), translate("Bitte Zeiten im Format HH:MM:SS und eine Länge größer als 00:00:00 eingeben."), parent=self.root)
             return
         except (JobError, OSError) as exc:
-            messagebox.showerror("Export", str(exc), parent=self.root)
+            messagebox.showerror("Export", translate(str(exc)), parent=self.root)
             return
         self.persist()
         self.set_busy(True)
@@ -572,8 +618,10 @@ class App:
         self.cancel.clear()
         self.results.delete(*self.results.get_children())
         self.result_details.clear()
+        self.result_labels.clear()
         for method in methods:
-            self.results.insert("", "end", iid=method, values=(model_name(method, device), "–", "Wartet …"))
+            self.results.insert("", "end", iid=method, values=(model_name(method, device), "–", ""))
+            self.result_status(method, "Wartet …")
         self.bar.configure(mode="indeterminate")
         self.bar.start(12)
         name = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -655,15 +703,18 @@ class App:
                     self.inspect()
                 elif kind == "running":
                     method = data[0]
-                    self.results.set(method, "out", "Wird verarbeitet …")
+                    self.result_status(method, "Wird verarbeitet …")
                     self.results.see(method)
                 elif kind == "result":
                     item = data[0]
                     self.result_details[item.method] = item
                     elapsed = format_duration(item.seconds)
-                    message = item.output.name if item.output else "Fehler · Doppelklick für Details"
                     self.results.set(item.method, "time", elapsed)
-                    self.results.set(item.method, "out", message)
+                    if item.output:
+                        self.result_labels.pop(item.method, None)
+                        self.results.set(item.method, "out", item.output.name)
+                    else:
+                        self.result_status(item.method, "Fehler · Doppelklick für Details")
                 elif kind == "done":
                     message, protocol = data
                     self.bar.stop()
@@ -672,11 +723,11 @@ class App:
                         for method in self.results.get_children():
                             if method not in self.result_details:
                                 self.result_details[method] = ModelResult(method, None, 0, message, protocol)
-                                self.results.set(method, "out", "Fehler · Doppelklick für Details")
+                                self.result_status(method, "Fehler · Doppelklick für Details")
                     elif self.cancel.is_set():
                         for method in self.results.get_children():
                             if method not in self.result_details:
-                                self.results.set(method, "out", "Abgebrochen")
+                                self.result_status(method, "Abgebrochen")
                     success = sum(item.output is not None for item in self.result_details.values())
                     self.bar.configure(mode="determinate", value=100 if success else 0)
                     failed = len(self.result_details) - success
@@ -716,9 +767,10 @@ class App:
             try:
                 open_path(item.output)
             except OSError as exc:
-                messagebox.showerror("Ausgabe", str(exc), parent=self.root)
+                messagebox.showerror(translate("Ausgabe"), str(exc), parent=self.root)
 
     def show_export_error(self, title, message, protocol):
+        message = translate(message)
         if protocol is None or not protocol.is_file():
             messagebox.showerror(title, message, parent=self.root)
             return
@@ -737,10 +789,10 @@ class App:
             try:
                 open_path(protocol)
             except OSError as exc:
-                messagebox.showerror("Protokoll öffnen", str(exc), parent=dialog)
+                messagebox.showerror(translate("Protokoll öffnen"), str(exc), parent=dialog)
 
-        ttk.Button(actions, text="Protokoll öffnen", command=open_log).pack(side="left")
-        close = ttk.Button(actions, text="Schließen", command=dialog.destroy, style="Primary.TButton")
+        ttk.Button(actions, text=translate("Protokoll öffnen"), command=open_log).pack(side="left")
+        close = ttk.Button(actions, text=translate("Schließen"), command=dialog.destroy, style="Primary.TButton")
         close.pack(side="right", padx=(10, 0))
         dialog.bind("<Escape>", lambda _event: dialog.destroy())
         dialog.update_idletasks()

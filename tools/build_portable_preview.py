@@ -121,7 +121,31 @@ try:
     for option, color in (("background", "#333333"), ("troughcolor", "#181818"), ("arrowcolor", "#b8b8b8")):
         assert style.lookup(scroll_style, option) == color
     assert style.lookup(scroll_style, "background", ("active",)) == "#282828"
-    print("Packaged GUI verified all methods, scrollable dropdown, NVIDIA default and test clip.")
+    from model_hints import DESCRIPTIONS
+    from app import load_settings
+    from language import translate
+    assert set(METHODS) <= set(DESCRIPTIONS)
+    app.quality.set("Hoch")
+    app.aspect.set("4:3")
+    app.adjustment.set("Beschneiden")
+    app.crop_position = (0.2, 0.7)
+    for code, name, heading, quality in (("en", "English", "Method", "High"),
+                                         ("de", "Deutsch", "Verfahren", "Hoch")):
+        app.language_name.set(name)
+        app.change_language()
+        assert load_settings()["language"] == code
+        assert app.results.heading("model", "text") == heading
+        assert app.choices[0].display.get() == quality
+        assert app.crop_position == (0.2, 0.7)
+        assert app.current_framing().mode == "Beschneiden"
+        assert app.methods() == ("purephoto",)
+        app.model_hints.schedule("realbasicvsr")
+        root.after_cancel(app.model_hints.timer)
+        app.model_hints.show()
+        tip, = app.model_hints.window.winfo_children()
+        assert tip.cget("text") == DESCRIPTIONS["realbasicvsr"][int(code == "en")]
+        app.model_hints.hide()
+    print("Packaged GUI verified model hints, DE/EN switching, export selections and test clip.")
 finally:
     root.destroy()
 """], cwd=application, check=True)
