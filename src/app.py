@@ -19,7 +19,7 @@ from framing import ADJUSTMENTS, ASPECT_CHOICES, Framing, parse_ratio
 from crop_preview import CropPreview
 from language import ChoiceLabels, DisplayText, LANGUAGES, set_language, static_labels, translate
 from model_hints import ModelHints
-from setup_backend import ffmpeg_ready, install_ffmpeg, provision
+from setup_backend import provision
 from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, MUTED, PANEL_BG, TEXT,
                    apply_theme, checkbox, set_control_state)
 from titlebar import install_tk_titlebars
@@ -211,8 +211,6 @@ class App:
         install_tk_titlebars(root)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.after(100, self.poll)
-        if not ffmpeg_ready():
-            root.after_idle(self.prepare_tools)
 
     def button(self, parent, label, command, column, row, **kwargs):
         widget = ttk.Button(parent, text=label, command=command, style=kwargs.pop("style", "TButton"))
@@ -525,27 +523,6 @@ class App:
                 and target.winfo_toplevel() is self.root and not isinstance(target, ttk.Entry)):
             self.root.focus_set()
 
-    def prepare_tools(self):
-        if self.busy:
-            return
-        self.cancel.clear()
-        self.set_busy(True)
-        self.status.set("FFmpeg wird vorbereitet …")
-        self.bar.configure(mode="indeterminate")
-        self.bar.start(12)
-
-        def work():
-            error = ""
-            try:
-                install_ffmpeg(self.cancel, lambda *args: self.events.put(("progress", *args)))
-            except Cancelled:
-                error = "Abgebrochen"
-            except Exception as exc:
-                error = str(exc).splitlines()[0][:150]
-            self.events.put(("tools_ready", error))
-
-        threading.Thread(target=work, daemon=True).start()
-
     def inspect(self, _event=None):
         value = self.source.get().strip().strip('"')
         if self.busy or not value:
@@ -656,7 +633,6 @@ class App:
                 def update(*args):
                     self.events.put(("progress", *args))
 
-                install_ffmpeg(self.cancel, update)
                 media = inspect_export(source, height, start, duration, self.cancel, framing=framing)
                 use_second_pass = second_pass and second_pass_available(media[0], media[1], methods[0])
                 provision(methods, self.cancel, update, second_pass=use_second_pass,
@@ -703,15 +679,6 @@ class App:
                     elif self.bar.cget("mode") != "indeterminate":
                         self.bar.configure(mode="indeterminate")
                         self.bar.start(12)
-                elif kind == "tools_ready":
-                    self.bar.stop()
-                    self.bar.configure(mode="determinate", value=0)
-                    self.set_busy(False)
-                    self.status.set(data[0] or "Bereit")
-                    if self.closing:
-                        self.root.destroy()
-                        return
-                    self.inspect()
                 elif kind == "running":
                     method = data[0]
                     self.result_status(method, "Wird verarbeitet …")
@@ -820,13 +787,20 @@ class App:
         self.cancel_button.configure(state="disabled")
 
     def close(self):
+        if self.closing:
+            return
+        if self.busy and not self.cancel.is_set():
+            if not messagebox.askyesno("Scalerina", translate("Laufenden Auftrag abbrechen und Scalerina schließen?"),
+                                       parent=self.root):
+                return
+        self.closing = True
         self.probe_cancel.set()
         if self.crop_preview is not None:
             self.crop_preview.close()
         self.persist()
         if self.busy:
-            self.closing = True
             self.stop()
+            self.status.set("Programm wird beendet …")
         else:
             self.root.destroy()
 

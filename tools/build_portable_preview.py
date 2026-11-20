@@ -211,6 +211,19 @@ try:
     preview.reset()
     preview.apply()
     assert app.crop_rect is None and "Crop" not in app.info.get()
+    app.set_busy(True)
+    with patch("app.messagebox.askyesno", return_value=False):
+        app.close()
+        assert not app.closing and not app.cancel.is_set()
+    with patch("app.messagebox.askyesno", return_value=True) as confirm:
+        app.close()
+        app.close()
+        assert app.closing and app.cancel.is_set() and confirm.call_count == 1
+        assert app.status.original == "Programm wird beendet …"
+    with patch.object(root, "destroy") as destroy:
+        app.events.put(("done", "Abgebrochen", None))
+        app.poll()
+        destroy.assert_called_once_with()
     print("Packaged GUI verified model hints, DE/EN switching, export selections and test clip.")
 finally:
     root.destroy()

@@ -14,7 +14,7 @@ from urllib.request import Request
 
 from download_https import open_download
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
-                    JobError, capture, check_cancel, tool)
+                    JobError, capture, check_cancel)
 from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, GPU_DEVICE,
                        LIVEACTION_MODEL, LSDIR_COMPACT_MODEL,
                        NOMOS_MODEL, NOMOS_MULTIJPG_MODEL, NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
@@ -238,36 +238,6 @@ def tar_command():
     if command:
         return command
     raise JobError("bsdtar fehlt.")
-
-
-def ffmpeg_ready():
-    if os.name == "nt" and (ROOT / "ffmpeg.7z").is_file():
-        return all((ROOT / "tools" / name).is_file() for name in ("ffmpeg.exe", "ffprobe.exe"))
-    try:
-        tool("ffmpeg")
-        tool("ffprobe")
-        return True
-    except JobError:
-        return False
-
-
-def install_ffmpeg(cancel, update):
-    if ffmpeg_ready():
-        return
-    target = ROOT / "tools"
-    archive = ROOT / "ffmpeg.7z"
-    if not archive.is_file():
-        raise JobError("Das enthaltene FFmpeg-Archiv fehlt. Die ZIP bitte vollständig entpacken.")
-    update(None, None, "Mitgeliefertes FFmpeg wird entpackt …")
-    with tempfile.TemporaryDirectory(prefix=".ffmpeg-", dir=ROOT) as directory:
-        folder = Path(directory)
-        member = "ffmpeg-9.0.2-essentials_build"
-        members = [member + "/bin/" + name for name in ("ffmpeg.exe", "ffprobe.exe")]
-        capture([tar_command(), "-xf", str(archive), "-C", str(folder), *members], cancel)
-        target.mkdir(exist_ok=True)
-        for name in members:
-            file = folder / name
-            file.replace(target / file.name)
 
 
 def nvenc_ready(folder, required):

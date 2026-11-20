@@ -13,7 +13,7 @@ sys.path.insert(0, str(source_path))
 from framing import Framing, drag_crop
 from engine import prepare_video, decode_filters, output_size, second_pass_available
 from engine import QUALITY_LEVELS, capture, ffmpeg, probe, report_frames, run_job, run_nvenc
-from setup_backend import install_ffmpeg, provision
+from setup_backend import provision
 from workflows import CPU_DEVICE, METHODS
 
 
@@ -114,7 +114,6 @@ def main():
     two_pass = sys.argv[2:3] == ["--two-pass"]
     methods = tuple(sys.argv[3 if two_pass else 2:]) or ("purephoto",)
     verify_progress()
-    install_ffmpeg(cancel, print)
 
     with tempfile.TemporaryDirectory(prefix="scalerina-ci-") as folder:
         root = Path(folder)

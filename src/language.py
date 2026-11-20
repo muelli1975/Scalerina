@@ -22,7 +22,8 @@ ENGLISH = {
     "Die Startzeit liegt hinter dem Videoende.": "The start time is past the end of the video.",
     "Einstellungen konnten nicht gespeichert werden.": "Could not save settings.",
     "Videodatei öffnen": "Open video file", "Alle Dateien": "All files", "Ausgabeordner wählen": "Choose output folder",
-    "FFmpeg wird vorbereitet …": "Preparing FFmpeg …", "Abgebrochen": "Canceled",
+    "Abgebrochen": "Canceled", "Programm wird beendet …": "Closing application …",
+    "Laufenden Auftrag abbrechen und Scalerina schließen?": "Cancel the current job and close Scalerina?",
     "Video wird geprüft …": "Inspecting video …", "Halbbilder": "Interlaced",
     "Bitte eine gültige Videoqualität auswählen.": "Select a valid video quality.",
     "Bitte Zeiten im Format HH:MM:SS und eine Länge größer als 00:00:00 eingeben.":
@@ -63,8 +64,6 @@ ENGLISH = {
     "Die Position des Ausschnitts ist ungültig.": "Invalid crop position.",
     "bsdtar fehlt.": "bsdtar is missing.", "Der Download ist unvollständig.": "The download is incomplete.",
     "Windows stellt tar.exe für die portable Einrichtung nicht bereit.": "Windows tar.exe is unavailable for portable setup.",
-    "Das enthaltene FFmpeg-Archiv fehlt. Die ZIP bitte vollständig entpacken.": "The bundled FFmpeg archive is missing. Extract the entire ZIP.",
-    "Mitgeliefertes FFmpeg wird entpackt …": "Extracting bundled FFmpeg …",
     "NVEncC wird eingerichtet …": "Setting up NVEncC …",
     "ONNX- und TensorRT-Laufzeit wird eingerichtet …": "Setting up ONNX and TensorRT runtimes …",
     "Der Server meldet eine abweichende Dateigröße.": "The server reported an unexpected file size.",
