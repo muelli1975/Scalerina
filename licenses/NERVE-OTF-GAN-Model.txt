@@ -1,0 +1,9 @@
+NERVE OTF GAN 4x
+Model: Philip Hofmann (Phips)
+License: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+Project: https://huggingface.co/Phips/NERVE
+Model: https://huggingface.co/Phips/NERVE/resolve/81bcc4d03fd384682d45896bfc846239bee9df2c/onnx/4x_NERVE_OTF_gan_1x3xHxW_fp32_op20.onnx
+SHA-256: cb2513d504cdec4694d82c8a226609f75b684963d5f44b1a482987fa987fcdb2
+The official FP32 ONNX file is bundled byte-for-byte. It is run once per frame
+at its native 4x scale and uses the same final resizing and export as the
+other Scalerina ONNX models.

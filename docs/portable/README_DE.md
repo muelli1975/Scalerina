@@ -12,7 +12,7 @@ Entpacke das gesamte Archiv in einen beschreibbaren Ordner.
 | Ubuntu 24.04 x64 | `./Start.sh` | CPU |
 | macOS ab 15, Apple Silicon | `Scalerina.app` im entpackten Ordner öffnen | CPU |
 
-Die Mac-Testfassung ist ad hoc signiert. Python, FFmpeg, FFprobe und die Gewichte aller zwölf Upscaler sind enthalten. Der CPU-Export funktioniert offline und kodiert H.264 mit x264.
+Die Mac-Testfassung ist ad hoc signiert. Python, FFmpeg, FFprobe und die Gewichte der Upscaler sind enthalten. Der CPU-Export funktioniert offline und kodiert H.264 mit x264.
 
 ## Video vergrößern
 
@@ -21,6 +21,14 @@ Wähle eine Videodatei, einen Ausgabeordner, ein Verfahren und die Zielgröße. 
 Unter **Ausschnitt wählen …** kannst du störende Ränder entfernen. Bei **Automatisch (Quelle)** lassen sich die Ränder unabhängig verschieben. Mit festem Seitenverhältnis und **Beschneiden** bleibt das gewählte Verhältnis erhalten. Die Video-Info zeigt auch die Maße des beschnittenen Bildes.
 
 **Zweiter KI-Durchlauf** ist verfügbar, wenn die Zielhöhe über der nativen Ausgabe des Modells liegt. Bei 240 Pixeln Eingangshöhe liefert LiveAction 2× im ersten Durchlauf 480 Pixel. Für eine Zielhöhe von 720 Pixeln kannst du den zweiten Durchlauf wählen.
+
+## NERVE OTF GAN 4× testen
+
+Wähle für einen Vergleich denselben kurzen Ausschnitt, dieselbe Zielgröße und
+dieselbe Exportqualität für **NERVE OTF GAN** und **Nomos8k SPAN OTF Strong**.
+Verwende für beide einen KI-Durchlauf. Achte im laufenden Video auf feine
+Texturen, Gesichter und mögliches Flimmern. Die Statuszeile zeigt die
+Verarbeitungsgeschwindigkeit beim Export.
 
 ## NVIDIA unter Windows
 

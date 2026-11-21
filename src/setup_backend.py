@@ -16,7 +16,7 @@ from download_https import open_download
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
                     JobError, capture, check_cancel)
 from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, GPU_DEVICE,
-                       LIVEACTION_MODEL, LSDIR_COMPACT_MODEL,
+                       LIVEACTION_MODEL, LSDIR_COMPACT_MODEL, NERVE_MODEL,
                        NOMOS_MODEL, NOMOS_MULTIJPG_MODEL, NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL,
                        PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL)
@@ -74,6 +74,8 @@ ONNX_WEIGHTS = {
                  "c660bdab673d0f964be76086d3cecf4f2a4f1adcc08c54ccd6d1cbe1b8a3c87e"),
     "real_wdn": Weight(REAL_WDN_MODEL, 4866436,
                  "acf4ddb446cd38b93ad840cc52a4ec3782edf98dc9d6423d108663d05097b4f5"),
+    "nerve": Weight(NERVE_MODEL, 7228477,
+                    "cb2513d504cdec4694d82c8a226609f75b684963d5f44b1a482987fa987fcdb2"),
     "openproteus": Weight(OPENPROTEUS_MODEL, 2411181,
                  "4728bb514e68e1df0837542001d8af2c7adc9a3c147f319d98ebeacbbf102dd4"),
 }
@@ -321,9 +323,11 @@ def install_nvenc_onnx(cancel, update):
 
 
 def provision(methods, cancel, update, *, second_pass=False, device=GPU_DEVICE):
-    weights = ONNX_TWO_PASS_WEIGHTS if second_pass else ONNX_WEIGHTS
     for method in methods:
-        install_onnx_model(weights[method], cancel, update)
+        weight = ONNX_WEIGHTS[method]
+        if second_pass:
+            weight = ONNX_TWO_PASS_WEIGHTS.get(method, weight)
+        install_onnx_model(weight, cancel, update)
     if device == GPU_DEVICE:
         install_nvenc(cancel, update)
         install_nvenc_onnx(cancel, update)

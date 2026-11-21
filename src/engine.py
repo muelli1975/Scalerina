@@ -581,7 +581,7 @@ def second_pass_available(video, size, method):
     scale = METHODS[method].scale
     # Target sizes are height-based. Codec rounding of the width alone must
     # not activate another AI pass when the native output already covers it.
-    return size[1] > video.height * scale
+    return method in NVENC_ONNX_TWO_PASS_MODELS and size[1] > video.height * scale
 
 
 def inspect_export(source, height, start, duration, cancel, *, framing=None):

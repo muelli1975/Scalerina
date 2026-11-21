@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from urllib.request import urlopen
 from zipfile import ZipFile
 
 
@@ -12,6 +13,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS, tar_command
+
+NERVE_URL = (
+    "https://huggingface.co/Phips/NERVE/resolve/"
+    "81bcc4d03fd384682d45896bfc846239bee9df2c/onnx/"
+    "4x_NERVE_OTF_gan_1x3xHxW_fp32_op20.onnx"
+)
 
 INPUTS = ROOT / "build" / "preview-inputs"
 DIST = ROOT / "dist"
@@ -54,6 +61,13 @@ def bundle_models(internal):
     with (ZipFile(assets / "scalerina-models.zip") as original,
           ZipFile(assets / "multijpg-models.zip") as multijpg):
         for method, single_pass in ONNX_WEIGHTS.items():
+            if method == "nerve":
+                destination = models / single_pass.path
+                with urlopen(NERVE_URL, timeout=60) as source, destination.open("wb") as output:
+                    shutil.copyfileobj(source, output)
+                if destination.stat().st_size != single_pass.size or sha256(destination) != single_pass.sha256:
+                    raise ValueError(f"Unexpected model size or SHA-256: {single_pass.path}")
+                continue
             archive = multijpg if method == "nomos_multijpg" else original
             for weight in (single_pass, ONNX_TWO_PASS_WEIGHTS[method]):
                 entry = archive.getinfo(weight.path)
