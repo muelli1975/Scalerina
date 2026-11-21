@@ -23,7 +23,7 @@ from setup_backend import provision
 from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, MUTED, PANEL_BG, TEXT,
                    apply_theme, checkbox, set_control_state)
 from titlebar import install_tk_titlebars
-from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, model_name
+from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, methods_for_device, model_name
 
 VERSION = "0.1"
 DEVICES = (GPU_DEVICE, CPU_DEVICE) if os.name == "nt" else (CPU_DEVICE,)
@@ -467,7 +467,7 @@ class App:
         key = self.method_labels.get(selected, selected)
         device = self.device.get()
         self.method_labels = {
-            model_name(method, device): method for method in METHODS
+            model_name(method, device): method for method in methods_for_device(device)
         }
         self.method_combo.configure(values=tuple(self.method_labels), height=len(self.method_labels))
         labels = {method: name for name, method in self.method_labels.items()}

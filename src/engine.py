@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-from workflows import (CPU_DEVICE, GPU_DEVICE, METHODS,
+from workflows import (CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, METHODS,
                        NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, model_name)
 from framing import FrameGeometry, frame_geometry
 
@@ -436,6 +436,78 @@ def export_nvenc(source, video, start, duration, size, target, work, cancel, upd
         encoded.unlink(missing_ok=True)
 
 
+def render_flashvsr_turbo(prepared, rendered, padded_size, work, cancel, update):
+    python = FLASHVSR_RUNTIME / "runtime" / "python.exe"
+    worker = ROOT / "flashvsr_inference.py"
+    args = [str(python), "-E", "-s", "-X", "utf8", "-u", str(worker),
+            str(FLASHVSR_RUNTIME), str(MODELS / "flashvsr-plus"), str(prepared), str(rendered),
+            *map(str, padded_size), tool("ffmpeg")]
+    env = dict(os.environ, TRITON_CACHE_DIR=str(APP_DIR / "models" / "flashvsr-plus" / "triton-cache"))
+    progress_log = work / "flashvsr.log"
+    LOG.debug("%r", args)
+    update(None, None, "FlashVSR+ Turbo lädt das Modell und verarbeitet das Video …")
+    with progress_log.open("wb") as log, subprocess.Popen(
+        args, cwd=FLASHVSR_RUNTIME, env=env, stdin=subprocess.DEVNULL,
+        stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW,
+    ) as process:
+        try:
+            while process.poll() is None:
+                check_cancel(cancel)
+                cancel.wait(0.2)
+            check_cancel(cancel)
+        finally:
+            stop_process(process)
+    output = progress_log.read_bytes()
+    if process.returncode:
+        raise subprocess_error(args, output)
+    LOG.info("%s", output.decode("utf-8", "replace").strip())
+
+
+def export_flashvsr_turbo(source, video, start, duration, size, target, work, cancel, update,
+                          *, quality=DEFAULT_QUALITY):
+    width, height = size
+    padded_width, padded_height = ((edge + 127) // 128 * 128 for edge in size)
+    right, bottom = padded_width - width, padded_height - height
+    filters = [decode_filters(video), f"scale={width}:{height}:flags=bicubic"]
+    if right or bottom:
+        filters += [f"pad={padded_width}:{padded_height}:0:0",
+                    f"fillborders=right={right}:bottom={bottom}:mode=smear"]
+    filters += ["scale=flags=accurate_rnd:in_color_matrix=bt709:in_range=tv:out_range=pc", "format=rgb24"]
+    prepared, rendered, encoded = (work / name for name in ("flashvsr-input.mp4", "flashvsr-render.mp4",
+                                                            "flashvsr-encoded.mp4"))
+    limit = ["-t", f"{duration:.9f}"] if duration is not None else []
+    started = time.monotonic()
+    try:
+        update(None, None, "FlashVSR+ Turbo bereitet den Ausschnitt vor …")
+        capture(ffmpeg("-xerror", "-ss", f"{start:.9f}", "-i", source,
+                       *limit, "-map", f"0:{video.stream_index}", "-an", "-vf", ",".join(filters),
+                       "-c:v", "libx264rgb", "-preset", "ultrafast", "-crf", "0", prepared), cancel)
+        _, frames = probe(prepared, cancel, count=True)
+        if frames < 1:
+            raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
+        LOG.info("FlashVSR+ Turbo · Ziel %s · ausgerichtet %d × %d · %d Frames",
+                 size, padded_width, padded_height, frames)
+        render_flashvsr_turbo(prepared, rendered, (padded_width, padded_height), work, cancel, update)
+        result, rendered_frames = probe(rendered, cancel, count=True)
+        if rendered_frames != frames or (result.width, result.height) != (padded_width, padded_height):
+            raise JobError("FlashVSR+ Turbo hat nicht alle Eingabeframes in der erwarteten Größe ausgegeben.")
+        update(None, None, "FlashVSR+ Turbo erstellt die MP4-Datei …")
+        output_filter = (f"crop={width}:{height}:0:0,"
+                         "scale=flags=accurate_rnd:in_range=pc:out_color_matrix=bt709:out_range=tv,"
+                         "format=yuv420p,setsar=1")
+        LOG.info("FlashVSR+ Turbo · MP4 H.264 (libx264, CRF %d)", quality)
+        capture(ffmpeg("-xerror", "-r", video.fps_arg, "-i", rendered, "-an", "-vf", output_filter,
+                       "-c:v", "libx264", "-preset", "medium", "-crf", quality, "-profile:v", "high",
+                       "-colorspace", "bt709", "-color_range", "tv", "-color_primaries", "bt709",
+                       "-color_trc", "bt709", encoded), cancel)
+        finish_export(encoded, source, video, start, frames, size, target, cancel, update,
+                      FLASHVSR_TURBO, started)
+        return frames
+    finally:
+        for path in (prepared, rendered, encoded):
+            path.unlink(missing_ok=True)
+
+
 def export_cpu(source, video, start, duration, size, target, work, cancel, update, *,
                method, quality=DEFAULT_QUALITY, passes=1):
     weights = NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS
@@ -606,6 +678,8 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
     unknown = set(methods) - METHODS.keys()
     if unknown:
         raise JobError(f"Unbekanntes Verfahren: {', '.join(sorted(unknown))}.")
+    if FLASHVSR_TURBO in methods and device != GPU_DEVICE:
+        raise JobError("FlashVSR+ Turbo benötigt eine NVIDIA-GPU.")
     if not methods:
         raise JobError("Bitte ein Verfahren auswählen.")
     if device not in {CPU_DEVICE, GPU_DEVICE}:
@@ -627,14 +701,21 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
                 passes = 2 if second_pass and second_pass_available(video, size, method) else 1
                 scale = METHODS[method].scale ** passes
                 pass_label = "2 KI-Durchläufe" if passes == 2 else "1 KI-Durchlauf"
-                LOG.info("%s · %s · %d × %d → %d × %d → %d × %d px",
-                         model_name(method, device), pass_label, video.width, video.height,
-                         video.width * scale, video.height * scale, *size)
+                if method == FLASHVSR_TURBO:
+                    LOG.info("%s · %s · %d × %d → %d × %d px",
+                             model_name(method, device), pass_label, video.width, video.height, *size)
+                else:
+                    LOG.info("%s · %s · %d × %d → %d × %d → %d × %d px",
+                             model_name(method, device), pass_label, video.width, video.height,
+                             video.width * scale, video.height * scale, *size)
                 job_update = update
                 if passes == 2:
                     def job_update(done, total, message, *estimate):
                         update(done, total, message + " · 2 KI-Durchläufe", *estimate)
-                if device == CPU_DEVICE:
+                if method == FLASHVSR_TURBO:
+                    frames = export_flashvsr_turbo(source, video, start, duration, size, result, work,
+                                                  cancel, job_update, quality=quality)
+                elif device == CPU_DEVICE:
                     frames = export_cpu(source, video, start, duration, size, result, work, cancel, job_update,
                                         method=method, quality=quality, passes=passes)
                 else:

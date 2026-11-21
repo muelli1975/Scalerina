@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import hashlib
 import http.client
+import json
 import os
 from pathlib import Path
 import re
@@ -15,7 +16,7 @@ from urllib.request import Request
 from download_https import open_download
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
                     JobError, capture, check_cancel)
-from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, GPU_DEVICE,
+from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE,
                        LIVEACTION_MODEL, LSDIR_COMPACT_MODEL, NERVE_MODEL,
                        NOMOS_MODEL, NOMOS_MULTIJPG_MODEL, NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL,
@@ -322,12 +323,42 @@ def install_nvenc_onnx(cancel, update):
     archive.unlink(missing_ok=True)
 
 
+def install_flashvsr_turbo(cancel, update):
+    python = FLASHVSR_RUNTIME / "runtime" / "python.exe"
+    update(None, None, "FlashVSR+ Turbo wird eingerichtet …")
+    status = capture([str(python), "-I", "-c", """
+import torch
+
+if not torch.cuda.is_available():
+    print("no_cuda")
+elif not torch.cuda.is_bf16_supported(including_emulation=False):
+    print("no_bf16")
+else:
+    print("ready")
+"""], cancel).decode("ascii").strip()
+    if status == "no_cuda":
+        raise JobError("FlashVSR+ Turbo benötigt eine CUDA-fähige NVIDIA-GPU und einen aktuellen NVIDIA-Treiber.")
+    if status != "ready":
+        raise JobError("FlashVSR+ Turbo benötigt eine GPU mit BF16-Unterstützung.")
+    manifest = json.loads((FLASHVSR_RUNTIME / "weights.json").read_text(encoding="utf-8"))
+    base = f"https://huggingface.co/{manifest['repo']}/resolve/{manifest['revision']}/"
+    checkpoint_dir = MODELS / "flashvsr-plus"
+    for item in manifest["files"]:
+        download(base + item["path"], checkpoint_dir / item["path"], item["sha256"],
+                 cancel, update, item["size"])
+
+
 def provision(methods, cancel, update, *, second_pass=False, device=GPU_DEVICE):
     for method in methods:
+        if method == FLASHVSR_TURBO:
+            if device != GPU_DEVICE:
+                raise JobError("FlashVSR+ Turbo benötigt eine NVIDIA-GPU.")
+            install_flashvsr_turbo(cancel, update)
+            continue
         weight = ONNX_WEIGHTS[method]
         if second_pass:
             weight = ONNX_TWO_PASS_WEIGHTS.get(method, weight)
         install_onnx_model(weight, cancel, update)
-    if device == GPU_DEVICE:
+    if device == GPU_DEVICE and any(method != FLASHVSR_TURBO for method in methods):
         install_nvenc(cancel, update)
         install_nvenc_onnx(cancel, update)

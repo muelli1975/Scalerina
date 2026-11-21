@@ -1,8 +1,11 @@
 """Models and devices offered by the app."""
 from dataclasses import dataclass
+from pathlib import Path
 
 GPU_DEVICE = "NVIDIA"
 CPU_DEVICE = "CPU"
+FLASHVSR_TURBO = "flashvsr_turbo"
+FLASHVSR_RUNTIME = Path(__file__).resolve().parent / "flashvsr-plus"
 
 LIVEACTION_MODEL = "2xLiveActionV1_SPAN_490000.onnx"
 CLEARREALITY_MODEL = "4x-ClearRealityV1.onnx"
@@ -58,3 +61,10 @@ METHODS = {
     "real_wdn": Method("4× RealESR General WDN v3 (TensorRT)", "RealESR-General-WDN-v3-x4", 4),
     "anisd": Method("2× AniSD SPAN (TensorRT)", "AniSD-SPAN-x2", 2),
 }
+
+if (FLASHVSR_RUNTIME / "weights.json").is_file():
+    METHODS[FLASHVSR_TURBO] = Method("FlashVSR+ Turbo (CUDA)", "FlashVSR-Plus-Turbo", 4)
+
+
+def methods_for_device(device):
+    return tuple(method for method in METHODS if method != FLASHVSR_TURBO or device == GPU_DEVICE)
