@@ -33,7 +33,7 @@ def main():
     torch.cuda.synchronize(device)
     seconds = perf_counter() - started
     peak = torch.cuda.max_memory_allocated(device) / 1024 ** 3
-    print(f"Inference: {result.output_frames} frames, {seconds:.2f} s, {peak:.2f} GiB peak CUDA memory")
+    print(f"Inference: {result.frames} frames, {seconds:.2f} s, {peak:.2f} GiB peak CUDA memory")
 
 
 if __name__ == "__main__":

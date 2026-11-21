@@ -252,10 +252,12 @@ finally:
 import torch
 from flashvsr_attn import stream_block_sparse_attention
 from inference.output import IncrementalVideoWriter
+from inference.request import InferenceResult
 from inference.presets import stream_config_for_mode
 
 assert torch.__version__ == "2.7.1+cu128"
 assert callable(stream_block_sparse_attention)
+assert InferenceResult(None, None, 2, 24).frames == 2
 preset = stream_config_for_mode("turbo", hardware_profile="generic")
 assert preset.is_hybrid_sliding and preset.decoder.kind == "tiny"
 writer = IncrementalVideoWriter("rgb-test.mp4", 24)
