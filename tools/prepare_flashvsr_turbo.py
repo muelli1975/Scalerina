@@ -78,7 +78,7 @@ def main():
     for name in ("inference", "models", "model_io", "flashvsr_plus", "prompt_tensor"):
         shutil.copytree(UPSTREAM / name, folder / name, ignore=BYTECODE)
     shutil.copy2(UPSTREAM / "LICENSE", folder / "LICENSE-FlashVSR-Plus.txt")
-    # Keep the intermediate RGB uncompressed by the codec. Scalerina encodes
+    # Keep the RGB intermediate lossless. Scalerina encodes
     # the final video at the quality the user chose, after removing padding.
     output = folder / "inference" / "output.py"
     source = output.read_text(encoding="utf-8")

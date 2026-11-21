@@ -34,3 +34,7 @@ the export processing speed.
 On Windows, NVIDIA is selected on first launch. For the first GPU export, Scalerina downloads NVEncC and the ONNX/TensorRT runtime to the `downloads` folder. Once it has verified the archives and installed the runtime in `backend`, it removes the archives. A remaining `.download` file lets the app resume an interrupted download. You can delete an empty `downloads` folder.
 
 [Third-party sources and licenses](_internal/licenses/)
+
+## Testing FlashVSR+ Turbo
+
+When **FlashVSR+ Turbo (CUDA)** is available in the NVIDIA list, select it and start an export. On first export Scalerina downloads about 7 GB of verified model weights to `models/flashvsr-plus`. Start with a short excerpt and a small target size. FlashVSR+ Turbo requires a BF16-capable NVIDIA GPU and uses one AI pass. The initial run may take longer while Triton compiles its kernels.

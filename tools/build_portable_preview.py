@@ -305,28 +305,10 @@ def main():
         for name in ("README_DE.md", "README_EN.md"):
             shutil.copy2(ROOT / "docs" / "portable" / name, app / name)
         if includes_turbo:
-            guides = {
-                "README_DE.md": (
-                    "\n## FlashVSR+ Turbo testen\n\n"
-                    "Wähle **NVIDIA → FlashVSR+ Turbo (CUDA)** und starte den Export. "
-                    "Beim ersten Export lädt Scalerina rund 7 GB geprüfte Modellgewichte nach "
-                    "`models/flashvsr-plus`. Für den ersten Vergleich genügt ein kurzer Ausschnitt "
-                    "mit kleiner Zielauflösung. FlashVSR+ Turbo benötigt eine BF16-fähige NVIDIA-GPU "
-                    "und verwendet einen einzelnen KI-Durchlauf. Die erste Verarbeitung kann durch "
-                    "die Triton-Kompilierung länger dauern.\n"
-                ),
-                "README_EN.md": (
-                    "\n## Testing FlashVSR+ Turbo\n\n"
-                    "Select **NVIDIA → FlashVSR+ Turbo (CUDA)** and start an export. "
-                    "On first export Scalerina downloads about 7 GB of verified model weights to "
-                    "`models/flashvsr-plus`. Start with a short excerpt and a small target size. "
-                    "FlashVSR+ Turbo requires a BF16-capable NVIDIA GPU and uses one AI pass. "
-                    "The initial run may take longer while Triton compiles its kernels.\n"
-                ),
-            }
-            for name, text in guides.items():
-                with (app / name).open("a", encoding="utf-8") as handle:
-                    handle.write(text)
+            subprocess.run([sys.executable, str(ROOT / "tests" / "portable_guides.py"), str(app)], check=True)
+            packaged_python = internal / "runtime" / "python" / "python.exe"
+            subprocess.run([str(packaged_python), "-I", str(ROOT / "tests" / "windows_flashvsr_export.py"),
+                            str(internal)], cwd=app, check=True)
             archive = DIST / (TURBO_ARCHIVE + ".zip")
             with ZipFile(archive, "w", ZIP_DEFLATED, compresslevel=1) as zipped:
                 for path in app.rglob("*"):

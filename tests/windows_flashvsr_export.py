@@ -51,7 +51,7 @@ def main():
         ), cancel)
         results = []
         with patch.object(engine, "render_flashvsr_turbo", side_effect=copy_aligned_input) as render:
-            engine.run_job(source, folder / "output", (key,), "4×", .084, .5, cancel, progress,
+            engine.run_job(source, folder / "output", (key,), "4×", .083, .5, cancel, progress,
                            lambda method: None, results.append)
         render.assert_called_once()
         assert len(results) == 1 and results[0].output, results
