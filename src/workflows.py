@@ -1,5 +1,6 @@
 """Models and devices offered by the app."""
 from dataclasses import dataclass
+from pathlib import Path
 
 GPU_DEVICE = "NVIDIA"
 CPU_DEVICE = "CPU"
@@ -16,6 +17,8 @@ LSDIR_COMPACT_MODEL = "4xLSDIRCompactC3_fp32_opset17.onnx"
 REAL_GENERAL_MODEL = "realesr_general_x4v3_fp32_opset17.onnx"
 REAL_WDN_MODEL = "realesr_general_wdn_x4v3_fp32_opset17.onnx"
 NERVE_MODEL = "4x_NERVE_OTF_gan_1x3xHxW_fp32_op20.onnx"
+REAL_SAFMN_MODEL = "4x_Real_SAFMN_PlusPlus_fp32.onnx"
+REAL_SAFMN_WEIGHT = Path(__file__).with_name("real_safmn_weight.json")
 OPENPROTEUS_MODEL = "2x_OpenProteus_Compact_i2_70K_fp32_opset17.onnx"
 NVENC_ONNX_MODELS = {"liveaction": LIVEACTION_MODEL, "clearreality": CLEARREALITY_MODEL,
                     "purephoto": PUREPHOTO_MODEL,
@@ -27,6 +30,9 @@ NVENC_ONNX_MODELS = {"liveaction": LIVEACTION_MODEL, "clearreality": CLEARREALIT
                     "nerve": NERVE_MODEL}
 NVENC_ONNX_TWO_PASS_MODELS = {key: name[:-5] + "_2pass.onnx"
                             for key, name in NVENC_ONNX_MODELS.items() if key != "nerve"}
+# The Windows comparison build includes a manifest for the exported model.
+if REAL_SAFMN_WEIGHT.is_file():
+    NVENC_ONNX_MODELS["real_safmn"] = REAL_SAFMN_MODEL
 # Resize follows the complete native 2x/4x model upscale.
 ONNX_RESIZE = {method: "lanczos4" for method in NVENC_ONNX_MODELS}
 
@@ -56,5 +62,9 @@ METHODS = {
     "lsdir_c3": Method("4× LSDIR Compact C3 (TensorRT)", "LSDIR-Compact-C3-x4", 4),
     "real_general": Method("4× RealESR General v3 (TensorRT)", "RealESR-General-v3-x4", 4),
     "real_wdn": Method("4× RealESR General WDN v3 (TensorRT)", "RealESR-General-WDN-v3-x4", 4),
-    "anisd": Method("2× AniSD SPAN (TensorRT)", "AniSD-SPAN-x2", 2),
 }
+
+if "real_safmn" in NVENC_ONNX_MODELS:
+    METHODS["real_safmn"] = Method("4× Real_SAFMN++ (TensorRT)", "Real-SAFMN-PlusPlus-x4", 4)
+
+METHODS["anisd"] = Method("2× AniSD SPAN (TensorRT)", "AniSD-SPAN-x2", 2)

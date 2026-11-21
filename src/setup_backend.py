@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import hashlib
 import http.client
+import json
 import os
 from pathlib import Path
 import re
@@ -19,7 +20,8 @@ from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, GPU_DEVICE,
                        LIVEACTION_MODEL, LSDIR_COMPACT_MODEL, NERVE_MODEL,
                        NOMOS_MODEL, NOMOS_MULTIJPG_MODEL, NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL,
-                       PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL)
+                       PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_SAFMN_MODEL,
+                       REAL_SAFMN_WEIGHT, REAL_WDN_MODEL)
 
 DOWNLOADS = APP_DIR / "downloads"
 NVENC_ARCHIVE = "NVEncC_9.41_x64.7z"
@@ -79,6 +81,11 @@ ONNX_WEIGHTS = {
     "openproteus": Weight(OPENPROTEUS_MODEL, 2411181,
                  "4728bb514e68e1df0837542001d8af2c7adc9a3c147f319d98ebeacbbf102dd4"),
 }
+
+
+if REAL_SAFMN_WEIGHT.is_file():
+    manifest = json.loads(REAL_SAFMN_WEIGHT.read_text(encoding="utf-8"))
+    ONNX_WEIGHTS["real_safmn"] = Weight(REAL_SAFMN_MODEL, manifest["size"], manifest["sha256"])
 
 
 ONNX_TWO_PASS_WEIGHTS = {

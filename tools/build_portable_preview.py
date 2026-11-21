@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS, tar_command
+from workflows import REAL_SAFMN_MODEL, REAL_SAFMN_WEIGHT
 
 NERVE_URL = (
     "https://huggingface.co/Phips/NERVE/resolve/"
@@ -80,6 +81,21 @@ def bundle_models(internal):
                     raise ValueError(f"Unexpected model SHA-256: {weight.path}")
 
 
+def bundle_real_safmn(internal, work):
+    # Keep the one-time PyTorch conversion environment out of the portable ZIP.
+    environment = work / "real-safmn-export"
+    subprocess.run([sys.executable, "-m", "venv", str(environment)], check=True)
+    python = str(environment / "Scripts" / "python.exe")
+    subprocess.run([python, "-m", "pip", "install", "--only-binary=:all:",
+                    "--index-url", "https://download.pytorch.org/whl/cpu",
+                    "torch==2.7.1", "torchvision==0.22.1"], check=True)
+    subprocess.run([python, "-m", "pip", "install", "--only-binary=:all:",
+                    "onnx==1.18.0", "onnxruntime==1.32.0"], check=True)
+    subprocess.run([python, str(ROOT / "tools" / "export_real_safmn.py"),
+                    str(internal / "bundled_models" / REAL_SAFMN_MODEL),
+                    str(internal / REAL_SAFMN_WEIGHT.name), str(work)], check=True)
+
+
 def bundle_python(target):
     base = Path(sys.base_prefix)
     target.mkdir(parents=True)
@@ -106,8 +122,11 @@ def verify_archive(archive, extracted):
     subprocess.run(["pwsh", "-NoProfile", "-File", str(ROOT / "tests" / "windows_launcher.ps1"),
                     str(application)], cwd=extracted, check=True)
     python = internal / "runtime" / "python" / "python.exe"
+    methods = [*ONNX_WEIGHTS]
+    if (internal / REAL_SAFMN_WEIGHT.name).is_file():
+        methods.append("real_safmn")
     subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_cpu_export.py"),
-                    str(internal), "--two-pass", *ONNX_WEIGHTS], cwd=application, check=True)
+                    str(internal), "--two-pass", *methods], cwd=application, check=True)
     subprocess.run([str(python), "-I", "-B", "-c", """
 import sys
 from pathlib import Path
@@ -251,6 +270,7 @@ def main():
         shutil.copytree(ROOT / "licenses", internal / "licenses")
         (internal / "portable_preview.json").write_text("{}\n", encoding="utf-8")
         bundle_models(internal)
+        bundle_real_safmn(internal, stage)
         bundle_ffmpeg(internal)
         bundle_python(internal / "runtime" / "python")
         subprocess.run([sys.executable, "-m", "PyInstaller", "--clean", "--noconfirm",

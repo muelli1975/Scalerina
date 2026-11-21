@@ -27,6 +27,12 @@ DESCRIPTIONS = {
     "nerve": (
         "Für unscharfe, verrauschte und komprimierte Aufnahmen. Rekonstruiert plausible Texturen pro Einzelbild. In dieser Testfassung mit einem KI-Durchlauf.",
         "For blurry, noisy and compressed footage. Reconstructs plausible textures per frame. This preview uses one AI pass."),
+    # https://github.com/sunny2109/SAFMN
+    "real_safmn": (
+        "GAN-Modell für unscharfe, verrauschte und komprimierte Aufnahmen. "
+        "Ergänzt feine Strukturen pro Einzelbild. In dieser Testfassung mit einem KI-Durchlauf.",
+        "GAN model for blurry, noisy and compressed footage. "
+        "Reconstructs fine structures per frame. This preview uses one AI pass."),
     # https://openmodeldb.info/models/4x-NomosUni-span-multijpg
     "nomos_multijpg": (
         "Schneller 4×-Allrounder für JPEG-komprimiertes und bereits skaliertes Bildmaterial. Trainiert mit JPEG-Qualitäten bis hinunter zu 40 und mehreren Verfahren zum Verkleinern und Vergrößern.",

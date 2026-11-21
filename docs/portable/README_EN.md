@@ -22,10 +22,11 @@ Use **Choose crop …** to remove unwanted borders. With **Automatic (source)** 
 
 **Second AI pass** is available when the target height exceeds the model’s native output height. With a 240-pixel input, LiveAction 2× produces 480 pixels on its first pass. For a 720-pixel target, you can select a second pass.
 
-## Testing NERVE OTF GAN 4×
+## Testing Real_SAFMN++ and NERVE OTF GAN
 
-Compare **NERVE OTF GAN** and **Nomos8k SPAN OTF Strong** using the same short
-clip, target size and export quality. Use one AI pass for each model. Watch
+The Windows preview includes **Real_SAFMN++ 4×**. Compare it with
+**NERVE OTF GAN 4×** and **RealESR General WDN v3** using the same short clip,
+target size and export quality. Use one AI pass for each model. Watch
 fine textures, faces and any flicker during playback. The status bar shows
 the export processing speed.
 

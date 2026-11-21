@@ -22,11 +22,11 @@ Unter **Ausschnitt wählen …** kannst du störende Ränder entfernen. Bei **Au
 
 **Zweiter KI-Durchlauf** ist verfügbar, wenn die Zielhöhe über der nativen Ausgabe des Modells liegt. Bei 240 Pixeln Eingangshöhe liefert LiveAction 2× im ersten Durchlauf 480 Pixel. Für eine Zielhöhe von 720 Pixeln kannst du den zweiten Durchlauf wählen.
 
-## NERVE OTF GAN 4× testen
+## Real_SAFMN++ und NERVE OTF GAN testen
 
-Wähle für einen Vergleich denselben kurzen Ausschnitt, dieselbe Zielgröße und
-dieselbe Exportqualität für **NERVE OTF GAN** und **Nomos8k SPAN OTF Strong**.
-Verwende für beide einen KI-Durchlauf. Achte im laufenden Video auf feine
+Die Windows-Testfassung enthält **Real_SAFMN++ 4×**. Vergleiche es mit
+**NERVE OTF GAN 4×** und **RealESR General WDN v3** am selben kurzen Ausschnitt
+mit gleicher Zielgröße und Exportqualität. Verwende jeweils einen KI-Durchlauf. Achte im laufenden Video auf feine
 Texturen, Gesichter und mögliches Flimmern. Die Statuszeile zeigt die
 Verarbeitungsgeschwindigkeit beim Export.
 

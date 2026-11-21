@@ -1,0 +1,11 @@
+Real_SAFMN++ 4x (VPEG, AIM 2025)
+Authors: Ke Wu, Long Sun, Lingshun Kong, Jinshan Pan, Jiangxin Dong, Jinhui Tang
+Source: https://github.com/sunny2109/SAFMN/commit/1c983dad81b07b503481a57a4d7de308d920a28b
+Report: https://arxiv.org/abs/2510.12765
+
+The Windows comparison build converts the original SAFMN-L.pth checkpoint
+(dim=96, 16 blocks). It retains the published parameters, 4x scale,
+adaptive-pooling windows, nearest-neighbor feature upsampling and RGB clamp.
+The export script verifies the original checkpoint and reference code against
+the pinned Git blobs. FP32 ONNX output is checked against the original PyTorch
+model. NVIDIA exports use the same FP16 TensorRT path as the other models.
