@@ -3,6 +3,10 @@ import tkinter as tk
 
 # Keep descriptions for shared models identical in both portable apps.
 DESCRIPTIONS = {
+    # https://github.com/OpenImagingLab/FlashVSR_Plus
+    "flashvsr_turbo": (
+        "Experimentelles Videomodell mit zeitlichem Kontext. Benötigt eine NVIDIA-GPU. Beim ersten Export lädt Scalerina rund 7 GB Modellgewichte.",
+        "Experimental video model that uses temporal context. Requires an NVIDIA GPU. Scalerina downloads about 7 GB of model weights on first export."),
     # https://openmodeldb.info/models/2x-LiveActionV1-SPAN
     "liveaction": (
         "Für Realfilm und Digitalvideo mit Kompressionsartefakten, Skalierungsunschärfe oder hellen Säumen an Kanten. Erhält Filmkorn. Bei starkem Korn lassen sich feine Details nur begrenzt zurückgewinnen.",

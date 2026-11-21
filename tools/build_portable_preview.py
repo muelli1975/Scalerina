@@ -6,7 +6,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +23,8 @@ NERVE_URL = (
 INPUTS = ROOT / "build" / "preview-inputs"
 DIST = ROOT / "dist"
 ARCHIVE = "Scalerina_0.1_Windows_x64_Portable_Test"
+TURBO_STAGE = ROOT / "build" / "flashvsr-plus"
+TURBO_ARCHIVE = "Scalerina_0.1_Windows_x64_FlashVSR_Turbo_Test"
 DEPENDENCIES = (
     "numpy==2.4.1",
     "onnxruntime==1.32.0",
@@ -117,25 +119,25 @@ from tkinter import ttk
 
 sys.path.insert(0, str(Path.cwd() / "_internal"))
 from app import App
-from workflows import CPU_DEVICE, GPU_DEVICE, METHODS
+from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, methods_for_device
 
 root = tk.Tk()
 root.withdraw()
 try:
     app = App(root)
     assert app.device.get() == GPU_DEVICE, app.device.get()
-    assert set(app.method_labels.values()) == set(METHODS), app.method_labels
+    assert set(app.method_labels.values()) == set(methods_for_device(GPU_DEVICE)), app.method_labels
     assert app.method_combo["values"] == tuple(app.method_labels)
-    assert int(app.method_combo["height"]) == len(METHODS)
+    assert int(app.method_combo["height"]) == len(app.method_labels)
     assert app.methods() == ("purephoto",), app.methods()
     assert not app.full.get()
     assert app.start.get() == "00:00:00", app.start.get()
     assert app.length.get() == "00:00:10", app.length.get()
     assert str(app.length_entry.cget("state")) == "normal"
     app.device.set(CPU_DEVICE)
-    assert set(app.method_labels.values()) == set(METHODS), app.method_labels
+    assert set(app.method_labels.values()) == set(methods_for_device(CPU_DEVICE)), app.method_labels
     assert app.method_combo["values"] == tuple(app.method_labels)
-    assert int(app.method_combo["height"]) == len(METHODS)
+    assert int(app.method_combo["height"]) == len(app.method_labels)
     assert app.methods() == ("purephoto",), app.methods()
     combo = app.method_combo
     popup = root.tk.call("ttk::combobox::PopdownWindow", str(combo))
@@ -239,6 +241,39 @@ finally:
 """], cwd=application, check=True)
 
 
+    turbo = internal / "flashvsr-plus"
+    if turbo.is_dir():
+        subprocess.run([str(turbo / "runtime" / "python.exe"), "-E", "-s", "-X", "utf8",
+                        "-m", "inference.run_stream", "--help"], cwd=turbo, check=True)
+        subprocess.run([str(python), "-I", str(ROOT / "tests" / "windows_flashvsr_export.py"),
+                        str(internal)], cwd=application, check=True)
+        turbo_python = turbo / "runtime" / "python.exe"
+        subprocess.run([str(turbo_python), "-E", "-s", "-X", "utf8", "-c", """
+import torch
+from flashvsr_attn import stream_block_sparse_attention
+from inference.output import IncrementalVideoWriter
+from inference.request import InferenceResult
+from inference.presets import stream_config_for_mode
+
+assert torch.__version__ == "2.7.1+cu128"
+assert callable(stream_block_sparse_attention)
+assert InferenceResult(None, None, 2, 24).frames == 2
+preset = stream_config_for_mode("turbo", hardware_profile="generic")
+assert preset.is_hybrid_sliding and preset.decoder.kind == "tiny"
+writer = IncrementalVideoWriter("rgb-test.mp4", 24)
+try:
+    pixels = torch.zeros((1, 3, 2, 128, 128))
+    pixels[:, 0] = 1.0
+    pixels[:, 2] = -1.0
+    writer.append(pixels)
+finally:
+    writer.close()
+result = writer.verify()
+assert result["frames"] == 2 and result["first_frame_color_mae"] <= 1, result
+print("Packed Turbo runtime, preset and lossless RGB writer verified.")
+"""], cwd=turbo, check=True)
+
+
 def main():
     if sys.platform != "win32" or sys.version_info[:2] != (3, 12):
         raise RuntimeError("The preview is built on Windows with CPython 3.12")
@@ -250,6 +285,9 @@ def main():
         shutil.copytree(ROOT / "src", internal, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         shutil.copytree(ROOT / "licenses", internal / "licenses")
         (internal / "portable_preview.json").write_text("{}\n", encoding="utf-8")
+        includes_turbo = TURBO_STAGE.is_dir()
+        if includes_turbo:
+            TURBO_STAGE.replace(internal / "flashvsr-plus")
         bundle_models(internal)
         bundle_ffmpeg(internal)
         bundle_python(internal / "runtime" / "python")
@@ -266,7 +304,18 @@ def main():
         shutil.copy2(dist.locate_file(license_file), internal / "licenses/PyInstaller-COPYING.txt")
         for name in ("README_DE.md", "README_EN.md"):
             shutil.copy2(ROOT / "docs" / "portable" / name, app / name)
-        archive = Path(shutil.make_archive(str(DIST / ARCHIVE), "zip", stage, app.name))
+        if includes_turbo:
+            subprocess.run([sys.executable, str(ROOT / "tests" / "portable_guides.py"), str(app)], check=True)
+            packaged_python = internal / "runtime" / "python" / "python.exe"
+            subprocess.run([str(packaged_python), "-I", str(ROOT / "tests" / "windows_flashvsr_export.py"),
+                            str(internal)], cwd=app, check=True)
+            archive = DIST / (TURBO_ARCHIVE + ".zip")
+            with ZipFile(archive, "w", ZIP_DEFLATED, compresslevel=1) as zipped:
+                for path in app.rglob("*"):
+                    if path.is_file():
+                        zipped.write(path, path.relative_to(stage))
+        else:
+            archive = Path(shutil.make_archive(str(DIST / ARCHIVE), "zip", stage, app.name))
     with TemporaryDirectory(prefix="Scalerina ZIP Test ", dir=ROOT / "build") as folder:
         verify_archive(archive, Path(folder))
     print(f"{archive.name} | {archive.stat().st_size} bytes | SHA-256 {sha256(archive)}")
