@@ -38,3 +38,8 @@ On Windows, NVIDIA is selected on first launch. For the first GPU export, Scaler
 ## Testing FlashVSR+ Turbo
 
 When **FlashVSR+ Turbo (CUDA)** is available in the NVIDIA list, select it and start an export. On first export Scalerina downloads about 7 GB of verified model weights to `models/flashvsr-plus`. Start with a short excerpt and a small target size. FlashVSR+ Turbo requires a BF16-capable NVIDIA GPU and uses one AI pass. The initial run may take longer while Triton compiles its kernels.
+## Testing FastVR and SwiftVR
+
+**FastVR (CUDA · Low Memory)** and **SwiftVR (CUDA)** are additional test methods in the NVIDIA menu on Windows. For a fair comparison, use the same short clip and output size as FlashVSR+ Turbo. An output height of 720 pixels is a reasonable starting point.
+
+On first export, Scalerina sets up a separate CUDA runtime in the model folder and downloads the weights. FastVR needs about 10.5 GB of weights and SwiftVR about 20 GB, in addition to the runtime. FastVR uses the official low-memory mode. SwiftVR uses four-frame chunks. Temporary RGB frames in the output folder are removed after export. The resulting MP4 uses Scalerina's usual audio export path.

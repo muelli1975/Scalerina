@@ -3,6 +3,12 @@ import tkinter as tk
 
 # Keep descriptions for shared models identical in both portable apps.
 DESCRIPTIONS = {
+    "fastvr": (
+        "Video-Restaurierung mit zeitlichem Kontext. Nutzt den offiziellen speichersparenden Modus. Beim ersten Export werden CUDA-Laufzeit und rund 10,5 GB Gewichte geladen.",
+        "Temporal video restoration using the official low-memory mode. The first export downloads the CUDA runtime and about 10.5 GB of model weights."),
+    "swiftvr": (
+        "Zeitliche Video-Restaurierung mit kurzen Viererblöcken. Beim ersten Export werden CUDA-Laufzeit und rund 20 GB Gewichte geladen.",
+        "Temporal video restoration with short four-frame chunks. The first export downloads the CUDA runtime and about 20 GB of model weights."),
     # https://github.com/OpenImagingLab/FlashVSR_Plus
     "flashvsr_turbo": (
         "Experimentelles Videomodell mit zeitlichem Kontext. Benötigt eine NVIDIA-GPU. Beim ersten Export lädt Scalerina rund 7 GB Modellgewichte.",

@@ -1,6 +1,9 @@
 """Models and devices offered by the app."""
 from dataclasses import dataclass
 from pathlib import Path
+import os
+
+from video_diffusion_config import VIDEO_MODELS
 
 GPU_DEVICE = "NVIDIA"
 CPU_DEVICE = "CPU"
@@ -65,6 +68,11 @@ METHODS = {
 if (FLASHVSR_RUNTIME / "weights.json").is_file():
     METHODS[FLASHVSR_TURBO] = Method("FlashVSR+ Turbo (CUDA)", "FlashVSR-Plus-Turbo", 4)
 
+if os.name == "nt":
+    METHODS["fastvr"] = Method("FastVR (CUDA · Low Memory)", "FastVR-Low-Memory", 4)
+    METHODS["swiftvr"] = Method("SwiftVR (CUDA)", "SwiftVR", 4)
+
 
 def methods_for_device(device):
-    return tuple(method for method in METHODS if method != FLASHVSR_TURBO or device == GPU_DEVICE)
+    return tuple(method for method in METHODS
+                 if device == GPU_DEVICE or (method != FLASHVSR_TURBO and method not in VIDEO_MODELS))

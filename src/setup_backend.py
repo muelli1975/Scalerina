@@ -12,6 +12,7 @@ import tempfile
 import time
 from urllib.error import URLError
 from urllib.request import Request
+from zipfile import ZipFile
 
 from download_https import open_download
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
@@ -21,6 +22,7 @@ from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, FLASHVSR_RUNTIME, FLASHV
                        NOMOS_MODEL, NOMOS_MULTIJPG_MODEL, NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL,
                        PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL)
+from video_diffusion_config import VIDEO_MODELS, video_model_paths, video_worker_command
 
 DOWNLOADS = APP_DIR / "downloads"
 NVENC_ARCHIVE = "NVEncC_9.41_x64.7z"
@@ -348,6 +350,55 @@ else:
                  cancel, update, item["size"])
 
 
+def install_video_model(method, cancel, update):
+    config = VIDEO_MODELS[method]
+    runtime, source, weights = video_model_paths(APP_DIR, method)
+    name = "FastVR" if method == "fastvr" else "SwiftVR"
+    marker = runtime / "ready"
+    python = runtime / "python" / "python.exe"
+    if not marker.is_file():
+        ready_python = ROOT / "runtime" / "python"
+        if not (ready_python / "python.exe").is_file():
+            raise JobError("Die mitgelieferte Python-Laufzeit fehlt.")
+        if runtime.exists():
+            shutil.rmtree(runtime)
+        runtime.mkdir(parents=True)
+        try:
+            update(None, None, f"{name} · CUDA-Laufzeit wird eingerichtet …")
+            shutil.copytree(ready_python, python.parent,
+                            ignore=shutil.ignore_patterns("site-packages", "__pycache__"))
+            capture([str(python), "-I", "-m", "ensurepip"], cancel)
+            pip = [str(python), "-I", "-m", "pip", "--isolated", "install", "--only-binary=:all:",
+                   "--no-cache-dir", "--disable-pip-version-check"]
+            capture(pip + ["--index-url", "https://download.pytorch.org/whl/cu128",
+                           "torch==2.10.0", "torchvision==0.25.0"], cancel)
+            capture(pip + ["--index-url", "https://pypi.org/simple",
+                           "huggingface_hub", *config.requirements], cancel)
+            archive = runtime / "source.zip"
+            url = f"https://codeload.github.com/{config.source}/zip/{config.commit}"
+            with open_download(Request(url), timeout=45) as response, archive.open("wb") as file:
+                while block := response.read(1024 * 1024):
+                    check_cancel(cancel)
+                    file.write(block)
+            with ZipFile(archive) as package:
+                package.extractall(runtime)
+            archive.unlink()
+            if not (source / method).is_dir():
+                raise JobError("Im Upstream-Archiv fehlt der Modellcode.")
+            capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
+            marker.touch()
+        except BaseException:
+            shutil.rmtree(runtime, ignore_errors=True)
+            raise
+
+    if any(not (weights / name).is_file() for name in config.files):
+        update(None, None, f"{name} · Modellgewichte werden geladen …")
+        capture(video_worker_command(APP_DIR, ROOT, method, "download",
+                                     config.weights, config.revision, weights, *config.files), cancel)
+        if any(not (weights / name).is_file() for name in config.files):
+            raise JobError("Der Download der Modellgewichte ist unvollständig.")
+
+
 def provision(methods, cancel, update, *, second_pass=False, device=GPU_DEVICE):
     for method in methods:
         if method == FLASHVSR_TURBO:
@@ -355,10 +406,15 @@ def provision(methods, cancel, update, *, second_pass=False, device=GPU_DEVICE):
                 raise JobError("FlashVSR+ Turbo benötigt eine NVIDIA-GPU.")
             install_flashvsr_turbo(cancel, update)
             continue
+        if method in VIDEO_MODELS:
+            if device != GPU_DEVICE:
+                raise JobError("Diese Videoverfahren benötigen eine NVIDIA-GPU.")
+            install_video_model(method, cancel, update)
+            continue
         weight = ONNX_WEIGHTS[method]
         if second_pass:
             weight = ONNX_TWO_PASS_WEIGHTS.get(method, weight)
         install_onnx_model(weight, cancel, update)
-    if device == GPU_DEVICE and any(method != FLASHVSR_TURBO for method in methods):
+    if device == GPU_DEVICE and any(method in ONNX_WEIGHTS for method in methods):
         install_nvenc(cancel, update)
         install_nvenc_onnx(cancel, update)
