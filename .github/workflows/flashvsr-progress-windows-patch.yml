@@ -1,4 +1,4 @@
-name: FlashVSR progress patch for Windows
+name: Remove the tested Scalerina patch draft
 
 on:
   push:
@@ -9,93 +9,17 @@ permissions:
   contents: write
 
 jobs:
-  patch:
-    runs-on: windows-2025
-    timeout-minutes: 12
+  remove-draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v6
-        with:
-          ref: 'c3d1e69e395b601c71dec65c924f25a5e2f62551'
-          path: previous
-          persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Build both GUI executables with the existing PyInstaller settings
-        shell: pwsh
-        run: |
-          python -m pip install PyInstaller==6.22.2 Pillow==13.0.0 customtkinter==5.2.2 darkdetect==0.8.0 packaging==26.0 truststore==0.10.5
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($entry in @(@{Name='old'; Source='previous/src'}, @{Name='new'; Source='src'})) {
-            $root = Join-Path $env:RUNNER_TEMP $entry.Name
-            New-Item -ItemType Directory -Path $root -Force | Out-Null
-            $source = (Resolve-Path $entry.Source).Path
-            python -m PyInstaller --clean --noconfirm --onedir --windowed --noupx --name Scalerina --icon "$source/assets/scalerina.ico" --collect-data customtkinter --distpath "$root/frozen" --workpath "$root/work" --specpath "$root" "$source/app.py"
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-      - name: Pack the executable and updated files
-        shell: pwsh
-        run: |
-          $patch = Join-Path $env:RUNNER_TEMP 'patch'
-          $new = Join-Path $env:RUNNER_TEMP 'new/frozen/Scalerina'
-          New-Item -ItemType Directory -Path "$patch/_internal", 'dist' -Force | Out-Null
-          Copy-Item "$new/Scalerina.exe" $patch
-          Copy-Item src/engine.py, src/language.py, src/flashvsr_inference.py "$patch/_internal"
-          Copy-Item docs/portable/README_DE.md, docs/portable/README_EN.md $patch
-          Compress-Archive -Path "$patch/*" -DestinationPath 'dist/Scalerina_0.1_FlashVSR_Fortschritt_Windows_x64_Patch.zip'
-          $archive = Get-Item dist/*.zip
-          if ($archive.Length -gt 20MB) { throw 'Unexpectedly large patch' }
-          "Patch: $($archive.Length) bytes" >> $env:GITHUB_STEP_SUMMARY
-          "SHA-256: $((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant())" >> $env:GITHUB_STEP_SUMMARY
-      - name: Verify the extracted patch over the original GUI
-        shell: pwsh
-        run: |
-          $app = Join-Path $env:RUNNER_TEMP 'old/frozen/Scalerina'
-          $internal = Join-Path $app '_internal'
-          Copy-Item 'previous/src/*' $internal -Recurse -Force
-          $overlay = Join-Path $env:RUNNER_TEMP 'extracted patch'
-          Expand-Archive -Path (Get-Item dist/*.zip).FullName -DestinationPath $overlay
-          Copy-Item "$overlay/Scalerina.exe", "$overlay/README_DE.md", "$overlay/README_EN.md" $app -Force
-          Copy-Item "$overlay/_internal/*" $internal -Force
-          python tests/portable_guides.py $app
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $ffmpeg = Join-Path $env:RUNNER_TEMP 'scalerina-ffmpeg.7z'
-          Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.7z' -OutFile $ffmpeg
-          if ((Get-FileHash $ffmpeg -Algorithm SHA256).Hash -ine '4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077') { throw 'Unexpected FFmpeg checksum' }
-          New-Item -ItemType Directory -Path "$internal/tools", "$internal/flashvsr-plus" -Force | Out-Null
-          tar -xf $ffmpeg -C "$internal/tools" --strip-components 2 ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe ffmpeg-9.0.2-essentials_build/bin/ffprobe.exe
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          # Fixture for the existing routing test. It mocks downloading and CUDA inference.
-          $items = foreach ($file in @('turbo/lq.safetensors','turbo/student.safetensors','TCDecoder.ckpt')) {
-            @{path=$file; size=1; sha256=('0'*64)}
-          }
-          @{repo='test/FlashVSR'; revision='test'; files=@($items)} | ConvertTo-Json -Depth 4 |
-            Set-Content "$internal/flashvsr-plus/weights.json" -Encoding utf8
-          pwsh -NoProfile -File tests/windows_launcher.ps1 $app
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python tests/windows_flashvsr_export.py $internal
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Attach the tested patch to a draft release
-        shell: pwsh
+      - name: Delete the specified unpublished patch
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          $archive = (Get-Item dist/*.zip).FullName
-          $sha256 = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-          $size = (Get-Item $archive).Length
-          $notes = Join-Path $env:RUNNER_TEMP 'scalerina-patch-notes.md'
-          @(
-            'Windows-x64-Patch für die vorhandene Scalerina-0.1-Testversion mit FlashVSR+ Turbo.'
-            ''
-            'Scalerina schließen, die ZIP direkt in den Ordner mit Scalerina.exe entpacken und die vorhandenen Dateien ersetzen.'
-            ''
-            "Größe in Bytes: $size"
-            "SHA-256: $sha256"
-          ) | Set-Content $notes -Encoding utf8
-          gh release create 'v0.1-flashvsr-progress-patch' "$archive" --repo "$env:GITHUB_REPOSITORY" --target '4fb0cd368113f640942aa4fa9c53e10bf7621320' --draft --prerelease --title 'Scalerina 0.1 – FlashVSR-Fortschritt für Windows' --notes-file "$notes"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Write-Host "Verified patch size: $size bytes"
-          Write-Host "Verified patch SHA-256: $sha256"
+          endpoint="repos/$GITHUB_REPOSITORY/releases/454287544"
+          match="$(gh api "$endpoint" --jq '.draft and .id == 454287544 and .tag_name == "v0.1-flashvsr-progress-patch"')"
+          test "$match" = true
+          gh api --method DELETE "$endpoint"
+          echo 'Draft release 454287544 deleted'
