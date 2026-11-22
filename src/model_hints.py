@@ -23,6 +23,10 @@ DESCRIPTIONS = {
     "nomos_strong": (
         "Vor allem für Fotos mit stärkeren Qualitätsverlusten. Strong wurde auf die ausgeprägtesten Bildstörungen der drei Varianten trainiert.",
         "Primarily for more heavily degraded photos. Of the three variants, Strong was trained with the most severe degradations."),
+    # https://huggingface.co/Phips/NERVE
+    "nerve": (
+        "Für unscharfe, verrauschte und komprimierte Aufnahmen. Rekonstruiert plausible Texturen pro Einzelbild. In dieser Testfassung mit einem KI-Durchlauf.",
+        "For blurry, noisy and compressed footage. Reconstructs plausible textures per frame. This preview uses one AI pass."),
     # https://openmodeldb.info/models/4x-NomosUni-span-multijpg
     "nomos_multijpg": (
         "Schneller 4×-Allrounder für JPEG-komprimiertes und bereits skaliertes Bildmaterial. Trainiert mit JPEG-Qualitäten bis hinunter zu 40 und mehreren Verfahren zum Verkleinern und Vergrößern.",

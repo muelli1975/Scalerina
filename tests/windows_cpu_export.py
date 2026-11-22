@@ -14,7 +14,7 @@ from framing import Framing, drag_crop
 from engine import prepare_video, decode_filters, output_size, second_pass_available
 from engine import QUALITY_LEVELS, capture, ffmpeg, probe, report_frames, run_job, run_nvenc
 from setup_backend import provision
-from workflows import CPU_DEVICE, METHODS
+from workflows import CPU_DEVICE, METHODS, NVENC_ONNX_TWO_PASS_MODELS
 
 
 def verify_nvenc_quality(source, work, cancel):
@@ -119,7 +119,9 @@ def main():
         root = Path(folder)
         verify_cpu_exports(root, methods, cancel, width=96, height=64, count=15)
         if two_pass:
-            verify_cpu_exports(root, methods, cancel, width=32, height=32, count=2, second_pass=True)
+            supported = tuple(method for method in methods if method in NVENC_ONNX_TWO_PASS_MODELS)
+            if supported:
+                verify_cpu_exports(root, supported, cancel, width=32, height=32, count=2, second_pass=True)
 
 
 if __name__ == "__main__":

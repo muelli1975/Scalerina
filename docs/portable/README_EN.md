@@ -12,7 +12,7 @@ Extract the entire archive into a writable folder.
 | Ubuntu 24.04 x64 | `./Start.sh` | CPU |
 | macOS 15 or later, Apple Silicon | Open `Scalerina.app` in the extracted folder | CPU |
 
-The Mac preview is ad hoc signed. Python, FFmpeg, FFprobe and the weights for all twelve upscalers are included. CPU export works offline and encodes H.264 with x264.
+The Mac preview is ad hoc signed. Python, FFmpeg, FFprobe and the model weights are included. CPU export works offline and encodes H.264 with x264.
 
 ## Upscaling a video
 
@@ -21,6 +21,13 @@ Choose a video file, an output folder, an upscaler and a target size. Scalerina 
 Use **Choose crop …** to remove unwanted borders. With **Automatic (source)** you can move each edge independently. With a fixed aspect ratio and **Crop**, the selection keeps the chosen proportions. The video information also shows the cropped dimensions.
 
 **Second AI pass** is available when the target height exceeds the model’s native output height. With a 240-pixel input, LiveAction 2× produces 480 pixels on its first pass. For a 720-pixel target, you can select a second pass.
+
+## Testing NERVE OTF GAN 4×
+
+Compare **NERVE OTF GAN** and **Nomos8k SPAN OTF Strong** using the same short
+clip, target size and export quality. Use one AI pass for each model. Watch
+fine textures, faces and any flicker during playback. The status bar shows
+the export processing speed.
 
 ## NVIDIA on Windows
 
