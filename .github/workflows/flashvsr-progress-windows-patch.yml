@@ -32,7 +32,8 @@ jobs:
           foreach ($entry in @(@{Name='old'; Source='previous/src'}, @{Name='new'; Source='src'})) {
             $root = Join-Path $env:RUNNER_TEMP $entry.Name
             New-Item -ItemType Directory -Path $root -Force | Out-Null
-            python -m PyInstaller --clean --noconfirm --onedir --windowed --noupx --name Scalerina --icon "$($entry.Source)/assets/scalerina.ico" --collect-data customtkinter --distpath "$root/frozen" --workpath "$root/work" --specpath "$root" "$($entry.Source)/app.py"
+            $source = (Resolve-Path $entry.Source).Path
+            python -m PyInstaller --clean --noconfirm --onedir --windowed --noupx --name Scalerina --icon "$source/assets/scalerina.ico" --collect-data customtkinter --distpath "$root/frozen" --workpath "$root/work" --specpath "$root" "$source/app.py"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - name: Pack the executable and updated files
