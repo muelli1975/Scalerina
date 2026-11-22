@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import filedialog, messagebox, ttk
@@ -148,6 +149,7 @@ class App:
         self.closing = False
         self.log_folder = APP_DIR / "logs"
         self.export_log = None
+        self.setup_started = None
         self.settings = load_settings()
         self.language = set_language(self.settings.get("language"))
         self.source = tk.StringVar()
@@ -634,10 +636,24 @@ class App:
                 def update(*args):
                     self.events.put(("progress", *args))
 
+                def approve_downloads(downloads):
+                    reply = queue.Queue(maxsize=1)
+                    self.events.put(("approve_downloads", downloads, reply))
+                    while not self.cancel.is_set():
+                        try:
+                            return reply.get(timeout=0.1)
+                        except queue.Empty:
+                            continue
+                    return False
+
+                def setup_progress(*args):
+                    self.events.put(("setup_progress", *args))
+
                 media = inspect_export(source, height, start, duration, self.cancel, framing=framing)
                 use_second_pass = second_pass and second_pass_available(media[0], media[1], methods[0])
-                provision(methods, self.cancel, update, second_pass=use_second_pass,
-                          device=device)
+                provision(methods, self.cancel, setup_progress, approve_downloads=approve_downloads,
+                          second_pass=use_second_pass, device=device)
+                self.events.put(("setup_finished",))
                 run_job(source, output, methods, height, start, duration, self.cancel, update,
                         lambda method: self.events.put(("running", method)),
                         lambda result: self.events.put(("result", result)),
@@ -656,6 +672,26 @@ class App:
 
         threading.Thread(target=work, daemon=True).start()
 
+    def confirm_downloads(self, downloads):
+        details = []
+        for name, size in downloads:
+            if size is None:
+                amount = translate("Downloadgröße noch unbekannt")
+            else:
+                unit = "GiB" if size >= 2**30 else "MiB"
+                value = f"{size / (2**30 if unit == 'GiB' else 2**20):.1f}"
+                if self.language == "de":
+                    value = value.replace(".", ",")
+                amount = translate("Bis zu {}").format(f"{value} {unit}")
+            details.append(f"• {translate(name)} ({amount})")
+        message = (
+            translate("Für den gewählten Export werden zusätzliche Dateien benötigt.")
+            + "\n\n" + "\n".join(details) + "\n\n"
+            + translate("Jetzt herunterladen und einrichten?")
+        )
+        return messagebox.askyesno(translate("Downloads und Einrichtung"), message,
+                                   default=messagebox.NO, parent=self.root)
+
     def poll(self):
         try:
             while True:
@@ -668,17 +704,30 @@ class App:
                         self.source_video = video
                         self.probed_source = path if video is not None else None
                         self.update_second_pass_state()
-                elif kind == "progress":
+                elif kind == "approve_downloads":
+                    downloads, reply = data
+                    self.setup_started = None
+                    self.remaining.set("")
+                    reply.put(not self.cancel.is_set() and not self.closing and self.confirm_downloads(downloads))
+                elif kind == "setup_finished":
+                    self.setup_started = None
+                    self.remaining.set("")
+                elif kind in ("progress", "setup_progress"):
+                    if self.cancel.is_set():
+                        continue
                     done, total, message, *estimate = data
-                    if not self.cancel.is_set():
-                        self.status.set(message)
+                    self.status.set(message)
+                    if kind == "setup_progress":
+                        if self.setup_started is None:
+                            self.setup_started = time.monotonic()
+                    else:
                         seconds = estimate[0] if estimate else None
                         self.remaining.set(f"Restzeit ca. {format_duration(seconds)}" if seconds is not None else "")
                         if len(estimate) > 1 and self.running_method is not None:
                             self.result_status(self.running_method, estimate[1])
                     if total:
                         self.bar.stop()
-                        self.bar.configure(mode="determinate", value=100 * done / total)
+                        self.bar.configure(mode="determinate", value=min(100, 100 * done / total))
                     elif self.bar.cget("mode") != "indeterminate":
                         self.bar.configure(mode="indeterminate")
                         self.bar.start(12)
@@ -699,6 +748,7 @@ class App:
                     else:
                         self.result_status(item.method, "Fehler · Doppelklick für Details")
                 elif kind == "done":
+                    self.setup_started = None
                     self.running_method = None
                     message, protocol = data
                     self.bar.stop()
@@ -728,6 +778,10 @@ class App:
                         self.show_export_error("Export", message, protocol)
         except queue.Empty:
             pass
+        if self.setup_started is not None and not self.cancel.is_set():
+            elapsed = f"Einrichtung seit {format_duration(time.monotonic() - self.setup_started)}"
+            if self.remaining.original != elapsed:
+                self.remaining.set(elapsed)
         self.root.after(100, self.poll)
 
     def play_ready_sound(self):

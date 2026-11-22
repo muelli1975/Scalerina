@@ -11,14 +11,15 @@ import ssl
 import tempfile
 import time
 from urllib.error import URLError
+from urllib.parse import unquote, urlsplit
 from urllib.request import Request
 from zipfile import ZipFile
 
 from download_https import open_download
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
-                    JobError, capture, check_cancel)
+                    Cancelled, JobError, capture, check_cancel, run_logged_process)
 from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE,
-                       LIVEACTION_MODEL, LSDIR_COMPACT_MODEL, NERVE_MODEL,
+                       LIVEACTION_MODEL, LSDIR_COMPACT_MODEL, METHODS, NERVE_MODEL,
                        NOMOS_MODEL, NOMOS_MULTIJPG_MODEL, NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL,
                        PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL)
@@ -127,9 +128,11 @@ def hash_matches(path, expected, cancel):
 
 def download_progress(name, written, total, update):
     amount = f"{written / 2**20:.1f}"
-    if total is not None:
+    percentage = ""
+    if total:
         amount += f" / {total / 2**20:.1f}"
-    update(written, total, f"{name} · {amount.replace('.', ',')} MiB geladen")
+        percentage = f" · {min(written * 100 // total, 100)} %"
+    update(written, total, f"{name} · {amount.replace('.', ',')} MiB geladen{percentage}")
 
 
 def receive(url, partial, size, cancel, update, use_asset_api):
@@ -325,7 +328,19 @@ def install_nvenc_onnx(cancel, update):
     archive.unlink(missing_ok=True)
 
 
-def install_flashvsr_turbo(cancel, update):
+def flashvsr_downloads(cancel, update):
+    manifest = json.loads((FLASHVSR_RUNTIME / "weights.json").read_text(encoding="utf-8"))
+    base = f"https://huggingface.co/{manifest['repo']}/resolve/{manifest['revision']}/"
+    for item in manifest["files"]:
+        path = MODELS / "flashvsr-plus" / item["path"]
+        if valid_size(path, item["size"]):
+            update(None, None, f"{path.name} wird geprüft …")
+            if hash_matches(path, item["sha256"], cancel):
+                continue
+        yield base + item["path"], path, item["sha256"], item["size"]
+
+
+def install_flashvsr_turbo(files, cancel, update):
     python = FLASHVSR_RUNTIME / "runtime" / "python.exe"
     update(None, None, "FlashVSR+ Turbo wird eingerichtet …")
     status = capture([str(python), "-I", "-c", """
@@ -342,12 +357,60 @@ else:
         raise JobError("FlashVSR+ Turbo benötigt eine CUDA-fähige NVIDIA-GPU und einen aktuellen NVIDIA-Treiber.")
     if status != "ready":
         raise JobError("FlashVSR+ Turbo benötigt eine GPU mit BF16-Unterstützung.")
-    manifest = json.loads((FLASHVSR_RUNTIME / "weights.json").read_text(encoding="utf-8"))
-    base = f"https://huggingface.co/{manifest['repo']}/resolve/{manifest['revision']}/"
-    checkpoint_dir = MODELS / "flashvsr-plus"
-    for item in manifest["files"]:
-        download(base + item["path"], checkpoint_dir / item["path"], item["sha256"],
-                 cancel, update, item["size"])
+    for url, path, digest, size in files:
+        download(url, path, digest, cancel, update, size)
+
+
+def run_setup_command(args, cancel, on_line):
+    def report(line):
+        value = line.decode("utf-8", errors="replace").strip()
+        if not value:
+            return
+        on_line(value)
+        if not value.startswith(("Progress ", "scalerina_download=")):
+            LOG.debug("%s", value)
+
+    with tempfile.TemporaryDirectory(prefix="scalerina-setup-") as folder:
+        run_logged_process(args, cancel, Path(folder) / "setup.log", report)
+
+
+def install_video_packages(pip, index, packages, name, step, cancel, update):
+    update(None, None, f"{name} · {step}")
+    package = ""
+    downloading = False
+
+    def on_line(line):
+        nonlocal package, downloading
+        if line.startswith("Downloading "):
+            url = line.split()[1]
+            package = unquote(urlsplit(url).path.rsplit("/", 1)[-1]).removesuffix(".metadata")
+            downloading = True
+            update(None, None, f"{name} · {package} wird geladen …")
+        elif downloading and (match := re.fullmatch(r"Progress (\d+) of (\d+)", line)):
+            written, total = map(int, match.groups())
+            download_progress(f"{name} · {package}", written, total or None, update)
+        elif line.startswith(("Installing collected packages:", "Installing build dependencies")):
+            downloading = False
+            update(None, None, f"{name} · Pakete werden installiert …")
+
+    run_setup_command([*pip, "--index-url", index, *packages], cancel, on_line)
+
+
+def fetch_video_weights(method, name, weights, cancel, update):
+    config = VIDEO_MODELS[method]
+
+    def on_line(line):
+        if line.startswith("scalerina_weight="):
+            filename = json.loads(line.removeprefix("scalerina_weight="))
+            update(None, None, f"{name} · {filename} wird geladen …")
+        elif line.startswith("scalerina_download="):
+            filename, written, total = json.loads(line.removeprefix("scalerina_download="))
+            download_progress(f"{name} · {filename}", written, total, update)
+
+    update(None, None, f"{name} · Modellgewichte werden geladen …")
+    run_setup_command(video_worker_command(APP_DIR, ROOT, method, "download",
+                                           config.weights, config.revision, weights, *config.files),
+                      cancel, on_line)
 
 
 def install_video_model(method, cancel, update):
@@ -364,51 +427,81 @@ def install_video_model(method, cancel, update):
             shutil.rmtree(runtime)
         runtime.mkdir(parents=True)
         try:
-            update(None, None, f"{name} · CUDA-Laufzeit wird eingerichtet …")
+            update(None, None, f"{name} · Python-Laufzeit wird vorbereitet …")
             shutil.copytree(ready_python, python.parent,
                             ignore=shutil.ignore_patterns("site-packages", "__pycache__"))
+            update(None, None, f"{name} · Paketinstallation wird vorbereitet …")
             capture([str(python), "-I", "-m", "ensurepip"], cancel)
-            pip = [str(python), "-I", "-m", "pip", "--isolated", "install", "--only-binary=:all:",
-                   "--no-cache-dir", "--disable-pip-version-check"]
-            capture(pip + ["--index-url", "https://download.pytorch.org/whl/cu128",
-                           "torch==2.10.0", "torchvision==0.25.0"], cancel)
-            capture(pip + ["--index-url", "https://pypi.org/simple",
-                           "huggingface_hub", *config.requirements], cancel)
-            archive = runtime / "source.zip"
+            pip = [str(python), "-I", "-u", "-X", "utf8", "-m", "pip", "--isolated",
+                   "install", "--only-binary=:all:", "--no-cache-dir", "--disable-pip-version-check",
+                   "--progress-bar", "raw"]
+            install_video_packages(pip, "https://download.pytorch.org/whl/cu128",
+                                   ("torch==2.10.0", "torchvision==0.25.0"), name,
+                                   "PyTorch mit CUDA wird geladen …", cancel, update)
+            install_video_packages(pip, "https://pypi.org/simple",
+                                   ("huggingface_hub", *config.requirements), name,
+                                   "Weitere Python-Pakete werden geladen …", cancel, update)
+            archive = runtime / f"{name}-source.zip"
             url = f"https://codeload.github.com/{config.source}/zip/{config.commit}"
-            with open_download(Request(url), timeout=45) as response, archive.open("wb") as file:
-                while block := response.read(1024 * 1024):
-                    check_cancel(cancel)
-                    file.write(block)
+            update(None, None, f"{name} · Modellcode wird geladen …")
+            receive(url, archive, None, cancel, update, False)
+            update(None, None, f"{name} · Modellcode wird entpackt …")
             with ZipFile(archive) as package:
                 package.extractall(runtime)
             archive.unlink()
             if not (source / method).is_dir():
                 raise JobError("Im Upstream-Archiv fehlt der Modellcode.")
+            update(None, None, f"{name} · Laufzeit wird geprüft …")
             capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
+            check_cancel(cancel)
             marker.touch()
         except BaseException:
             shutil.rmtree(runtime, ignore_errors=True)
             raise
 
     if any(not (weights / name).is_file() for name in config.files):
-        update(None, None, f"{name} · Modellgewichte werden geladen …")
-        capture(video_worker_command(APP_DIR, ROOT, method, "download",
-                                     config.weights, config.revision, weights, *config.files), cancel)
+        fetch_video_weights(method, name, weights, cancel, update)
         if any(not (weights / name).is_file() for name in config.files):
             raise JobError("Der Download der Modellgewichte ist unvollständig.")
 
 
-def provision(methods, cancel, update, *, second_pass=False, device=GPU_DEVICE):
+def pending_downloads(methods, flash_files):
+    for method in methods:
+        if method in VIDEO_MODELS:
+            runtime, _, weights = video_model_paths(APP_DIR, method)
+            name = METHODS[method].name
+            if not (runtime / "ready").is_file():
+                yield f"{name} · Python- und CUDA-Pakete samt Modellcode", None
+            if any(not (weights / filename).is_file() for filename in VIDEO_MODELS[method].files):
+                yield f"{name} · Modellgewichte", None
+    if flash_files:
+        yield "FlashVSR+ Turbo · Modellgewichte", sum(size for _, _, _, size in flash_files)
+    if any(method in ONNX_WEIGHTS for method in methods):
+        if not nvenc_ready(NVENC_DIR, NVENC_FILES):
+            yield "NVEncC", NVENC_SIZE
+        if not nvenc_ready(NVENC_ONNX_DIR, NVENC_ONNX_FILES):
+            yield "ONNX- und TensorRT-Laufzeit", NVENC_ONNX_SIZE
+
+
+def provision(methods, cancel, update, *, approve_downloads, second_pass=False, device=GPU_DEVICE):
+    if device != GPU_DEVICE:
+        if FLASHVSR_TURBO in methods:
+            raise JobError("FlashVSR+ Turbo benötigt eine NVIDIA-GPU.")
+        if any(method in VIDEO_MODELS for method in methods):
+            raise JobError("Diese Videoverfahren benötigen eine NVIDIA-GPU.")
+    flash_files = tuple(flashvsr_downloads(cancel, update)) if FLASHVSR_TURBO in methods else ()
+    downloads = tuple(pending_downloads(methods, flash_files)) if device == GPU_DEVICE else ()
+    check_cancel(cancel)
+    if downloads and not approve_downloads(downloads):
+        cancel.set()
+        raise Cancelled
+    check_cancel(cancel)
+
     for method in methods:
         if method == FLASHVSR_TURBO:
-            if device != GPU_DEVICE:
-                raise JobError("FlashVSR+ Turbo benötigt eine NVIDIA-GPU.")
-            install_flashvsr_turbo(cancel, update)
+            install_flashvsr_turbo(flash_files, cancel, update)
             continue
         if method in VIDEO_MODELS:
-            if device != GPU_DEVICE:
-                raise JobError("Diese Videoverfahren benötigen eine NVIDIA-GPU.")
             install_video_model(method, cancel, update)
             continue
         weight = ONNX_WEIGHTS[method]

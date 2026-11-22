@@ -24,7 +24,11 @@ def main():
           patch.object(setup_backend, "download") as download,
           patch.object(setup_backend, "install_nvenc") as nvenc,
           patch.object(setup_backend, "install_nvenc_onnx") as tensorrt):
-        setup_backend.provision((key,), cancel, progress, device=GPU_DEVICE)
+        approvals = []
+        setup_backend.provision((key,), cancel, progress, device=GPU_DEVICE,
+                                approve_downloads=lambda needs: approvals.append(needs) or True)
+        assert approvals == [(("FlashVSR+ Turbo · Modellgewichte",
+                               sum(item["size"] for item in manifest["files"])),)]
         assert download.call_count == 3
         for call, item in zip(download.call_args_list, manifest["files"]):
             url, path, digest, token, callback, size = call.args
@@ -35,7 +39,7 @@ def main():
         nvenc.assert_not_called()
         tensorrt.assert_not_called()
 
-    run_process = engine.run_flashvsr_process
+    run_process = engine.run_logged_process
 
     def simulate_inference(args, token, log, on_line, **kwargs):
         if log.name != "flashvsr.log":
@@ -58,7 +62,7 @@ def main():
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", source
         ), cancel)
         results, updates = [], []
-        with patch.object(engine, "run_flashvsr_process", side_effect=simulate_inference):
+        with patch.object(engine, "run_logged_process", side_effect=simulate_inference):
             engine.run_job(source, folder / "output", (key,), "4×", .083, .5, cancel,
                            lambda *event: updates.append(event), lambda method: None, results.append)
         assert any(done == 12 and "Ausschnitt wird vorbereitet" in label for done, _, label, *_ in updates)

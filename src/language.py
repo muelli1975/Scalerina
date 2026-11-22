@@ -77,7 +77,23 @@ ENGLISH = {
     "Ausgabedatei wird geprüft …": "Checking the output file …",
     "Zwischendateien werden entfernt …": "Removing temporary files …",
     "Ausgabedatei wird abgelegt …": "Moving the finished file into place …",
-    "CUDA-Laufzeit wird eingerichtet …": "Setting up the CUDA runtime …",
+    "Downloads und Einrichtung": "Downloads and setup",
+    "Für den gewählten Export werden zusätzliche Dateien benötigt.":
+        "The selected export requires additional files.",
+    "Jetzt herunterladen und einrichten?": "Download and set up now?",
+    "Downloadgröße noch unbekannt": "Download size not yet known",
+    "Bis zu {}": "Up to {}",
+    "Python- und CUDA-Pakete samt Modellcode": "Python and CUDA packages, and model code",
+    "Modellgewichte": "Model weights",
+    "ONNX- und TensorRT-Laufzeit": "ONNX and TensorRT runtime",
+    "Python-Laufzeit wird vorbereitet …": "Preparing the Python runtime …",
+    "Paketinstallation wird vorbereitet …": "Preparing package installation …",
+    "PyTorch mit CUDA wird geladen …": "Downloading PyTorch with CUDA …",
+    "Weitere Python-Pakete werden geladen …": "Downloading additional Python packages …",
+    "Pakete werden installiert …": "Installing packages …",
+    "Modellcode wird geladen …": "Downloading model code …",
+    "Modellcode wird entpackt …": "Extracting model code …",
+    "Laufzeit wird geprüft …": "Checking the runtime …",
     "Modellgewichte werden geladen …": "Downloading model weights …",
     "Modell wird geladen …": "Loading the model …",
     "Diese Videoverfahren benötigen eine NVIDIA-GPU.": "These video methods require an NVIDIA GPU.",
@@ -104,7 +120,7 @@ ENGLISH = {
 
 # Worker events carry formatted messages. Only translate complete known templates.
 TEMPLATES = (
-    ("Restzeit ca. {}", "About {} left"), ("{} fertig, {} fehlgeschlagen", "{} completed, {} failed"),
+    ("Einrichtung seit {}", "Setup elapsed {}"), ("Restzeit ca. {}", "About {} left"), ("{} fertig, {} fehlgeschlagen", "{} completed, {} failed"),
     ("{} Exporte fertig", "{} exports completed"), ("{} / ca. {} Frames", "{} / approx. {} frames"),
     ("{} statt {} Frames", "{} instead of {} frames"), ("{} Frames", "{} frames"), ("{} FPS", "{} FPS"),
     ("Ausschnitt: {} × {} px · Griffe ziehen, um die Größe zu ändern. Innen ziehen, um den Rahmen zu verschieben.",

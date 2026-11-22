@@ -19,11 +19,59 @@ def main():
         METHODS.setdefault(name, Method(name, name, 4))
     assert set(methods) <= set(methods_for_device(GPU_DEVICE))
     assert not set(methods).intersection(methods_for_device(CPU_DEVICE))
-    with (patch.object(setup_backend, "install_video_model") as install,
-          patch.object(setup_backend, "install_nvenc") as nvenc):
-        setup_backend.provision(methods, cancel, lambda *args: None)
+    with (TemporaryDirectory(prefix="scalerina download confirmation ") as folder,
+          patch.object(setup_backend, "install_video_model") as install,
+          patch.object(setup_backend, "install_nvenc") as nvenc,
+          patch.object(setup_backend, "APP_DIR", Path(folder))):
+        approvals = []
+
+        def approve(needs):
+            approvals.append(needs)
+            assert not install.called
+            return False
+
+        try:
+            setup_backend.provision(methods, cancel, lambda *args: None, approve_downloads=approve)
+        except engine.Cancelled:
+            assert cancel.is_set()
+        else:
+            raise AssertionError("Declining setup must cancel the export")
+        install.assert_not_called()
+        assert len(approvals) == 1 and len(approvals[0]) == 4
+        assert not any(Path(folder).iterdir())
+
+        cancel.clear()
+        setup_backend.provision(methods, cancel, lambda *args: None, approve_downloads=lambda needs: True)
         assert [call.args[0] for call in install.call_args_list] == list(methods)
         nvenc.assert_not_called()
+
+        for method in methods:
+            runtime, _, weights = setup_backend.video_model_paths(Path(folder), method)
+            runtime.mkdir(parents=True)
+            (runtime / "ready").touch()
+            for filename in setup_backend.VIDEO_MODELS[method].files:
+                path = weights / filename
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+        setup_backend.provision(methods, cancel, lambda *args: None, approve_downloads=approve)
+        assert len(approvals) == 1
+        assert not cancel.is_set()
+
+    def pip_output(args, token, report):
+        assert token is cancel
+        for line in ("Downloading https://example.invalid/torch-2.10.0%2Bcu128.whl (4 MB)",
+                     "Progress 2097152 of 4194304",
+                     "Installing collected packages: torch"):
+            report(line)
+
+    setup_updates = []
+    with patch.object(setup_backend, "run_setup_command", side_effect=pip_output):
+        setup_backend.install_video_packages(
+            ["pip"], "https://example.invalid", ("torch",), "FastVR", "PyTorch mit CUDA wird geladen …",
+            cancel, lambda *args: setup_updates.append(args),
+        )
+    assert (2097152, 4194304, "FastVR · torch-2.10.0+cu128.whl · 2,0 / 4,0 MiB geladen · 50 %") in setup_updates
+    assert setup_updates[-1] == (None, None, "FastVR · Pakete werden installiert …")
 
     def mock_worker(app, root, method, command, weights, prepped,
                     output, input_height, width, height, ffmpeg):

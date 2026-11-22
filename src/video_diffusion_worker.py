@@ -1,6 +1,7 @@
 """Run optional video restorers in their portable Python environments."""
-from pathlib import Path
+import json
 import os
+from pathlib import Path
 import sys
 
 
@@ -41,11 +42,21 @@ def main():
     command, method, repository, *args = sys.argv[1:]
     sys.path.insert(0, repository)
     if command == "download":
-        from huggingface_hub import snapshot_download
+        from huggingface_hub import hf_hub_download
+        from huggingface_hub.utils import tqdm
 
         repo, revision, weights, *files = args
-        snapshot_download(repo, revision=revision, local_dir=weights, allow_patterns=files,
-                          token=False, max_workers=1)
+        for filename in files:
+            print("scalerina_weight=" + json.dumps(filename), flush=True)
+
+            class DownloadProgress(tqdm):
+                def display(self, msg=None, pos=None):
+                    if self.unit == "B" and not self.desc.endswith(": downloading bytes"):
+                        progress = (filename, int(self.n), int(self.total) if self.total else None)
+                        print("scalerina_download=" + json.dumps(progress), flush=True)
+
+            hf_hub_download(repo, filename, revision=revision, local_dir=weights,
+                            token=False, tqdm_class=DownloadProgress)
         return
 
     if command == "check":

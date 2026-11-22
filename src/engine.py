@@ -448,7 +448,7 @@ def export_nvenc(source, video, start, duration, size, target, work, cancel, upd
         encoded.unlink(missing_ok=True)
 
 
-def run_flashvsr_process(args, cancel, log_path, on_line, *, on_poll=None, **options):
+def run_logged_process(args, cancel, log_path, on_line, *, on_poll=None, **options):
     LOG.debug("%r", args)
     with (log_path.open("wb") as log, log_path.open("rb") as progress,
           subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
@@ -503,7 +503,7 @@ def run_flashvsr_ffmpeg(args, cancel, log_path, update, total, stage, *, approxi
         if match:
             report(int(match[1]))
 
-    run_flashvsr_process(ffmpeg("-progress", "pipe:1", "-nostats", *args), cancel, log_path, on_line)
+    run_logged_process(ffmpeg("-progress", "pipe:1", "-nostats", *args), cancel, log_path, on_line)
 
 
 def render_flashvsr_turbo(prepared, rendered, padded_size, work, frames, cancel, update):
@@ -534,8 +534,8 @@ def render_flashvsr_turbo(prepared, rendered, padded_size, work, frames, cancel,
             report(done)
 
     update(None, None, "FlashVSR+ Turbo startet CUDA …")
-    output = run_flashvsr_process(args, cancel, work / "flashvsr.log", on_line,
-                                  cwd=FLASHVSR_RUNTIME, env=env)
+    output = run_logged_process(args, cancel, work / "flashvsr.log", on_line,
+                                cwd=FLASHVSR_RUNTIME, env=env)
     LOG.info("%s", output.decode("utf-8", "replace").strip())
 
 
@@ -630,8 +630,8 @@ def export_video_model(source, video, start, duration, size, target, work, cance
                 written += 1
             report(written)
 
-        output = run_flashvsr_process(args, cancel, folder / "model.log", lambda line: None,
-                                      on_poll=report_output)
+        output = run_logged_process(args, cancel, folder / "model.log", lambda line: None,
+                                    on_poll=report_output)
         LOG.info("%s", output.decode("utf-8", "replace").strip())
         if written != frames or sum(1 for path in frames_dir.glob("*.png")) != frames:
             raise JobError("Das Modell hat nicht alle Eingabeframes ausgegeben.")
