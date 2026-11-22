@@ -248,6 +248,9 @@ finally:
         subprocess.run([str(python), "-I", str(ROOT / "tests" / "windows_flashvsr_export.py"),
                         str(internal)], cwd=application, check=True)
         turbo_python = turbo / "runtime" / "python.exe"
+        subprocess.run([str(turbo_python), "-E", "-s", "-X", "utf8", "-u",
+                        str(internal / "flashvsr_inference.py"), str(turbo), "--check-runtime"],
+                       cwd=turbo, check=True)
         subprocess.run([str(turbo_python), "-E", "-s", "-X", "utf8", "-c", """
 import torch
 from flashvsr_attn import stream_block_sparse_attention

@@ -7,9 +7,21 @@ from time import perf_counter
 
 
 def main():
-    runtime, weights, source, output, width, height, ffmpeg = sys.argv[1:]
-    runtime, weights = Path(runtime), Path(weights)
+    # The worker sits next to PyInstaller's extensions for the GUI's Python.
+    if sys.path and Path(sys.path[0]).resolve() == Path(__file__).resolve().parent:
+        sys.path.pop(0)
+
+    runtime, *args = sys.argv[1:]
+    runtime = Path(runtime)
     sys.path.insert(0, str(runtime))
+
+    if args == ["--check-runtime"]:
+        import torch
+        print(f"FlashVSR+ Turbo: Python {sys.version.split()[0]}, torch {torch.__version__}")
+        return
+
+    weights, source, output, width, height, ffmpeg = args
+    weights = Path(weights)
     os.environ["IMAGEIO_FFMPEG_EXE"] = ffmpeg
 
     import torch
