@@ -21,6 +21,7 @@ NOMOS_UNI_MODEL = "2xNomosUni_compact_otf_medium_fp32_opset17.onnx"
 LSDIR_COMPACT_MODEL = "4xLSDIRCompactC3_fp32_opset17.onnx"
 REAL_GENERAL_MODEL = "realesr_general_x4v3_fp32_opset17.onnx"
 REAL_WDN_MODEL = "realesr_general_wdn_x4v3_fp32_opset17.onnx"
+PULSE_FAST_MODEL = "2x_pulse_fast.onnx"
 NERVE_MODEL = "4x_NERVE_OTF_gan_1x3xHxW_fp32_op20.onnx"
 OPENPROTEUS_MODEL = "2x_OpenProteus_Compact_i2_70K_fp32_opset17.onnx"
 NVENC_ONNX_MODELS = {"liveaction": LIVEACTION_MODEL, "clearreality": CLEARREALITY_MODEL,
@@ -30,9 +31,9 @@ NVENC_ONNX_MODELS = {"liveaction": LIVEACTION_MODEL, "clearreality": CLEARREALIT
                     "anisd": ANISD_MODEL, "nomos_uni": NOMOS_UNI_MODEL,
                     "lsdir_c3": LSDIR_COMPACT_MODEL, "real_general": REAL_GENERAL_MODEL,
                     "real_wdn": REAL_WDN_MODEL, "openproteus": OPENPROTEUS_MODEL,
-                    "nerve": NERVE_MODEL}
+                    "nerve": NERVE_MODEL, "pulse_fast": PULSE_FAST_MODEL}
 NVENC_ONNX_TWO_PASS_MODELS = {key: name[:-5] + "_2pass.onnx"
-                            for key, name in NVENC_ONNX_MODELS.items() if key != "nerve"}
+                            for key, name in NVENC_ONNX_MODELS.items() if key not in {"nerve", "pulse_fast"}}
 # Resize follows the complete native 2x/4x model upscale.
 ONNX_RESIZE = {method: "lanczos4" for method in NVENC_ONNX_MODELS}
 
@@ -51,6 +52,7 @@ class Method:
 
 METHODS = {
     "liveaction": Method("2× LiveActionV1 SPAN (TensorRT)", "LiveActionV1-SPAN-x2", 2),
+    "pulse_fast": Method("2× PULSE Fast (TensorRT)", "PULSE-Fast-x2", 2),
     "openproteus": Method("2× OpenProteus Compact (TensorRT)", "OpenProteus-Compact-x2", 2),
     "clearreality": Method("4× ClearRealityV1 SPAN (TensorRT)", "ClearRealityV1-SPAN-x4", 4),
     "purephoto": Method("4× PurePhoto SPAN (TensorRT)", "PurePhoto-SPAN-x4", 4),

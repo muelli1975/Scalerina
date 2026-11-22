@@ -86,10 +86,14 @@ def verify_cpu_exports(root, methods, cancel, *, width, height, count, second_pa
     ), cancel)
     _, source_count = probe(source, cancel, count=True)
     assert source_count == count, (source_count, count)
-    provision(methods, cancel, print, device=CPU_DEVICE, second_pass=second_pass)
+    approve_downloads = Mock(side_effect=AssertionError("Bundled CPU models must run offline"))
+    provision(methods, cancel, print, device=CPU_DEVICE, second_pass=second_pass,
+              approve_downloads=approve_downloads)
+    approve_downloads.assert_not_called()
     if not second_pass:
         verify_nvenc_quality(source, root, cancel)
-        verify_resized_crop(source, root, cancel)
+        if "purephoto" in methods:
+            verify_resized_crop(source, root, cancel)
     for method in methods:
         results = []
         scale = METHODS[method].scale

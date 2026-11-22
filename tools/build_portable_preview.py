@@ -14,11 +14,17 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS, tar_command
 
-NERVE_URL = (
-    "https://huggingface.co/Phips/NERVE/resolve/"
-    "81bcc4d03fd384682d45896bfc846239bee9df2c/onnx/"
-    "4x_NERVE_OTF_gan_1x3xHxW_fp32_op20.onnx"
-)
+UPSTREAM_MODEL_URLS = {
+    "nerve": (
+        "https://huggingface.co/Phips/NERVE/resolve/"
+        "81bcc4d03fd384682d45896bfc846239bee9df2c/onnx/"
+        "4x_NERVE_OTF_gan_1x3xHxW_fp32_op20.onnx"
+    ),
+    "pulse_fast": (
+        "https://huggingface.co/Phips/PULSE/resolve/"
+        "88198f08a21166c9b934cdca4760eaf1a250cb9d/onnx/2x_pulse_fast.onnx"
+    ),
+}
 
 INPUTS = ROOT / "build" / "preview-inputs"
 DIST = ROOT / "dist"
@@ -56,6 +62,18 @@ def bundle_ffmpeg(internal):
             shutil.move(str(Path(folder) / member / name), target / name)
 
 
+def bundle_upstream_model(method, directory):
+    weight = ONNX_WEIGHTS[method]
+    directory.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=directory) as folder:
+        model = Path(folder) / weight.path
+        with urlopen(UPSTREAM_MODEL_URLS[method], timeout=60) as source, model.open("wb") as output:
+            shutil.copyfileobj(source, output)
+        if model.stat().st_size != weight.size or sha256(model) != weight.sha256:
+            raise ValueError(f"Unexpected model size or SHA-256: {weight.path}")
+        model.replace(directory / weight.path)
+
+
 def bundle_models(internal):
     models = internal / "bundled_models"
     models.mkdir()
@@ -63,12 +81,8 @@ def bundle_models(internal):
     with (ZipFile(assets / "scalerina-models.zip") as original,
           ZipFile(assets / "multijpg-models.zip") as multijpg):
         for method, single_pass in ONNX_WEIGHTS.items():
-            if method == "nerve":
-                destination = models / single_pass.path
-                with urlopen(NERVE_URL, timeout=60) as source, destination.open("wb") as output:
-                    shutil.copyfileobj(source, output)
-                if destination.stat().st_size != single_pass.size or sha256(destination) != single_pass.sha256:
-                    raise ValueError(f"Unexpected model size or SHA-256: {single_pass.path}")
+            if method in UPSTREAM_MODEL_URLS:
+                bundle_upstream_model(method, models)
                 continue
             archive = multijpg if method == "nomos_multijpg" else original
             for weight in (single_pass, ONNX_TWO_PASS_WEIGHTS[method]):

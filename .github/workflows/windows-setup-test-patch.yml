@@ -1,4 +1,4 @@
-name: Scalerina Windows model selection patch
+name: Scalerina Windows PULSE Fast patch
 
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
-          ref: '931d00e56c8441440447f1804de6a3f1dfd4383d'
+          ref: '05610d34705732718f757f042b9adb3083634265'
           path: previous
           persist-credentials: false
       - uses: actions/setup-python@v6
@@ -27,7 +27,7 @@ jobs:
       - name: Build both GUI executables with the existing PyInstaller settings
         shell: pwsh
         run: |
-          python -m pip install PyInstaller==6.22.2 Pillow==13.0.0 customtkinter==5.2.2 darkdetect==0.8.0 packaging==26.0 truststore==0.10.5
+          python -m pip install PyInstaller==6.22.2 Pillow==13.0.0 customtkinter==5.2.2 darkdetect==0.8.0 packaging==26.0 truststore==0.10.5 numpy==2.4.1 onnxruntime==1.32.0
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           foreach ($entry in @(@{Name='old'; Source='previous/src'}, @{Name='new'; Source='src'})) {
             $root = Join-Path $env:RUNNER_TEMP $entry.Name
@@ -45,7 +45,11 @@ jobs:
           Copy-Item "$new/Scalerina.exe" $patch
           Copy-Item src/engine.py, src/language.py, src/setup_backend.py, src/workflows.py, src/model_hints.py, src/flashvsr_inference.py, src/video_diffusion_config.py, src/video_diffusion_worker.py "$patch/_internal"
           Copy-Item docs/portable/README_DE.md, docs/portable/README_EN.md $patch
-          Compress-Archive -Path "$patch/*" -DestinationPath 'dist/Scalerina_0.1_Windows_x64_Modellauswahl_Patch.zip'
+          New-Item -ItemType Directory -Path "$patch/_internal/licenses" -Force | Out-Null
+          Copy-Item licenses/PULSE-MIT.txt "$patch/_internal/licenses"
+          python -c "from pathlib import Path; import sys; from tools.build_portable_preview import bundle_upstream_model; bundle_upstream_model('pulse_fast', Path(sys.argv[1]))" "$patch/_internal/bundled_models"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Compress-Archive -Path "$patch/*" -DestinationPath 'dist/Scalerina_0.1_Windows_x64_PULSE_Fast_Patch.zip'
           $archive = Get-Item dist/*.zip
           if ($archive.Length -gt 8MB) { throw 'Unexpectedly large patch' }
           "Patch: $($archive.Length) bytes" >> $env:GITHUB_STEP_SUMMARY
@@ -59,7 +63,7 @@ jobs:
           $overlay = Join-Path $env:RUNNER_TEMP 'extracted patch'
           Expand-Archive -Path (Get-Item dist/*.zip).FullName -DestinationPath $overlay
           Copy-Item "$overlay/Scalerina.exe", "$overlay/README_DE.md", "$overlay/README_EN.md" $app -Force
-          Copy-Item "$overlay/_internal/*" $internal -Force
+          Copy-Item "$overlay/_internal/*" $internal -Recurse -Force
           python tests/portable_guides.py $app
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $ffmpeg = Join-Path $env:RUNNER_TEMP 'scalerina-ffmpeg.7z'
@@ -79,6 +83,8 @@ jobs:
           python tests/windows_flashvsr_export.py $internal
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tests/windows_video_diffusion_export.py $internal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/windows_cpu_export.py $internal pulse_fast
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Attach the tested patch to the current test draft
         shell: pwsh

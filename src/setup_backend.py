@@ -21,7 +21,7 @@ from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, 
 from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE,
                        LIVEACTION_MODEL, LSDIR_COMPACT_MODEL, METHODS, NERVE_MODEL,
                        NOMOS_MODEL, NOMOS_MULTIJPG_MODEL, NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
-                       NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL,
+                       NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL, PULSE_FAST_MODEL,
                        PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL)
 from video_diffusion_config import VIDEO_MODELS, video_model_paths, video_worker_command
 
@@ -78,6 +78,8 @@ ONNX_WEIGHTS = {
                  "c660bdab673d0f964be76086d3cecf4f2a4f1adcc08c54ccd6d1cbe1b8a3c87e"),
     "real_wdn": Weight(REAL_WDN_MODEL, 4866436,
                  "acf4ddb446cd38b93ad840cc52a4ec3782edf98dc9d6423d108663d05097b4f5"),
+    "pulse_fast": Weight(PULSE_FAST_MODEL, 615172,
+                         "66c8905a7671901623a1f74333a259c39e4b6238069b1fc2c64036672d8421fc"),
     "nerve": Weight(NERVE_MODEL, 7228477,
                     "cb2513d504cdec4694d82c8a226609f75b684963d5f44b1a482987fa987fcdb2"),
     "openproteus": Weight(OPENPROTEUS_MODEL, 2411181,

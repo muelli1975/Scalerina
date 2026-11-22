@@ -30,6 +30,10 @@ DESCRIPTIONS = {
     "nomos_strong": (
         "Vor allem für Fotos mit stärkeren Qualitätsverlusten. Strong wurde auf die ausgeprägtesten Bildstörungen der drei Varianten trainiert.",
         "Primarily for more heavily degraded photos. Of the three variants, Strong was trained with the most severe degradations."),
+    # https://huggingface.co/Phips/PULSE
+    "pulse_fast": (
+        "Leichtes 2×-Modell für saubere oder leicht weiche Aufnahmen. Für kurze Rechenzeiten auf der CPU ausgelegt.",
+        "Lightweight 2× model for clean or slightly soft footage. Designed for fast processing on the CPU."),
     # https://huggingface.co/Phips/NERVE
     "nerve": (
         "Für unscharfe, verrauschte und komprimierte Aufnahmen. Rekonstruiert plausible Texturen pro Einzelbild. In dieser Testfassung mit einem KI-Durchlauf.",
