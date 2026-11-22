@@ -1,17 +1,62 @@
 """Exercise both video-model export routes without loading their weights."""
+from contextlib import nullcontext
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock, patch
 
 sys.path.insert(0, sys.argv[1])
 import engine
 import setup_backend
+from video_diffusion_worker import swiftvr
 from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, Method, methods_for_device
 
 
+def check_swiftvr_frame_batches():
+    class Tensor(tuple):
+        pass
+
+    reader = MagicMock()
+    reader.__len__.return_value = 5
+    device = SimpleNamespace(is_tensor=lambda batch: isinstance(batch, Tensor),
+                             from_numpy=Mock(side_effect=Tensor), inference_mode=nullcontext)
+    session = SimpleNamespace(step=Mock(return_value=(1, 2, 3, 4)), flush=lambda: None)
+
+    def save_frame(path, *, compress_level):
+        path.touch()
+
+    modules = {
+        "decord": SimpleNamespace(VideoReader=lambda source: reader),
+        "torch": device,
+        "PIL": SimpleNamespace(Image=SimpleNamespace(fromarray=lambda frame: SimpleNamespace(save=save_frame))),
+        "swiftvr": SimpleNamespace(SwiftVRPipeline=SimpleNamespace(
+            from_pretrained=lambda *args, **kwargs: SimpleNamespace(stream=lambda **kwargs: session)
+        )),
+        "swiftvr.io": SimpleNamespace(ntchw_to_uint8_frames=lambda chunk: chunk),
+    }
+    with TemporaryDirectory(prefix="scalerina swiftvr frames ") as folder, patch.dict(sys.modules, modules):
+        for bridge in ("torch", "native"):
+            if bridge == "torch":
+                reader.get_batch.side_effect = Tensor
+            else:
+                reader.get_batch.side_effect = lambda indexes: SimpleNamespace(asnumpy=lambda: indexes)
+            output = Path(folder) / bridge
+            session.step.reset_mock()
+            device.from_numpy.reset_mock()
+            swiftvr("input.mp4", "weights", output, 320, 240)
+            batches = [call.args[0] for call in session.step.call_args_list]
+            assert all(isinstance(batch, Tensor) for batch in batches)
+            assert batches == [(0, 1, 2, 3), (4, 4, 4, 4)]
+            assert device.from_numpy.call_count == (0 if bridge == "torch" else 2)
+            assert sorted(path.name for path in output.iterdir()) == [
+                f"{frame:06d}.png" for frame in range(1, 6)
+            ]
+
+
 def main():
+    check_swiftvr_frame_batches()
     cancel = Event()
     methods = ("fastvr", "swiftvr")
     # Allow the same export smoke test to run with system FFmpeg on Linux.

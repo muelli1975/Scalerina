@@ -31,8 +31,11 @@ def swiftvr(source, weights, output, width, height):
         for start in range(0, total, 4):
             stop = min(start + 4, total)
             indexes = [min(i, stop - 1) for i in range(start, start + 4)]
-            frames = video.get_batch(indexes).asnumpy()
-            save_frames(session.step(torch.from_numpy(frames)))
+            frames = video.get_batch(indexes)
+            # SwiftVR sets Decord's Torch bridge when importing its video I/O.
+            if not torch.is_tensor(frames):
+                frames = torch.from_numpy(frames.asnumpy())
+            save_frames(session.step(frames))
         save_frames(session.flush())
     if written != total:
         raise RuntimeError(f"SwiftVR returned {written} frames for {total} inputs")
