@@ -6,7 +6,7 @@ on:
     paths: ['.github/workflows/flashvsr-progress-windows-patch.yml']
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   patch:
@@ -78,9 +78,24 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tests/windows_flashvsr_export.py $internal
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v7
-        with:
-          path: dist/Scalerina_0.1_FlashVSR_Fortschritt_Windows_x64_Patch.zip
-          archive: false
-          if-no-files-found: error
-          retention-days: 3
+      - name: Attach the tested patch to a draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $archive = (Get-Item dist/*.zip).FullName
+          $sha256 = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $size = (Get-Item $archive).Length
+          $notes = Join-Path $env:RUNNER_TEMP 'scalerina-patch-notes.md'
+          @(
+            'Windows-x64-Patch für die vorhandene Scalerina-0.1-Testversion mit FlashVSR+ Turbo.'
+            ''
+            'Scalerina schließen, die ZIP direkt in den Ordner mit Scalerina.exe entpacken und die vorhandenen Dateien ersetzen.'
+            ''
+            "Größe in Bytes: $size"
+            "SHA-256: $sha256"
+          ) | Set-Content $notes -Encoding utf8
+          gh release create 'v0.1-flashvsr-progress-patch' "$archive" --repo "$env:GITHUB_REPOSITORY" --target '4fb0cd368113f640942aa4fa9c53e10bf7621320' --draft --prerelease --title 'Scalerina 0.1 – FlashVSR-Fortschritt für Windows' --notes-file "$notes"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Write-Host "Verified patch size: $size bytes"
+          Write-Host "Verified patch SHA-256: $sha256"
