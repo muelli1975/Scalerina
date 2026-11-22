@@ -35,10 +35,10 @@ def main():
         nvenc.assert_not_called()
         tensorrt.assert_not_called()
 
-    def copy_aligned_input(prepared, rendered, padded_size, work, token, update):
-        video, frames = engine.probe(prepared, token, count=True)
+    def copy_aligned_input(prepared, rendered, padded_size, work, frames, token, update):
+        video, actual_frames = engine.probe(prepared, token, count=True)
         assert (video.width, video.height) == padded_size == (640, 512)
-        assert frames == 12
+        assert actual_frames == frames == 12
         shutil.copyfile(prepared, rendered)
 
     with TemporaryDirectory(prefix="flashvsr CI ") as folder:
@@ -49,10 +49,13 @@ def main():
             "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", source
         ), cancel)
-        results = []
+        results, updates = [], []
         with patch.object(engine, "render_flashvsr_turbo", side_effect=copy_aligned_input) as render:
-            engine.run_job(source, folder / "output", (key,), "4×", .083, .5, cancel, progress,
-                           lambda method: None, results.append)
+            engine.run_job(source, folder / "output", (key,), "4×", .083, .5, cancel,
+                           lambda *event: updates.append(event), lambda method: None, results.append)
+        assert any(done == 12 and "Ausschnitt wird vorbereitet" in label for done, _, label, *_ in updates)
+        assert any(done == 12 and total == 12 and "MP4 wird erstellt" in label
+                   for done, total, label, *_ in updates)
         render.assert_called_once()
         assert len(results) == 1 and results[0].output, results
         video, count = engine.probe(results[0].output, cancel, count=True)

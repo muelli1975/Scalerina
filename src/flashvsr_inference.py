@@ -34,9 +34,11 @@ def main():
                                     decode_every=4, tiny_decoder_mode="serial")
     paths = model_paths_for_mode(runtime, "turbo", weights / "turbo")
     paths.tiny_decoder = str(weights / "TCDecoder.ckpt")
+    print("scalerina_flashvsr=loading", flush=True)
     pipeline = build_inference_pipeline(config, paths)
     torch.cuda.synchronize(device)
     torch.cuda.reset_peak_memory_stats(device)
+    print("scalerina_flashvsr=processing", flush=True)
     started = perf_counter()
     result = pipeline.infer(
         InferenceRequest(input_path=source, output_path=output, width=int(width), height=int(height)),

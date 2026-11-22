@@ -436,30 +436,89 @@ def export_nvenc(source, video, start, duration, size, target, work, cancel, upd
         encoded.unlink(missing_ok=True)
 
 
-def render_flashvsr_turbo(prepared, rendered, padded_size, work, cancel, update):
+def run_flashvsr_process(args, cancel, log_path, on_line, **options):
+    LOG.debug("%r", args)
+    with (log_path.open("wb") as log, log_path.open("rb") as progress,
+          subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                           creationflags=NO_WINDOW, **options) as process):
+        try:
+            while True:
+                check_cancel(cancel)
+                exited = process.poll() is not None
+                while line := progress.readline():
+                    if not exited and not line.endswith(b"\n"):
+                        progress.seek(-len(line), os.SEEK_CUR)
+                        break
+                    on_line(line.rstrip(b"\r\n"))
+                if exited:
+                    break
+                cancel.wait(0.2)
+        finally:
+            stop_process(process)
+    check_cancel(cancel)
+    output = log_path.read_bytes()
+    if process.returncode:
+        raise subprocess_error(args, output)
+    return output
+
+
+def flashvsr_frame_reporter(update, total, stage="", *, approximate=False):
+    previous = 0
+    sample_time, sample_frame = None, 0
+
+    def report(done):
+        nonlocal previous, sample_time, sample_frame
+        if done <= previous:
+            return
+        if sample_time is None:
+            sample_time, sample_frame = time.monotonic(), done
+        previous = done
+        count = max(done, total) if total is not None else None
+        report_frames(update, FLASHVSR_TURBO, done, count, sample_time, stage,
+                      approximate=approximate, start_frame=sample_frame)
+
+    return report
+
+
+def run_flashvsr_ffmpeg(args, cancel, log_path, update, total, stage, *, approximate=False):
+    update(None, None, f"FlashVSR+ Turbo · {stage}")
+    report = flashvsr_frame_reporter(update, total, stage, approximate=approximate)
+
+    def on_line(line):
+        match = FFMPEG_FRAMES.fullmatch(line)
+        if match:
+            report(int(match[1]))
+
+    run_flashvsr_process(ffmpeg("-progress", "pipe:1", "-nostats", *args), cancel, log_path, on_line)
+
+
+def render_flashvsr_turbo(prepared, rendered, padded_size, work, frames, cancel, update):
     python = FLASHVSR_RUNTIME / "runtime" / "python.exe"
     worker = ROOT / "flashvsr_inference.py"
     args = [str(python), "-E", "-s", "-X", "utf8", "-u", str(worker),
             str(FLASHVSR_RUNTIME), str(MODELS / "flashvsr-plus"), str(prepared), str(rendered),
             *map(str, padded_size), tool("ffmpeg")]
     env = dict(os.environ, TRITON_CACHE_DIR=str(APP_DIR / "models" / "flashvsr-plus" / "triton-cache"))
-    progress_log = work / "flashvsr.log"
-    LOG.debug("%r", args)
-    update(None, None, "FlashVSR+ Turbo lädt das Modell und verarbeitet das Video …")
-    with progress_log.open("wb") as log, subprocess.Popen(
-        args, cwd=FLASHVSR_RUNTIME, env=env, stdin=subprocess.DEVNULL,
-        stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW,
-    ) as process:
-        try:
-            while process.poll() is None:
-                check_cancel(cancel)
-                cancel.wait(0.2)
-            check_cancel(cancel)
-        finally:
-            stop_process(process)
-    output = progress_log.read_bytes()
-    if process.returncode:
-        raise subprocess_error(args, output)
+    report = flashvsr_frame_reporter(update, frames)
+    phases = {
+        b"scalerina_flashvsr=loading": "FlashVSR+ Turbo lädt das Modell …",
+        b"scalerina_flashvsr=processing": "FlashVSR+ Turbo berechnet den ersten Abschnitt …",
+    }
+    done = 0
+
+    def on_line(line):
+        nonlocal done
+        if line in phases:
+            update(None, None, phases[line])
+        # The pinned FlashVSR runner reports frames per decoded segment.
+        match = re.fullmatch(rb"Decode segment \d+(?:/\d+)? .+ (\d+) output frames", line)
+        if match:
+            done = min(frames, done + int(match[1]))
+            report(done)
+
+    update(None, None, "FlashVSR+ Turbo startet CUDA …")
+    output = run_flashvsr_process(args, cancel, work / "flashvsr.log", on_line,
+                                  cwd=FLASHVSR_RUNTIME, env=env)
     LOG.info("%s", output.decode("utf-8", "replace").strip())
 
 
@@ -478,28 +537,34 @@ def export_flashvsr_turbo(source, video, start, duration, size, target, work, ca
     limit = ["-t", f"{duration:.9f}"] if duration is not None else []
     started = time.monotonic()
     try:
-        update(None, None, "FlashVSR+ Turbo bereitet den Ausschnitt vor …")
-        capture(ffmpeg("-xerror", "-ss", f"{start:.9f}", "-i", source,
-                       *limit, "-map", f"0:{video.stream_index}", "-an", "-vf", ",".join(filters),
-                       "-c:v", "libx264rgb", "-preset", "ultrafast", "-crf", "0", prepared), cancel)
+        run_flashvsr_ffmpeg(
+            ("-xerror", "-ss", f"{start:.9f}", "-i", source, *limit, "-map", f"0:{video.stream_index}",
+             "-an", "-vf", ",".join(filters), "-c:v", "libx264rgb", "-preset", "ultrafast", "-crf", "0", prepared),
+            cancel, work / "flashvsr-prepare.log", update, estimated_frames(video, start, duration),
+            "Ausschnitt wird vorbereitet …", approximate=True,
+        )
+        update(None, None, "FlashVSR+ Turbo prüft das Zwischenvideo …")
         _, frames = probe(prepared, cancel, count=True)
         if frames < 1:
             raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
         LOG.info("FlashVSR+ Turbo · Ziel %s · ausgerichtet %d × %d · %d Frames",
                  size, padded_width, padded_height, frames)
-        render_flashvsr_turbo(prepared, rendered, (padded_width, padded_height), work, cancel, update)
+        render_flashvsr_turbo(prepared, rendered, (padded_width, padded_height), work, frames, cancel, update)
+        update(None, None, "FlashVSR+ Turbo prüft das Zwischenvideo …")
         result, rendered_frames = probe(rendered, cancel, count=True)
         if rendered_frames != frames or (result.width, result.height) != (padded_width, padded_height):
             raise JobError("FlashVSR+ Turbo hat nicht alle Eingabeframes in der erwarteten Größe ausgegeben.")
-        update(None, None, "FlashVSR+ Turbo erstellt die MP4-Datei …")
         output_filter = (f"crop={width}:{height}:0:0,"
                          "scale=flags=accurate_rnd:in_range=pc:out_color_matrix=bt709:out_range=tv,"
                          "format=yuv420p,setsar=1")
         LOG.info("FlashVSR+ Turbo · MP4 H.264 (libx264, CRF %d)", quality)
-        capture(ffmpeg("-xerror", "-r", video.fps_arg, "-i", rendered, "-an", "-vf", output_filter,
-                       "-c:v", "libx264", "-preset", "medium", "-crf", quality, "-profile:v", "high",
-                       "-colorspace", "bt709", "-color_range", "tv", "-color_primaries", "bt709",
-                       "-color_trc", "bt709", encoded), cancel)
+        run_flashvsr_ffmpeg(
+            ("-xerror", "-r", video.fps_arg, "-i", rendered, "-an", "-vf", output_filter,
+             "-c:v", "libx264", "-preset", "medium", "-crf", quality, "-profile:v", "high",
+             "-colorspace", "bt709", "-color_range", "tv", "-color_primaries", "bt709",
+             "-color_trc", "bt709", encoded),
+            cancel, work / "flashvsr-encode.log", update, frames, "MP4 wird erstellt …",
+        )
         finish_export(encoded, source, video, start, frames, size, target, cancel, update,
                       FLASHVSR_TURBO, started)
         return frames
