@@ -144,6 +144,7 @@ class App:
         self.crop_rect = None
         self.crop_preview = None
         self.busy = False
+        self.running_method = None
         self.closing = False
         self.log_folder = APP_DIR / "logs"
         self.export_log = None
@@ -673,6 +674,8 @@ class App:
                         self.status.set(message)
                         seconds = estimate[0] if estimate else None
                         self.remaining.set(f"Restzeit ca. {format_duration(seconds)}" if seconds is not None else "")
+                        if len(estimate) > 1 and self.running_method is not None:
+                            self.result_status(self.running_method, estimate[1])
                     if total:
                         self.bar.stop()
                         self.bar.configure(mode="determinate", value=100 * done / total)
@@ -681,9 +684,11 @@ class App:
                         self.bar.start(12)
                 elif kind == "running":
                     method = data[0]
+                    self.running_method = method
                     self.result_status(method, "Wird verarbeitet …")
                     self.results.see(method)
                 elif kind == "result":
+                    self.running_method = None
                     item = data[0]
                     self.result_details[item.method] = item
                     elapsed = format_duration(item.seconds)
@@ -694,6 +699,7 @@ class App:
                     else:
                         self.result_status(item.method, "Fehler · Doppelklick für Details")
                 elif kind == "done":
+                    self.running_method = None
                     message, protocol = data
                     self.bar.stop()
                     self.remaining.set("")

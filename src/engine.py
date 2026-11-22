@@ -275,10 +275,21 @@ def report_frames(update, method, done, total, started, stage="", approximate=Fa
     update(done, total, label, remaining)
 
 
+def report_flashvsr_stage(update, stage):
+    LOG.info("FlashVSR+ Turbo · %s", stage)
+    update(None, None, f"FlashVSR+ Turbo · {stage}", None, stage)
+
+
 def finish_export(encoded, source, video, start, frames, size, target, cancel, update, method, started,
                   *, device=GPU_DEVICE):
-    report_frames(update, method, frames, frames, started, "MP4 wird gespeichert …", device=device)
+    if method == FLASHVSR_TURBO:
+        stage = "Tonspur wird hinzugefügt …" if video.audio else "MP4 wird gespeichert …"
+        report_flashvsr_stage(update, stage)
+    else:
+        report_frames(update, method, frames, frames, started, "MP4 wird gespeichert …", device=device)
     attach_audio(encoded, source, video, start, frames / video.fps, target, cancel)
+    if method == FLASHVSR_TURBO:
+        report_flashvsr_stage(update, "Ausgabedatei wird geprüft …")
     result = verify_video(target, video, size, frames, cancel)
     if result.audio != video.audio:
         raise JobError("Die Tonspur fehlt in der Ausgabe.")
@@ -484,7 +495,7 @@ def flashvsr_frame_reporter(update, total, stage="", *, approximate=False, metho
 
 
 def run_flashvsr_ffmpeg(args, cancel, log_path, update, total, stage, *, approximate=False):
-    update(None, None, f"FlashVSR+ Turbo · {stage}")
+    report_flashvsr_stage(update, stage)
     report = flashvsr_frame_reporter(update, total, stage, approximate=approximate)
 
     def on_line(line):
@@ -511,6 +522,9 @@ def render_flashvsr_turbo(prepared, rendered, padded_size, work, frames, cancel,
 
     def on_line(line):
         nonlocal done
+        if line == b"TinyDecoder complete":
+            report_flashvsr_stage(update, "Zwischenvideo wird abgeschlossen …")
+            return
         if line in phases:
             update(None, None, phases[line])
         # The pinned FlashVSR runner reports frames per decoded segment.
@@ -546,14 +560,14 @@ def export_flashvsr_turbo(source, video, start, duration, size, target, work, ca
             cancel, work / "flashvsr-prepare.log", update, estimated_frames(video, start, duration),
             "Ausschnitt wird vorbereitet …", approximate=True,
         )
-        update(None, None, "FlashVSR+ Turbo prüft das Zwischenvideo …")
+        report_flashvsr_stage(update, "Vorbereiteter Ausschnitt wird geprüft …")
         _, frames = probe(prepared, cancel, count=True)
         if frames < 1:
             raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
         LOG.info("FlashVSR+ Turbo · Ziel %s · ausgerichtet %d × %d · %d Frames",
                  size, padded_width, padded_height, frames)
         render_flashvsr_turbo(prepared, rendered, (padded_width, padded_height), work, frames, cancel, update)
-        update(None, None, "FlashVSR+ Turbo prüft das Zwischenvideo …")
+        report_flashvsr_stage(update, "Zwischenvideo wird geprüft …")
         result, rendered_frames = probe(rendered, cancel, count=True)
         if rendered_frames != frames or (result.width, result.height) != (padded_width, padded_height):
             raise JobError("FlashVSR+ Turbo hat nicht alle Eingabeframes in der erwarteten Größe ausgegeben.")
@@ -570,6 +584,7 @@ def export_flashvsr_turbo(source, video, start, duration, size, target, work, ca
         )
         finish_export(encoded, source, video, start, frames, size, target, cancel, update,
                       FLASHVSR_TURBO, started)
+        report_flashvsr_stage(update, "Zwischendateien werden entfernt …")
         return frames
     finally:
         for path in (prepared, rendered, encoded):
@@ -851,6 +866,8 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
                     frames = export_nvenc(source, video, start, duration, size, result, work, cancel, job_update,
                                           method=method, quality=quality, passes=passes,
                                           native_size=size == (video.width * scale, video.height * scale))
+                if method == FLASHVSR_TURBO:
+                    report_flashvsr_stage(update, "Ausgabedatei wird abgelegt …")
                 dest = commit_result(result, output, source.stem, method, size[1], passes=passes)
             except (JobError, OSError, ValueError) as exc:
                 LOG.exception("Modell %s", method)

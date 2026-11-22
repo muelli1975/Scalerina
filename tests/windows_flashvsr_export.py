@@ -35,11 +35,19 @@ def main():
         nvenc.assert_not_called()
         tensorrt.assert_not_called()
 
-    def copy_aligned_input(prepared, rendered, padded_size, work, frames, token, update):
+    run_process = engine.run_flashvsr_process
+
+    def simulate_inference(args, token, log, on_line, **kwargs):
+        if log.name != "flashvsr.log":
+            return run_process(args, token, log, on_line, **kwargs)
+        prepared, rendered, width, height, _ffmpeg = args[-5:]
         video, actual_frames = engine.probe(prepared, token, count=True)
-        assert (video.width, video.height) == padded_size == (640, 512)
-        assert actual_frames == frames == 12
+        assert (video.width, video.height) == (int(width), int(height)) == (640, 512)
+        assert actual_frames == 12
         shutil.copyfile(prepared, rendered)
+        on_line("Decode segment 1/1 · 3 latent · 12 output frames".encode("utf-8"))
+        on_line(b"TinyDecoder complete")
+        return b"TinyDecoder complete"
 
     with TemporaryDirectory(prefix="flashvsr CI ") as folder:
         folder = Path(folder)
@@ -50,13 +58,25 @@ def main():
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", source
         ), cancel)
         results, updates = [], []
-        with patch.object(engine, "render_flashvsr_turbo", side_effect=copy_aligned_input) as render:
+        with patch.object(engine, "run_flashvsr_process", side_effect=simulate_inference):
             engine.run_job(source, folder / "output", (key,), "4×", .083, .5, cancel,
                            lambda *event: updates.append(event), lambda method: None, results.append)
         assert any(done == 12 and "Ausschnitt wird vorbereitet" in label for done, _, label, *_ in updates)
         assert any(done == 12 and total == 12 and "MP4 wird erstellt" in label
                    for done, total, label, *_ in updates)
-        render.assert_called_once()
+        assert any(done == total == 12 and label == "FlashVSR+ Turbo (CUDA) · 12 / 12 Frames"
+                   for done, total, label, *_ in updates)
+        assert [update[4] for update in updates if len(update) == 5] == [
+            "Ausschnitt wird vorbereitet …",
+            "Vorbereiteter Ausschnitt wird geprüft …",
+            "Zwischenvideo wird abgeschlossen …",
+            "Zwischenvideo wird geprüft …",
+            "MP4 wird erstellt …",
+            "Tonspur wird hinzugefügt …",
+            "Ausgabedatei wird geprüft …",
+            "Zwischendateien werden entfernt …",
+            "Ausgabedatei wird abgelegt …",
+        ]
         assert len(results) == 1 and results[0].output, results
         video, count = engine.probe(results[0].output, cancel, count=True)
         assert (video.width, video.height, count) == (640, 480, 12)
