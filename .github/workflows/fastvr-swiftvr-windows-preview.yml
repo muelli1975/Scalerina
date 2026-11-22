@@ -1,0 +1,164 @@
+name: FastVR and SwiftVR Windows preview patch
+
+on:
+  push:
+    branches: ['codex/fastvr-swiftvr-windows-preview']
+    paths: ['.github/workflows/fastvr-swiftvr-windows-preview.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 'c3d1e69e395b601c71dec65c924f25a5e2f62551'
+          path: previous
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Build both GUI executables with the existing PyInstaller settings
+        shell: pwsh
+        run: |
+          python -m pip install PyInstaller==6.22.2 Pillow==13.0.0 customtkinter==5.2.2 darkdetect==0.8.0 packaging==26.0 truststore==0.10.5
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($entry in @(@{Name='old'; Source='previous/src'}, @{Name='new'; Source='src'})) {
+            $root = Join-Path $env:RUNNER_TEMP $entry.Name
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $source = (Resolve-Path $entry.Source).Path
+            python -m PyInstaller --clean --noconfirm --onedir --windowed --noupx --name Scalerina --icon "$source/assets/scalerina.ico" --collect-data customtkinter --distpath "$root/frozen" --workpath "$root/work" --specpath "$root" "$source/app.py"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Pack the executable and updated files
+        shell: pwsh
+        run: |
+          $patch = Join-Path $env:RUNNER_TEMP 'patch'
+          $new = Join-Path $env:RUNNER_TEMP 'new/frozen/Scalerina'
+          New-Item -ItemType Directory -Path "$patch/_internal", 'dist' -Force | Out-Null
+          Copy-Item "$new/Scalerina.exe" $patch
+          Copy-Item src/engine.py, src/language.py, src/setup_backend.py, src/workflows.py, src/model_hints.py, src/flashvsr_inference.py, src/video_diffusion_config.py, src/video_diffusion_worker.py "$patch/_internal"
+          Copy-Item docs/portable/README_DE.md, docs/portable/README_EN.md $patch
+          Compress-Archive -Path "$patch/*" -DestinationPath 'dist/Scalerina_0.1_FastVR_SwiftVR_Windows_x64_Patch.zip'
+          $archive = Get-Item dist/*.zip
+          if ($archive.Length -gt 20MB) { throw 'Unexpectedly large patch' }
+          "Patch: $($archive.Length) bytes" >> $env:GITHUB_STEP_SUMMARY
+          "SHA-256: $((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant())" >> $env:GITHUB_STEP_SUMMARY
+      - name: Verify the extracted patch over the original GUI
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:RUNNER_TEMP 'old/frozen/Scalerina'
+          $internal = Join-Path $app '_internal'
+          Copy-Item 'previous/src/*' $internal -Recurse -Force
+          $overlay = Join-Path $env:RUNNER_TEMP 'extracted patch'
+          Expand-Archive -Path (Get-Item dist/*.zip).FullName -DestinationPath $overlay
+          Copy-Item "$overlay/Scalerina.exe", "$overlay/README_DE.md", "$overlay/README_EN.md" $app -Force
+          Copy-Item "$overlay/_internal/*" $internal -Force
+          python tests/portable_guides.py $app
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $ffmpeg = Join-Path $env:RUNNER_TEMP 'scalerina-ffmpeg.7z'
+          Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.7z' -OutFile $ffmpeg
+          if ((Get-FileHash $ffmpeg -Algorithm SHA256).Hash -ine '4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077') { throw 'Unexpected FFmpeg checksum' }
+          New-Item -ItemType Directory -Path "$internal/tools", "$internal/flashvsr-plus" -Force | Out-Null
+          tar -xf $ffmpeg -C "$internal/tools" --strip-components 2 ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe ffmpeg-9.0.2-essentials_build/bin/ffprobe.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Fixture for the existing routing test. It mocks downloading and CUDA inference.
+          $items = foreach ($file in @('turbo/lq.safetensors','turbo/student.safetensors','TCDecoder.ckpt')) {
+            @{path=$file; size=1; sha256=('0'*64)}
+          }
+          @{repo='test/FlashVSR'; revision='test'; files=@($items)} | ConvertTo-Json -Depth 4 |
+            Set-Content "$internal/flashvsr-plus/weights.json" -Encoding utf8
+          pwsh -NoProfile -File tests/windows_launcher.ps1 $app
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/windows_flashvsr_export.py $internal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/windows_video_diffusion_export.py $internal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Check Windows library imports and pinned model files without downloading weights
+        shell: pwsh
+        run: |
+          @'
+          import json
+          import os
+          from pathlib import Path
+          import shutil
+          import subprocess
+          import sys
+          from threading import Event
+          from urllib.request import urlopen
+
+          root = Path(os.environ["RUNNER_TEMP"]) / "old/frozen/Scalerina/_internal"
+          sys.path.insert(0, str(root))
+          import setup_backend as backend
+          from video_diffusion_config import VIDEO_MODELS, video_model_paths
+
+          python = root / "runtime/python"
+          original = Path(sys.base_prefix)
+          python.mkdir(parents=True)
+          for filename in ("python.exe", "python3.dll", "python312.dll"):
+              shutil.copy2(original / filename, python / filename)
+          for library in original.glob("vcruntime*.dll"):
+              shutil.copy2(library, python / library.name)
+          for folder in ("Lib", "DLLs"):
+              shutil.copytree(original / folder, python / folder,
+                              ignore=shutil.ignore_patterns("site-packages", "__pycache__"))
+
+          def verify_without_weights(args, cancel):
+              if "download" in args and "video_diffusion_worker.py" in args[3]:
+                  _, _, _, _, _, method, _, model_id, revision, destination, *files = args
+                  address = f"https://huggingface.co/api/models/{model_id}/revision/{revision}"
+                  with urlopen(address, timeout=40) as response:
+                      metadata = json.load(response)
+                  names = {item["rfilename"] for item in metadata["siblings"]}
+                  missing = set(files) - names
+                  if missing:
+                      raise RuntimeError(f"{model_id}: missing files: {sorted(missing)}")
+                  for name in files:
+                      path = Path(destination) / name
+                      path.parent.mkdir(parents=True, exist_ok=True)
+                      path.touch()
+                  return b""
+              args = [s.replace("https://download.pytorch.org/whl/cu128",
+                                "https://download.pytorch.org/whl/cpu") for s in args]
+              completed = subprocess.run(args, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+              return completed.stdout
+
+          backend.capture = verify_without_weights
+          for method in VIDEO_MODELS:
+              try:
+                  backend.install_video_model(method, Event(), lambda *args: print(args[-1], flush=True))
+              except subprocess.CalledProcessError as exc:
+                  print(exc.output.decode("utf-8", "replace"), flush=True)
+                  raise
+              runtime, _, _ = video_model_paths(backend.APP_DIR, method)
+              assert (runtime / "ready").is_file()
+          '@ | Set-Content "$env:RUNNER_TEMP/verify_video_models.py" -Encoding utf8
+          python "$env:RUNNER_TEMP/verify_video_models.py"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Attach the tested patch to a draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $archive = (Get-Item dist/*.zip).FullName
+          $sha256 = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $size = (Get-Item $archive).Length
+          $notes = Join-Path $env:RUNNER_TEMP 'scalerina-patch-notes.md'
+          @(
+            'Windows-x64-Patch für die vorhandene Scalerina-0.1-Testversion. Ergänzt FastVR und SwiftVR im NVIDIA-Menü.'
+            ''
+            'Scalerina schließen, die ZIP direkt in den Ordner mit Scalerina.exe entpacken und die vorhandenen Dateien ersetzen. Modellgewichte und CUDA-Runtime werden für jedes Verfahren beim ersten Export separat geladen.'
+            ''
+            "Größe in Bytes: $size"
+            "SHA-256: $sha256"
+          ) | Set-Content $notes -Encoding utf8
+          gh release create 'v0.1-fastvr-swiftvr-test-patch' "$archive" --repo "$env:GITHUB_REPOSITORY" --target '4286f853b1f99be3a2630f71b054b81a84b67079' --draft --prerelease --title 'Scalerina 0.1 – FastVR und SwiftVR Windows-Testpatch' --notes-file "$notes"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Write-Host "Verified patch size: $size bytes"
+          Write-Host "Verified patch SHA-256: $sha256"
