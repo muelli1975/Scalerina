@@ -69,7 +69,7 @@ if (FLASHVSR_RUNTIME / "weights.json").is_file():
     METHODS[FLASHVSR_TURBO] = Method("FlashVSR+ Turbo (CUDA)", "FlashVSR-Plus-Turbo", 4)
 
 if os.name == "nt":
-    METHODS["fastvr"] = Method("FastVR (CUDA · Low Memory)", "FastVR-Low-Memory", 4)
+    METHODS["fastvr"] = Method("FastVR (CUDA)", "FastVR", 4)
     METHODS["swiftvr"] = Method("SwiftVR (CUDA)", "SwiftVR", 4)
 
 

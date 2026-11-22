@@ -80,7 +80,7 @@ def main():
 
         infer(["--ckpt_path", weights, "--input", source, "--output_dir", folder,
                "--upscale", str(int(height) / int(input_height)), "--streaming",
-               "--low_memory", "on", "--save_formats", "png", "--png_name_mode", "index"])
+               "--low_memory", "auto", "--save_formats", "png", "--png_name_mode", "index"])
     else:
         swiftvr(source, weights, Path(folder), int(width), int(height))
 
