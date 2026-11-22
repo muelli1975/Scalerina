@@ -1,4 +1,4 @@
-name: Scalerina Windows setup and SwiftVR test patch
+name: Scalerina Windows model selection patch
 
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
-          ref: '6fa00b6c21b92991a27b8cbae66e83cb54bc03e7'
+          ref: '931d00e56c8441440447f1804de6a3f1dfd4383d'
           path: previous
           persist-credentials: false
       - uses: actions/setup-python@v6
@@ -45,7 +45,7 @@ jobs:
           Copy-Item "$new/Scalerina.exe" $patch
           Copy-Item src/engine.py, src/language.py, src/setup_backend.py, src/workflows.py, src/model_hints.py, src/flashvsr_inference.py, src/video_diffusion_config.py, src/video_diffusion_worker.py "$patch/_internal"
           Copy-Item docs/portable/README_DE.md, docs/portable/README_EN.md $patch
-          Compress-Archive -Path "$patch/*" -DestinationPath 'dist/Scalerina_0.1_Windows_x64_SwiftVR_Einrichtung_Patch.zip'
+          Compress-Archive -Path "$patch/*" -DestinationPath 'dist/Scalerina_0.1_Windows_x64_Modellauswahl_Patch.zip'
           $archive = Get-Item dist/*.zip
           if ($archive.Length -gt 8MB) { throw 'Unexpectedly large patch' }
           "Patch: $($archive.Length) bytes" >> $env:GITHUB_STEP_SUMMARY
@@ -80,24 +80,13 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tests/windows_video_diffusion_export.py $internal
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Attach the tested patch to a draft release
+      - name: Attach the tested patch to the current test draft
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $archive = (Get-Item dist/*.zip).FullName
           $sha256 = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-          $size = (Get-Item $archive).Length
-          $notes = Join-Path $env:RUNNER_TEMP 'scalerina-patch-notes.md'
-          @(
-            'Windows-x64-Patch für die vorhandene Scalerina-0.1-Testversion mit FastVR und SwiftVR. Behebt den SwiftVR-Startfehler und zeigt Download-Bestätigung, Fortschritt der Einrichtung und die abschließenden FlashVSR-Exportschritte.'
-            ''
-            'Scalerina schließen, die ZIP direkt in den Ordner mit Scalerina.exe entpacken und die vorhandenen Dateien ersetzen. Vorhandene Modellgewichte und Laufzeiten werden weiterverwendet.'
-            ''
-            "Größe in Bytes: $size"
-            "SHA-256: $sha256"
-          ) | Set-Content $notes -Encoding utf8
-          gh release create 'v0.1-windows-setup-swiftvr-test-patch' "$archive" --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --draft --prerelease --title 'Scalerina 0.1 – SwiftVR und Einrichtung · Windows-Testpatch' --notes-file "$notes"
+          gh release upload 'v0.1-windows-setup-swiftvr-test-patch' "$archive" --repo "$env:GITHUB_REPOSITORY"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Write-Host "Verified patch size: $size bytes"
           Write-Host "Verified patch SHA-256: $sha256"

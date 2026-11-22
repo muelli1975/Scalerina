@@ -416,7 +416,7 @@ def fetch_video_weights(method, name, weights, cancel, update):
 def install_video_model(method, cancel, update):
     config = VIDEO_MODELS[method]
     runtime, source, weights = video_model_paths(APP_DIR, method)
-    name = "FastVR" if method == "fastvr" else "SwiftVR"
+    name = METHODS[method].name.removesuffix(" (CUDA)")
     marker = runtime / "ready"
     python = runtime / "python" / "python.exe"
     if not marker.is_file():

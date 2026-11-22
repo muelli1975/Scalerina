@@ -39,8 +39,8 @@ Unter Windows ist beim ersten Start NVIDIA vorausgewählt. Beim ersten GPU-Expor
 ## FlashVSR+ Turbo testen
 
 Wenn **FlashVSR+ Turbo (CUDA)** in der NVIDIA-Auswahl angeboten wird, wähle das Verfahren und starte den Export. Beim ersten Export lädt Scalerina rund 7 GB geprüfte Modellgewichte nach `models/flashvsr-plus`. Für den ersten Vergleich genügt ein kurzer Ausschnitt mit kleiner Zielauflösung. FlashVSR+ Turbo benötigt eine BF16-fähige NVIDIA-GPU und verwendet einen einzelnen KI-Durchlauf. Die erste Verarbeitung kann durch die Triton-Kompilierung länger dauern.
-## FastVR und SwiftVR testen
+## FastVR testen
 
-**FastVR (CUDA)** und **SwiftVR (CUDA)** sind zusätzliche Testverfahren im NVIDIA-Menü unter Windows. Für einen fairen Vergleich denselben kurzen Ausschnitt und dieselbe Zielgröße wie bei FlashVSR+ Turbo verwenden. Für den ersten Lauf sind 720 Pixel Ausgabehöhe ein sinnvoller Ausgangspunkt.
+**FastVR (CUDA)** ist ein zusätzliches Testverfahren im NVIDIA-Menü unter Windows. Für einen fairen Vergleich denselben kurzen Ausschnitt und dieselbe Zielgröße wie bei FlashVSR+ Turbo verwenden. Für den ersten Lauf sind 720 Pixel Ausgabehöhe ein sinnvoller Ausgangspunkt.
 
-Fehlen Laufzeit oder Modellgewichte, fragt Scalerina vor dem Download nach. Die Statusanzeige zeigt, welche Dateien gerade geladen werden und welchen Schritt der Einrichtung Scalerina ausführt. FastVR lädt rund 10,5 GB Gewichte, SwiftVR rund 20 GB, jeweils zusätzlich zur Laufzeit. FastVR schaltet den offiziellen Low-Memory-Modus bei weniger als 24 GB Grafikspeicher automatisch ein. SwiftVR verwendet Blöcke mit vier Frames. Die temporären RGB-Einzelbilder im Ausgabeordner werden nach dem Export entfernt. Die fertige MP4 enthält die Tonspur gemäß der üblichen Scalerina-Exportlogik.
+Fehlen Laufzeit oder Modellgewichte, fragt Scalerina vor dem Download nach. Die Statusanzeige zeigt, welche Dateien gerade geladen werden und welchen Schritt der Einrichtung Scalerina ausführt. FastVR lädt rund 10,5 GB Gewichte zusätzlich zur Laufzeit. FastVR schaltet den offiziellen Low-Memory-Modus bei weniger als 24 GB Grafikspeicher automatisch ein. Die temporären RGB-Einzelbilder im Ausgabeordner werden nach dem Export entfernt. Die fertige MP4 enthält die Tonspur gemäß der üblichen Scalerina-Exportlogik.

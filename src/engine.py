@@ -599,10 +599,8 @@ def export_video_model(source, video, start, duration, size, target, work, cance
     with tempfile.TemporaryDirectory(prefix=method + "-", dir=work) as temp:
         folder = Path(temp)
         prepared, encoded = folder / "input.mp4", folder / "encoded.mp4"
-        frames_dir = folder / "frames"
-        worker_output = folder / "render" if method == "fastvr" else frames_dir
-        if method == "fastvr":
-            frames_dir = folder / "render_frames" / "input"
+        worker_output = folder / "render"
+        frames_dir = folder / "render_frames" / "input"
         limit = ["-t", f"{duration:.9f}"] if duration is not None else []
         update(None, None, f"{name} · Ausschnitt wird vorbereitet …")
         filters = decode_filters(video) + (
@@ -624,8 +622,7 @@ def export_video_model(source, video, start, duration, size, target, work, cance
 
         def report_output():
             nonlocal written
-            visible = (next(frames_dir.parent.glob(".input.part-*"), frames_dir)
-                       if method == "fastvr" else frames_dir)
+            visible = next(frames_dir.parent.glob(".input.part-*"), frames_dir)
             while written < frames and (visible / f"{written + 1:06d}.png").is_file():
                 written += 1
             report(written)

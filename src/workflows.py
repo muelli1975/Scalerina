@@ -70,7 +70,6 @@ if (FLASHVSR_RUNTIME / "weights.json").is_file():
 
 if os.name == "nt":
     METHODS["fastvr"] = Method("FastVR (CUDA)", "FastVR", 4)
-    METHODS["swiftvr"] = Method("SwiftVR (CUDA)", "SwiftVR", 4)
 
 
 def methods_for_device(device):
