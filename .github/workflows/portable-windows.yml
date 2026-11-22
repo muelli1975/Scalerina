@@ -1,15 +1,6 @@
 name: Portable Windows preview
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/portable-windows.yml'
-      - 'docs/portable/**'
-      - 'tests/portable_guides.py'
-      - 'src/**'
-      - 'tests/windows_cpu_export.py'
-      - 'tests/windows_launcher.ps1'
-      - 'tools/build_portable_preview.py'
   workflow_dispatch:
 
 permissions:
@@ -55,4 +46,4 @@ jobs:
           path: dist/Scalerina_0.1_Windows_x64_Portable_Test.zip
           archive: false
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3

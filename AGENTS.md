@@ -11,3 +11,9 @@ Ship `README_DE.md` and `README_EN.md` from `docs/portable/` at the top level of
 Treat Christoph's explicit decisions as requirements for implementation, test builds and releases. Preserve their intent when choosing tools or languages. Before editing, check the relevant agreements. Before building, check the actual diff, entry point and build command against them. If a concrete technical obstacle requires a departure, explain the conflict and obtain Christoph's agreement before implementing it.
 
 Follow the Windows packaging instructions above, including the distinction between the GUI executable and the processing runtime. Introducing an additional application starter, wrapper or bootstrap process requires Christoph's prior agreement in any language.
+
+## GitHub Actions storage
+
+Keep routine CI checks free of downloadable build artifacts. Start a portable preview workflow only when a downloadable test build is requested. Build the requested operating systems and use a three-day retention period for preview artifacts. Keep releases on their established workflow.
+
+For previews, prefer the existing app-managed, checksum-verified downloads for optional runtimes and model weights that have a stable source. If a large dependency needs to be bundled for a specific test, discuss the expected archive size and reason with Christoph before building it.
