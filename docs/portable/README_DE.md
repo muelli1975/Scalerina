@@ -22,7 +22,7 @@ Wähle **Lanczos** für eine klassische Skalierung auf die gewählte Ausgabegrö
 
 Unter **Ausschnitt wählen …** kannst du störende Ränder entfernen. Bei **Automatisch (Quelle)** lassen sich die Ränder unabhängig verschieben. Mit festem Seitenverhältnis und **Beschneiden** bleibt das gewählte Verhältnis erhalten. Die Video-Info zeigt auch die Maße des beschnittenen Bildes.
 
-**Zweiter KI-Durchlauf** ist verfügbar, wenn die Zielhöhe über der nativen Ausgabe des Modells liegt. Bei 240 Pixeln Eingangshöhe liefert LiveAction 2× im ersten Durchlauf 480 Pixel. Für eine Zielhöhe von 720 Pixeln kannst du den zweiten Durchlauf wählen.
+**Zweiter KI-Durchlauf** ist verfügbar, wenn die Zielhöhe über der nativen Ausgabe des Modells liegt. Bei 240 Pixeln Eingangshöhe liefert 2× LiveActionV1 SPAN im ersten Durchlauf 480 Pixel. Für eine Zielhöhe von 720 Pixeln kannst du den zweiten Durchlauf wählen.
 
 ## Einen Ordner verarbeiten
 

@@ -92,11 +92,11 @@ jobs:
 
           Portable Pakete für Windows x64, Ubuntu 24.04 x64 und macOS 15+ auf Apple Silicon. Jedes Paket enthält die deutsche und die englische Anleitung.
 
-          Ordnerstapel, Abschlussaktionen, nach Einsatzgebiet gruppierte Modelle und LiveActionV1 SPAN 2× als Vorgabe beim ersten Start.
+          Ordnerstapel, Abschlussaktionen, nach Einsatzgebiet gruppierte Modelle, Lanczos und 2× LiveActionV1 SPAN als Vorgabe beim ersten Start.
 
           Portable packages for Windows x64, Ubuntu 24.04 x64 and Apple Silicon macOS 15+. Both German and English guides are in each package.
 
-          Folder batches, post-export actions, models grouped by use case, and LiveActionV1 SPAN 2× as the first-launch default.
+          Folder batches, post-export actions, models grouped by use case, Lanczos, and 2× LiveActionV1 SPAN as the first-launch default.
 
           Die Windows-Ausgabe richtet die Laufzeiten und Gewichte für FastVR und FlashVSR+ Turbo beim ersten Einsatz ein.
 

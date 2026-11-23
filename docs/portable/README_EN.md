@@ -22,7 +22,7 @@ Choose **Lanczos** for traditional scaling to the selected output size. This met
 
 Use **Choose crop …** to remove unwanted borders. With **Automatic (source)** you can move each edge independently. With a fixed aspect ratio and **Crop**, the selection keeps the chosen proportions. The video information also shows the cropped dimensions.
 
-**Second AI pass** is available when the target height exceeds the model’s native output height. With a 240-pixel input, LiveAction 2× produces 480 pixels on its first pass. For a 720-pixel target, you can select a second pass.
+**Second AI pass** is available when the target height exceeds the model’s native output height. With a 240-pixel input, 2× LiveActionV1 SPAN produces 480 pixels on its first pass. For a 720-pixel target, you can select a second pass.
 
 ## Processing a folder
 

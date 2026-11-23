@@ -14,7 +14,7 @@ from framing import Framing, drag_crop
 from engine import prepare_video, decode_filters, output_size, second_pass_available
 from engine import QUALITY_LEVELS, capture, ffmpeg, probe, report_frames, run_job, run_nvenc
 from setup_backend import provision
-from workflows import CPU_DEVICE, METHODS, NVENC_ONNX_TWO_PASS_MODELS
+from workflows import CPU_DEVICE, LANCZOS, METHODS, NVENC_ONNX_TWO_PASS_MODELS
 
 
 def verify_nvenc_quality(source, work, cancel):
@@ -96,7 +96,7 @@ def verify_cpu_exports(root, methods, cancel, *, width, height, count, second_pa
             verify_resized_crop(source, root, cancel)
     for method in methods:
         results = []
-        scale = METHODS[method].scale
+        scale = 2 if method == LANCZOS else METHODS[method].scale
         factor = scale ** 2 if second_pass else scale
         target = height * factor if second_pass else f"{scale}×"
         run_job(source, root / "output", (method,), target, 0, None, cancel, print,
