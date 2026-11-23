@@ -66,6 +66,6 @@ Fehlen Laufzeit oder Modellgewichte, fragt Scalerina vor dem Download nach. Die 
 
 **ReCaVSR INT8 (CUDA)** ist in dieser Vorschau unter „Generative Videorestaurierung“ verfügbar. Es benötigt eine NVIDIA-GPU ab der RTX-30-Serie und einen CUDA-13.2-fähigen Treiber. Scalerina prüft die CUDA- und Triton-Kernels vor dem Download der rund 6,5 GB Modellgewichte. Beim ersten Lauf kann die Kompilierung zusätzlicher Kernels Zeit kosten.
 
-Das Modell verarbeitet das Video mit dem FlashDecoder blockweise in der gewählten Zielgröße. Die Frames gehen direkt an Scalerinas H.264-Encoder. Für den Vergleich mit FastVR und FlashVSR+ Turbo eignen sich identische Ausschnitte, Ausgabegrößen und Qualitätseinstellungen.
+Das Modell verarbeitet das Video mit dem FlashDecoder blockweise in der gewählten Zielgröße. Erkennt Scalerina einen harten Schnitt, starten Modell und Decoder für die neue Einstellung mit leerem Verlauf. Für den Vergleich mit FastVR und FlashVSR+ Turbo eignen sich identische Ausschnitte, Ausgabegrößen und Qualitätseinstellungen.
 
 [ReCaVSR-Quellcode und Modellgewichte](https://github.com/kopperx/ReCaVSR) · [INT8-Laufzeit und Lizenzhinweise](https://github.com/AmesianX/comfyui-recavsr)

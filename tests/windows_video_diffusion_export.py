@@ -1,5 +1,6 @@
 """Exercise optional video model setup and export without loading their weights."""
 from contextlib import nullcontext
+import json
 from pathlib import Path, PureWindowsPath
 import sys
 from tempfile import TemporaryDirectory
@@ -57,7 +58,7 @@ def verify_recavsr_loader_paths():
     with (patch.dict(sys.modules, modules),
           patch.object(recavsr_inference, "load_runtime", return_value=(runtime, "cuda:0"))):
         try:
-            recavsr_inference.render(weights.parent, weights, "source.mp4", 12, writer)
+            recavsr_inference.render(weights.parent, weights, "source.mp4", 12, writer, [])
         except RuntimeError as error:
             assert str(error) == "ReCaVSR requires the INT8 ConvRot transformer."
         else:
@@ -65,6 +66,51 @@ def verify_recavsr_loader_paths():
     loader.assert_called_once_with(str(weights / recavsr_setup.TRANSFORMER),
                                    str(weights / recavsr_setup.DECODER),
                                    str(weights / recavsr_setup.PROMPT))
+
+
+def verify_recavsr_scene_reset():
+    writer = Mock(height=240, width=320)
+    writer.frame_count = 0
+    frames = tuple(SimpleNamespace(to_ndarray=lambda *, format, n=n: n) for n in range(39))
+    video = SimpleNamespace()
+    container = SimpleNamespace(streams=SimpleNamespace(video=[video]), decode=lambda stream: iter(frames))
+    model = SimpleNamespace(precision="int8 ConvRot", prompt=object(), latent_format=object(),
+                            transformer=SimpleNamespace(model=object()), decoder=SimpleNamespace(model=object()))
+    runtime = SimpleNamespace(cuda_device_context=lambda device: nullcontext())
+    loader = Mock(return_value=model)
+    block_schedule = Mock(side_effect=lambda length: length)
+    new_stream = Mock(side_effect=lambda *args: object())
+    new_decoder = Mock(side_effect=lambda *args: object())
+    modules = {
+        "av": SimpleNamespace(open=lambda source: nullcontext(container)),
+        "torch": SimpleNamespace(no_grad=nullcontext, bfloat16=object()),
+        "recavsr": SimpleNamespace(
+            loader=SimpleNamespace(load=loader),
+            session=SimpleNamespace(padded_size=lambda height, width: (height, width),
+                                    block_schedule=block_schedule, prepare_block=object(),
+                                    VideoStream=new_stream, DecoderStream=new_decoder),
+        ),
+    }
+    shots = []
+    sessions = []
+
+    def write_shot(packets, length, size, device, prepare, stream, decoder, output):
+        assert output is writer
+        shots.append(tuple(next(packets) for _ in range(length)))
+        sessions.append((stream, decoder))
+        writer.frame_count += length
+
+    with (patch.dict(sys.modules, modules),
+          patch.object(recavsr_inference, "load_runtime", return_value=(runtime, "cuda:0")),
+          patch.object(recavsr_inference, "configure_memory", return_value=None),
+          patch.object(recavsr_inference, "write_blocks", side_effect=write_shot)):
+        recavsr_inference.render(Path("."), Path("."), "source.mp4", 39, writer, [26, 29])
+    assert shots == [tuple(range(26)), tuple(range(26, 29)), tuple(range(29, 39))]
+    assert loader.call_count == 1
+    assert [call.args for call in block_schedule.call_args_list] == [(26,), (3,), (10,)]
+    assert len({stream for stream, _ in sessions}) == len({decoder for _, decoder in sessions}) == 3
+    assert writer.frame_count == 39
+    assert writer.close.call_count == 2
 
 
 def main():
@@ -117,6 +163,7 @@ def main():
     with TemporaryDirectory(prefix="scalerina ReCaVSR setup ") as folder:
         verify_recavsr_setup(Path(folder), cancel)
     verify_recavsr_loader_paths()
+    verify_recavsr_scene_reset()
 
     def pip_output(args, token, report):
         assert token is cancel
@@ -139,7 +186,12 @@ def main():
         assert command == "render" and (width, height) == (320, 240)
         assert (input_width, input_height) == (160, 120)
         assert method in methods
-        assert extra == ((12,) if method == RECAVSR else ())
+        if method == RECAVSR:
+            frame_count, cuts_path = extra
+            assert frame_count == 12
+            assert json.loads(cuts_path.read_text(encoding="utf-8")) == [6]
+        else:
+            assert extra == ()
         # Replace only GPU inference. The real worker writer still passes RGB
         # frames directly to FFmpeg and reports its actual frame count.
         return [sys.executable, "-c", """
@@ -176,6 +228,7 @@ assert not list(output.parent.rglob('*.png'))
         engine.capture(engine.ffmpeg(
             "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=25:duration=2",
             "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-shortest",
+            "-vf", "drawbox=color=white:t=fill:enable='gte(t,0.44)'",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", source,
         ), cancel)
         results, updates = [], []
@@ -187,6 +240,12 @@ assert not list(output.parent.rglob('*.png'))
             assert result.output, result.error
             video, frames = engine.probe(result.output, cancel, count=True)
             assert (video.width, video.height, video.fps_arg, video.audio, frames) == (320, 240, "25/1", True, 12)
+            metadata = json.loads(engine.capture([engine.tool("ffprobe"), "-v", "error", "-of", "json",
+                                                   "-show_entries", "stream=codec_type,start_time,duration",
+                                                   str(result.output)], cancel))
+            tracks = {track["codec_type"]: track for track in metadata["streams"]}
+            for key in ("start_time", "duration"):
+                assert abs(float(tracks["video"][key]) - float(tracks["audio"][key])) <= 1 / 25, tracks
         assert any(done == total == 12 for done, total, *_ in updates)
         assert not list((work / "output").glob(".scalerina-*"))
     print("FastVR and ReCaVSR first-use setup and streaming output routes verified with simulated inference.")

@@ -65,6 +65,6 @@ If the runtime or model weights are missing, Scalerina asks for confirmation bef
 
 **ReCaVSR INT8 (CUDA)** is available in this preview under “Generative video restoration”. It requires an NVIDIA RTX 30-series GPU or newer and a driver compatible with CUDA 13.2. Scalerina checks the CUDA and Triton kernels before downloading about 6.5 GB of weights. Additional kernels can take time to compile on the first export.
 
-ReCaVSR processes the video in blocks at the selected output size and uses the FlashDecoder. Frames go directly to Scalerina's H.264 encoder. Use the same excerpt, output size and quality settings to compare it with FastVR and FlashVSR+ Turbo.
+ReCaVSR processes the video in blocks at the selected output size and uses the FlashDecoder. When Scalerina detects a hard cut, it starts the model and decoder with a fresh history for the new shot. Use the same excerpt, output size and quality settings to compare it with FastVR and FlashVSR+ Turbo.
 
 [ReCaVSR source and weights](https://github.com/kopperx/ReCaVSR) · [INT8 runtime and license notices](https://github.com/AmesianX/comfyui-recavsr)

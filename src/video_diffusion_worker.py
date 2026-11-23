@@ -121,9 +121,10 @@ def main():
         from recavsr_inference import render
 
         print("\nscalerina_stage=loading", flush=True)
-        count, = extra
+        count, cuts_path = extra
+        cuts = json.loads(Path(cuts_path).read_text(encoding="utf-8"))
         writer = StreamingVideoWriter(Path(folder) / Path(source).name, None, None, **encoder)
-        render(Path(repository), Path(weights), source, int(count), writer)
+        render(Path(repository), Path(weights), source, int(count), writer, cuts)
         return
 
     import torch

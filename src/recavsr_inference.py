@@ -1,5 +1,5 @@
 """Run the pinned ReCaVSR inference core inside Scalerina's video worker."""
-from itertools import islice
+from itertools import islice, pairwise
 import logging
 import os
 import sys
@@ -92,7 +92,7 @@ def configure_memory(memory, model, height, width, device):
     return cache_device
 
 
-def write_blocks(packets, blocks, count, size, device, prepare_block, stream, decoder, writer):
+def write_blocks(packets, blocks, size, device, prepare_block, stream, decoder, writer):
     import numpy
     import torch
 
@@ -116,11 +116,9 @@ def write_blocks(packets, blocks, count, size, device, prepare_block, stream, de
         if remaining:
             raise RuntimeError("The ReCaVSR FlashDecoder did not produce all frames in a block.")
         writer.report()
-    if writer.frame_count != count or next(packets, None) is not None:
-        raise RuntimeError("The ReCaVSR input and output frame counts do not match.")
 
 
-def render(source_root, weights, source, count, writer):
+def render(source_root, weights, source, count, writer, cuts):
     logging.basicConfig(level=logging.INFO)
     memory, device = load_runtime(source_root)
     import av
@@ -137,19 +135,25 @@ def render(source_root, weights, source, count, writer):
             if model.precision != "int8 ConvRot":
                 raise RuntimeError("ReCaVSR requires the INT8 ConvRot transformer.")
             cache = configure_memory(memory, model, height, width, device)
-            stream = session.VideoStream(model.transformer.model, model.prompt, height, width, 42, device,
-                                         "fast", torch.device(cache) if cache else None)
-            decoder = session.DecoderStream(model.decoder.model, model.latent_format, device, torch.bfloat16, "fast")
+            cache_device = torch.device(cache) if cache else None
             input_stream = container.streams.video[0]
             input_stream.thread_type = "AUTO"
             frames = (frame.to_ndarray(format="rgb24") for frame in container.decode(input_stream))
             print("\nscalerina_stage=processing", flush=True)
             start = perf_counter()
-            write_blocks(frames, session.block_schedule(count), count, target_size, device, session.prepare_block,
-                         stream, decoder, writer)
+            for first, end in pairwise((0, *cuts, count)):
+                stream = session.VideoStream(model.transformer.model, model.prompt, height, width, 42, device,
+                                             "fast", cache_device)
+                decoder = session.DecoderStream(model.decoder.model, model.latent_format, device, torch.bfloat16, "fast")
+                # Each shot gets its own schedule. Its last block pads with that shot's last frame.
+                write_blocks(frames, session.block_schedule(end - first), target_size, device, session.prepare_block,
+                             stream, decoder, writer)
+                del stream, decoder
+            if writer.frame_count != count or next(frames, None) is not None:
+                raise RuntimeError("The ReCaVSR input and output frame counts do not match.")
             writer.close()
             elapsed = perf_counter() - start
-            logging.info("ReCaVSR INT8: %d frames at %.2f FPS including encoding; attention cache on %s.",
-                         count, count / elapsed, cache or device)
+            logging.info("ReCaVSR INT8: %d frames, %d scene resets, %.2f FPS including encoding; attention cache on %s.",
+                         count, len(cuts), count / elapsed, cache or device)
     finally:
         writer.close(commit=False)

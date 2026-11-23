@@ -82,7 +82,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (-not $draft.draft -or $draft.name -ne 'Scalerina ReCaVSR INT8 Vorschau') { throw 'Expected the ReCaVSR preview draft' }
           $archive = Get-Item dist/Scalerina_*_Windows_x64*.zip
-          $preview = 'Scalerina_1.0_Windows_x64_ReCaVSR_INT8_Test_Pfadfix.zip'
+          $preview = 'Scalerina_1.0_Windows_x64_ReCaVSR_INT8_Test_Szenenreset.zip'
           if ($draft.assets.name -contains $preview) { throw 'The release draft already has a preview package' }
           $draft = gh api --method PATCH $releaseApi -f 'tag_name=v1.0-recavsr-int8-preview' -f "target_commitish=$env:GITHUB_SHA" | ConvertFrom-Json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

@@ -640,19 +640,27 @@ def export_video_model(source, video, start, duration, size, target, work, cance
         encoded = worker_output / prepared.name
         limit = ["-t", f"{duration:.9f}"] if duration is not None else []
         report_export_stage(update, method, "Ausschnitt wird vorbereitet …")
-        filters = decode_filters(video) + (
-            ",scale=flags=accurate_rnd:in_color_matrix=bt709:in_range=tv:out_range=pc,format=rgb24"
-        )
-        capture(ffmpeg("-xerror", "-ss", f"{start:.9f}", "-i", source, *limit,
-                       "-map", f"0:{video.stream_index}", "-an", "-vf", filters,
-                       "-c:v", "libx264rgb", "-preset", "ultrafast", "-crf", "0", prepared), cancel)
+        filters = decode_filters(video)
+        if method == RECAVSR:
+            # Frame indices must refer to the prepared clip, after the fps filter.
+            filters += ",scdet,metadata=mode=print:key=lavfi.scd.time:file=-"
+        filters += ",scale=flags=accurate_rnd:in_color_matrix=bt709:in_range=tv:out_range=pc,format=rgb24"
+        metadata = capture(ffmpeg("-xerror", "-ss", f"{start:.9f}", "-i", source, *limit,
+                                  "-map", f"0:{video.stream_index}", "-an", "-vf", filters,
+                                  "-c:v", "libx264rgb", "-preset", "ultrafast", "-crf", "0", prepared), cancel)
         report_export_stage(update, method, "Vorbereiteter Ausschnitt wird geprüft …")
         input_video, frames = probe(prepared, cancel, count=True)
         if frames < 1:
             raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
 
         _, _, weights = video_model_paths(APP_DIR, method)
-        extra = (frames,) if method == RECAVSR else ()
+        extra = ()
+        if method == RECAVSR:
+            indices = map(int, re.findall(rb"(?m)^frame:[ \t]*(\d+)[ \t]+pts:", metadata))
+            cuts = [index for index in indices if 0 < index < frames]
+            cuts_path = folder / "scene-cuts.json"
+            cuts_path.write_text(json.dumps(cuts), encoding="utf-8")
+            extra = (frames, cuts_path)
         args = video_worker_command(APP_DIR, ROOT, method, "render", weights, prepared,
                                     worker_output, input_video.width, input_video.height, width, height, tool("ffmpeg"),
                                     video.fps_arg, quality, *extra)
