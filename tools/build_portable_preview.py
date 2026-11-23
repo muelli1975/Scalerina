@@ -74,26 +74,32 @@ def bundle_upstream_model(method, directory):
         model.replace(directory / weight.path)
 
 
+def bundle_archive_model(method, archive, directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    for weight in (ONNX_WEIGHTS[method], ONNX_TWO_PASS_WEIGHTS[method]):
+        entry = archive.getinfo(weight.path)
+        if entry.file_size != weight.size:
+            raise ValueError(f"Unexpected model file size: {weight.path}")
+        destination = directory / weight.path
+        with archive.open(entry) as source, destination.open("wb") as output:
+            shutil.copyfileobj(source, output)
+        if sha256(destination) != weight.sha256:
+            raise ValueError(f"Unexpected model SHA-256: {weight.path}")
+
+
 def bundle_models(internal):
     models = internal / "bundled_models"
     models.mkdir()
     assets = ROOT / "build" / "model-assets"
     with (ZipFile(assets / "scalerina-models.zip") as original,
-          ZipFile(assets / "multijpg-models.zip") as multijpg):
-        for method, single_pass in ONNX_WEIGHTS.items():
+          ZipFile(assets / "multijpg-models.zip") as multijpg,
+          ZipFile(assets / "multijpg-ldl-models.zip") as multijpg_ldl):
+        special_archives = {"nomos_multijpg": multijpg, "nomos_multijpg_ldl": multijpg_ldl}
+        for method in ONNX_WEIGHTS:
             if method in UPSTREAM_MODEL_URLS:
                 bundle_upstream_model(method, models)
-                continue
-            archive = multijpg if method == "nomos_multijpg" else original
-            for weight in (single_pass, ONNX_TWO_PASS_WEIGHTS[method]):
-                entry = archive.getinfo(weight.path)
-                if entry.file_size != weight.size:
-                    raise ValueError(f"Unexpected model file size: {weight.path}")
-                destination = models / weight.path
-                with archive.open(entry) as source, destination.open("wb") as output:
-                    shutil.copyfileobj(source, output)
-                if sha256(destination) != weight.sha256:
-                    raise ValueError(f"Unexpected model SHA-256: {weight.path}")
+            else:
+                bundle_archive_model(method, special_archives.get(method, original), models)
 
 
 def bundle_python(target):

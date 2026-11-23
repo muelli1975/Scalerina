@@ -1,4 +1,4 @@
-name: Scalerina Windows PULSE Fast patch
+name: Scalerina Windows NomosUni LDL patch
 
 on:
   push:
@@ -18,8 +18,13 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
-          ref: '05610d34705732718f757f042b9adb3083634265'
+          ref: '2332c13af9365832397af04ad4e276832d387964'
           path: previous
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 'dec94820d81c91d8f835df09817c146d6c07b4bd'
+          path: build/model-assets
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
@@ -46,10 +51,21 @@ jobs:
           Copy-Item src/engine.py, src/language.py, src/setup_backend.py, src/workflows.py, src/model_hints.py, src/flashvsr_inference.py, src/video_diffusion_config.py, src/video_diffusion_worker.py "$patch/_internal"
           Copy-Item docs/portable/README_DE.md, docs/portable/README_EN.md $patch
           New-Item -ItemType Directory -Path "$patch/_internal/licenses" -Force | Out-Null
-          Copy-Item licenses/PULSE-MIT.txt "$patch/_internal/licenses"
+          Copy-Item licenses/PULSE-MIT.txt, licenses/NomosUni-SPAN-MultiJPG-LDL-Model.txt "$patch/_internal/licenses"
           python -c "from pathlib import Path; import sys; from tools.build_portable_preview import bundle_upstream_model; bundle_upstream_model('pulse_fast', Path(sys.argv[1]))" "$patch/_internal/bundled_models"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Compress-Archive -Path "$patch/*" -DestinationPath 'dist/Scalerina_0.1_Windows_x64_PULSE_Fast_Patch.zip'
+          @'
+          from pathlib import Path
+          import sys
+          from zipfile import ZipFile
+
+          from tools.build_portable_preview import bundle_archive_model
+
+          with ZipFile("build/model-assets/multijpg-ldl-models.zip") as archive:
+              bundle_archive_model("nomos_multijpg_ldl", archive, Path(sys.argv[1]))
+          '@ | python - "$patch/_internal/bundled_models"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Compress-Archive -Path "$patch/*" -DestinationPath 'dist/Scalerina_0.1_Windows_x64_NomosUni_LDL_Patch.zip'
           $archive = Get-Item dist/*.zip
           if ($archive.Length -gt 8MB) { throw 'Unexpectedly large patch' }
           "Patch: $($archive.Length) bytes" >> $env:GITHUB_STEP_SUMMARY
@@ -86,7 +102,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -m pip install --only-binary=:all: numpy==2.4.1 onnxruntime==1.32.0
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python tests/windows_cpu_export.py $internal pulse_fast
+          python tests/windows_cpu_export.py $internal --two-pass pulse_fast nomos_multijpg_ldl
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Attach the tested patch to the current test draft
         shell: pwsh

@@ -42,6 +42,10 @@ DESCRIPTIONS = {
     "nomos_multijpg": (
         "Schneller 4×-Allrounder für JPEG-komprimiertes und bereits skaliertes Bildmaterial. Trainiert mit JPEG-Qualitäten bis hinunter zu 40 und mehreren Verfahren zum Verkleinern und Vergrößern.",
         "Fast general-purpose 4× upscaler for JPEG-compressed and previously resized images. Trained with JPEG quality down to 40 and several downsampling and upsampling methods."),
+    # https://openmodeldb.info/models/2x-NomosUni-span-multijpg-ldl
+    "nomos_multijpg_ldl": (
+        "Schnelles 2×-Modell für JPEG-komprimierte oder bereits skalierte Aufnahmen. Die LDL-Variante soll unscharfe Bildbereiche und Schärfentiefe besser erhalten.",
+        "Fast 2× model for JPEG-compressed or previously resized footage. The LDL variant aims to better preserve out-of-focus areas and depth of field."),
     # https://github.com/Sirosky/Upscale-Hub/releases/tag/AniSD
     "anisd": (
         "Für digital produzierte SD-Anime von DVD oder aus dem Web. Diese SPAN-Variante empfiehlt der Autor als Allrounder. Sie soll typische Störungen mindern und die Zeichnung ohne Überschärfung erhalten.",

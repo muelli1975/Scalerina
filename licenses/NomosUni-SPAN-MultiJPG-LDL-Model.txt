@@ -1,0 +1,15 @@
+NomosUni SPAN MultiJPG LDL 2×
+Author: Helaman
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Original model and license: https://openmodeldb.info/models/2x-NomosUni-span-multijpg-ldl
+Original PyTorch checkpoint SHA-256:
+bc5fa00b9ee304301a616163275e34421bb507586176db4387239fa3a87e6bb6
+Equivalent safetensors mirror (tensor values match the original):
+https://huggingface.co/Phips/2xNomosUni_span_multijpg_ldl/tree/ae0e059d6c87be95ddedc3855278410b454a2752
+SHA-256: a3d35e01b8b71b4b3041ad1686f8ebd7bc4e1f3a10378319c2ac61c78b67012a
+
+Scalerina redistributes the model in FP32 ONNX format with the SPAN inference
+branches fused. The two-pass export runs the model twice with a clamp between
+the passes. Original trained tensor values were used for the conversion.

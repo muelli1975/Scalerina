@@ -57,7 +57,7 @@ jobs:
       - name: Check out the verified model assets
         uses: actions/checkout@v6
         with:
-          ref: 'cc1ab18c11dddfcc7a630f8874e2d70ef4281d34'
+          ref: 'dec94820d81c91d8f835df09817c146d6c07b4bd'
           path: build/model-assets
           persist-credentials: false
       - name: Fetch the pinned FFmpeg archive
