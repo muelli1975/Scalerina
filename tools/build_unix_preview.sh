@@ -8,19 +8,20 @@ case "$(uname -s):$(uname -m)" in
     *) exit 1 ;;
 esac
 internal="$root/_internal"
-mkdir -p "$internal/tools" "$internal/runtime" "$internal/licenses"
+mkdir -p "$internal/runtime" "$root/tools" "$root/licenses"
 cp src/*.py "$internal/"
-cp -R src/assets licenses "$internal/"
+cp -R src/assets "$internal/"
+cp -R licenses/. "$root/licenses/"
 printf '{"version":"%s","revision":"%s","flashvsr_turbo":false}\n' "$version" "${GITHUB_SHA:-}" > "$internal/portable_preview.json"
 curl --fail --location --retry 3 "https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.12.16%2B20261110-${platform}-install_only_stripped.tar.gz" -o build/python.tar.gz
 printf '%s  %s\n' "$checksum" build/python.tar.gz | shasum -a 256 -c -
 tar -xzf build/python.tar.gz -C "$internal/runtime"
 py="$internal/runtime/python/bin/python3.12"
 "$py" -I -m pip --isolated install --only-binary=:all: --no-cache-dir numpy==2.4.1 Pillow==13.0.0 customtkinter==5.2.2 onnxruntime==1.23.2
-PYTHONPATH="$PWD/src:$PWD/tools" "$py" -B -c 'from pathlib import Path; import sys; from build_portable_preview import bundle_models; bundle_models(Path(sys.argv[1]))' "$internal"
-cp build/native-media/bin/ffmpeg build/native-media/bin/ffprobe "$internal/tools/"
-cp build/native-media/sources.tar.gz "$internal/licenses/FFmpeg-x264-sources.tar.gz"
-cp tools/build_native_media.sh "$internal/licenses/"
+PYTHONPATH="$PWD/src:$PWD/tools" "$py" -B -c 'from pathlib import Path; import sys; from build_portable_preview import bundle_models; bundle_models(Path(sys.argv[1]))' "$root"
+cp build/native-media/bin/ffmpeg build/native-media/bin/ffprobe "$root/tools/"
+cp build/native-media/sources.tar.gz "$root/licenses/FFmpeg-x264-sources.tar.gz"
+cp tools/build_native_media.sh "$root/licenses/"
 cat > "$root/Start.sh" <<'START'
 #!/bin/bash
 set -e

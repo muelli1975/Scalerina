@@ -15,7 +15,18 @@ sys.path.insert(0, str(application / "_internal"))
 import app as gui
 from completion import CLOSE, NOTHING, SHUTDOWN
 from engine import Cancelled, commit_result, probe, tool
+from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS
 from workflows import CPU_DEVICE
+
+models = application / "models" / "onnx"
+expected = {weight.path for weights in (ONNX_WEIGHTS, ONNX_TWO_PASS_WEIGHTS) for weight in weights.values()}
+assert {path.name for path in models.glob("*.onnx")} == expected
+assert (application / "licenses" / "LiveActionV1-SPAN-Model.txt").is_file()
+for name in ("tools", "bundled_models", "licenses"):
+    assert not (application / "_internal" / name).exists(), name
+for name in ("ffmpeg", "ffprobe"):
+    assert Path(tool(name)).parent == application / "tools", tool(name)
+model_times = {path: path.stat().st_mtime_ns for path in models.glob("*.onnx")}
 
 
 def wait(root, condition):
@@ -145,4 +156,5 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
         finally:
             root.destroy()
 
-print("Verified folder exports with partial failure, VFR audio sync, cancellation and finish actions.")
+assert all(path.stat().st_mtime_ns == start for path, start in model_times.items())
+print("Verified portable layout, in-place models, batch exports, VFR audio sync and finish actions.")

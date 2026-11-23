@@ -54,11 +54,11 @@ def sha256(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def bundle_ffmpeg(internal):
+def bundle_ffmpeg(application):
     archive = INPUTS / "ffmpeg.7z"
     if sha256(archive) != "4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077":
         raise ValueError("Unexpected SHA-256 for the FFmpeg archive")
-    target = internal / "tools"
+    target = application / "tools"
     target.mkdir(exist_ok=True)
     member = "ffmpeg-9.0.2-essentials_build/bin/"
     names = ("ffmpeg.exe", "ffprobe.exe")
@@ -94,9 +94,9 @@ def bundle_archive_model(method, archive, directory):
             raise ValueError(f"Unexpected model SHA-256: {weight.path}")
 
 
-def bundle_models(internal):
-    models = internal / "bundled_models"
-    models.mkdir()
+def bundle_models(application):
+    models = application / "models" / "onnx"
+    models.mkdir(parents=True)
     assets = ROOT / "build" / "model-assets"
     with (ZipFile(assets / "scalerina-models.zip") as original,
           ZipFile(assets / "multijpg-models.zip") as multijpg,
@@ -125,9 +125,7 @@ def bundle_python(target):
 
 def verify_archive(archive, extracted, *, includes_turbo):
     with ZipFile(archive) as content:
-        invalid = content.testzip()
-        if invalid is not None:
-            raise ValueError(f"ZIP CRC check failed for {invalid}")
+        # Reading each full ZIP member during extraction also verifies its CRC.
         content.extractall(extracted)
     application = extracted / "Scalerina"
     subprocess.run([sys.executable, str(ROOT / "tests" / "portable_guides.py"), str(application)], check=True)
@@ -305,15 +303,15 @@ def main():
         app = stage / "Scalerina"
         internal = app / "_internal"
         shutil.copytree(ROOT / "src", internal, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-        shutil.copytree(ROOT / "licenses", internal / "licenses")
+        shutil.copytree(ROOT / "licenses", app / "licenses")
         includes_turbo = TURBO_STAGE.is_dir()
         manifest = {"version": VERSION, "revision": os.environ.get("GITHUB_SHA", ""),
                     "flashvsr_turbo": includes_turbo}
         (internal / "portable_preview.json").write_text(json.dumps(manifest) + "\n", encoding="utf-8")
         if includes_turbo:
             TURBO_STAGE.replace(internal / "flashvsr-plus")
-        bundle_models(internal)
-        bundle_ffmpeg(internal)
+        bundle_models(app)
+        bundle_ffmpeg(app)
         bundle_python(internal / "runtime" / "python")
         subprocess.run([sys.executable, "-m", "PyInstaller", "--clean", "--noconfirm",
                         "--onedir", "--windowed", "--noupx", "--name", "Scalerina",
@@ -325,7 +323,7 @@ def main():
         import importlib.metadata
         dist = importlib.metadata.distribution("PyInstaller")
         license_file = next(f for f in dist.files if f.name == "COPYING.txt")
-        shutil.copy2(dist.locate_file(license_file), internal / "licenses/PyInstaller-COPYING.txt")
+        shutil.copy2(dist.locate_file(license_file), app / "licenses/PyInstaller-COPYING.txt")
         for name in ("README_DE.md", "README_EN.md"):
             shutil.copy2(ROOT / "docs" / "portable" / name, app / name)
         if includes_turbo:

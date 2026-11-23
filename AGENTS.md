@@ -6,6 +6,8 @@ Build the portable Windows GUI with PyInstaller in onedir, windowed mode, follow
 
 Ship `README_DE.md` and `README_EN.md` from `docs/portable/` at the top level of every Windows, Linux and macOS package, including previews. Verify both files in the extracted package.
 
+Place the portable tools, licenses and bundled ONNX models beside the launcher in `tools/`, `licenses/` and `models/onnx/`. Verify and load the delivered ONNX files in place. Keep program code and internal runtimes under `_internal/`.
+
 ## Agreed decisions and application startup
 
 Treat Christoph's explicit decisions as requirements for implementation, test builds and releases. Preserve their intent when choosing tools or languages. Before editing, check the relevant agreements. Before building, check the actual diff, entry point and build command against them. If a concrete technical obstacle requires a departure, explain the conflict and obtain Christoph's agreement before implementing it.

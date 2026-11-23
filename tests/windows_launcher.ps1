@@ -15,7 +15,8 @@ function Wait-Window([scriptblock]$query) {
     throw 'Expected Scalerina window did not appear.'
 }
 foreach ($tool in @('ffmpeg.exe','ffprobe.exe')) {
-    if (!(Test-Path (Join-Path $Application ("_internal/tools/" + $tool)))) {
+    if (!(Test-Path (Join-Path $Application ("tools/" + $tool))) -and
+        !(Test-Path (Join-Path $Application ("_internal/tools/" + $tool)))) {
         throw "Missing ready-to-run tool $tool"
     }
 }

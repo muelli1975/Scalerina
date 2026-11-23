@@ -84,9 +84,11 @@ class ModelResult:
 
 
 def tool(name):
-    local = ROOT / "tools" / (name + (".exe" if WINDOWS else ""))
-    if local.is_file():
-        return str(local)
+    filename = name + (".exe" if WINDOWS else "")
+    for directory in dict.fromkeys((APP_DIR, ROOT)):
+        executable = directory / "tools" / filename
+        if executable.is_file():
+            return str(executable)
     path = None if (ROOT / "portable_preview.json").is_file() else shutil.which(name)
     if not path:
         raise JobError(f"{name} fehlt. Bitte die Programm-ZIP vollständig entpacken.")

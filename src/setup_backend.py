@@ -305,10 +305,7 @@ def install_nvenc(cancel, update):
     archive.unlink(missing_ok=True)
 
 
-def copy_bundled_model(weight, model, cancel, update):
-    source = ROOT / "bundled_models" / weight.path
-    if not source.is_file():
-        raise JobError(f"Das mitgelieferte Modell {weight.path} fehlt. Die ZIP bitte vollständig entpacken.")
+def restore_older_bundled_model(source, weight, model, cancel, update):
     check_cancel(cancel)
     update(None, None, f"{weight.path} wird eingerichtet …")
     model.parent.mkdir(parents=True, exist_ok=True)
@@ -323,8 +320,16 @@ def copy_bundled_model(weight, model, cancel, update):
 
 def install_onnx_model(weight, cancel, update):
     model = MODELS / "onnx" / weight.path
-    if not valid_size(model, weight.size) or not hash_matches(model, weight.sha256, cancel):
-        copy_bundled_model(weight, model, cancel, update)
+    if valid_size(model, weight.size) and hash_matches(model, weight.sha256, cancel):
+        return
+    # Earlier portable packages kept their original models in _internal.
+    older_copy = ROOT / "bundled_models" / weight.path
+    if older_copy.is_file():
+        restore_older_bundled_model(older_copy, weight, model, cancel, update)
+    elif model.is_file():
+        raise JobError(f"Die Prüfsumme des mitgelieferten Modells {weight.path} stimmt nicht.")
+    else:
+        raise JobError(f"Das mitgelieferte Modell {weight.path} fehlt. Die ZIP bitte vollständig entpacken.")
 
 
 def install_nvenc_onnx(cancel, update):

@@ -24,9 +24,19 @@ jobs:
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
           if existing=$(gh release view v1.0 --repo "$repo" --json isDraft,targetCommitish); then
-            jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha' <<<"$existing"
+            jq -e '.isDraft' <<<"$existing"
+            target=$(jq -r '.targetCommitish' <<<"$existing")
+            if [[ "$target" != "$GITHUB_SHA" ]]; then
+              [[ "$GITHUB_REF_NAME" == codex/scalerina-1.0 ]]
+              [[ "$(gh api "repos/$repo/compare/$target...$GITHUB_SHA" --jq .status)" == ahead ]]
+              draft_id=$(gh api "repos/$repo/releases" --paginate --jq '.[] | select(.tag_name == "v1.0" and .draft) | .id')
+              [[ "$draft_id" =~ ^[0-9]+$ ]]
+              gh api --method PATCH "repos/$repo/releases/$draft_id" -f "target_commitish=$GITHUB_SHA" \
+                -f 'body=Updated builds and verification in progress.' --jq '.target_commitish' | grep -Fx "$GITHUB_SHA"
+            fi
           else
-            gh release create v1.0 --repo "$repo" --target "$GITHUB_SHA" --draft               --title 'Scalerina 1.0' --notes 'Builds and verification in progress.'
+            gh release create v1.0 --repo "$repo" --target "$GITHUB_SHA" --draft \
+              --title 'Scalerina 1.0' --notes 'Builds and verification in progress.'
           fi
 
   windows:

@@ -12,7 +12,7 @@ Entpacke das gesamte Archiv in einen beschreibbaren Ordner.
 | Ubuntu 24.04 x64 | `./Start.sh` | CPU |
 | macOS ab 15, Apple Silicon | `Scalerina.app` im entpackten Ordner öffnen | CPU |
 
-Die macOS-App ist ad hoc signiert. Python, FFmpeg, FFprobe und die Gewichte der Upscaler sind enthalten. Der CPU-Export funktioniert offline und kodiert H.264 mit x264.
+Die macOS-App ist ad hoc signiert. Python, FFmpeg, FFprobe und die Gewichte der Upscaler sind enthalten. FFmpeg und FFprobe liegen in `tools`, die mitgelieferten ONNX-Modelle in `models/onnx`. Der CPU-Export funktioniert offline und kodiert H.264 mit x264.
 
 ## Video vergrößern
 
@@ -42,7 +42,7 @@ Verarbeitungsgeschwindigkeit beim Export.
 
 Unter Windows ist beim ersten Start NVIDIA vorausgewählt. Beim ersten GPU-Export lädt Scalerina NVEncC und die ONNX-/TensorRT-Laufzeit in den Ordner `downloads`. Nach erfolgreicher Prüfung und Einrichtung in `backend` löscht sie die Archive. Eine verbliebene Datei mit der Endung `.download` dient zum Fortsetzen eines unterbrochenen Downloads. Einen leeren `downloads`-Ordner kannst du löschen.
 
-[Quellen und Lizenzhinweise](_internal/licenses/)
+[Quellen und Lizenzhinweise](licenses/)
 
 ## FlashVSR+ Turbo unter Windows
 
