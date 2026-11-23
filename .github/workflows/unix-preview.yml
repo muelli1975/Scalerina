@@ -4,8 +4,10 @@ on:
     paths: ['src/**', 'tools/**', 'tests/**', 'docs/portable/**', '.github/workflows/unix-preview.yml']
   workflow_dispatch:
   workflow_call:
-permissions:
-  contents: read
+    inputs:
+      release_tag:
+        type: string
+        default: ''
 jobs:
   build:
     strategy:
@@ -69,7 +71,15 @@ jobs:
           fi
           models=$("$py" -B -c 'import sys; sys.path.insert(0,sys.argv[1]); from workflows import METHODS; print(" ".join(METHODS))' "$root/_internal")
           "$py" -I -B tests/windows_cpu_export.py "$root/_internal" --two-pass $models
+      - name: Attach the verified package
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        shell: bash
+        run: python3 tools/upload_release_package.py "$RELEASE_TAG" dist/Scalerina_*
       - uses: actions/upload-artifact@v7
+        if: inputs.release_tag == ''
         with:
           path: dist/Scalerina_*
           archive: false

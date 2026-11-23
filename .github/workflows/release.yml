@@ -12,69 +12,89 @@ permissions:
   contents: read
 
 jobs:
-  windows:
-    uses: ./.github/workflows/portable-windows.yml
-    with:
-      flashvsr_turbo: false
-
-  windows-turbo:
-    uses: ./.github/workflows/portable-windows.yml
-    with:
-      flashvsr_turbo: true
-
-  unix:
-    uses: ./.github/workflows/unix-preview.yml
-
-  release-draft:
-    needs: [windows, windows-turbo, unix]
+  prepare:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: Scalerina_1.0_*
-          path: packages
-          merge-multiple: true
-      - name: Check all release packages
-        working-directory: packages
-        run: |
-          set -euo pipefail
-          for file in Scalerina_1.0_Windows_x64.zip Scalerina_1.0_Windows_x64_FlashVSR_Turbo.zip             Scalerina_1.0_macOS_AppleSilicon.zip Scalerina_1.0_Linux_x64.tar.gz; do
-            test -s "$file"
-          done
-          sha256sum Scalerina_1.0_* > SHA256SUMS.txt
-          turbo=Scalerina_1.0_Windows_x64_FlashVSR_Turbo.zip
-          if (( $(stat -c '%s' "$turbo") >= 2147483648 )); then
-            split -b 1900M -d --numeric-suffixes=1 -a 3 "$turbo" "$turbo."
-            reconstructed=$(cat "$turbo".??? | sha256sum | cut -d' ' -f1)
-            test "$reconstructed" = "$(sha256sum "$turbo" | cut -d' ' -f1)"
-            sha256sum "$turbo".??? >> SHA256SUMS.txt
-            rm "$turbo"
-          fi
-          cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
-      - name: Attach all verified packages to the release draft
-        working-directory: packages
+      - name: Prepare the release draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
-          tag=v1.0
-          if existing=$(gh release view "$tag" --repo "$repo" --json isDraft,targetCommitish); then
+          if existing=$(gh release view v1.0 --repo "$repo" --json isDraft,targetCommitish); then
             jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha' <<<"$existing"
           else
-            cat > notes.md <<'NOTES'
+            gh release create v1.0 --repo "$repo" --target "$GITHUB_SHA" --draft               --title 'Scalerina 1.0' --notes 'Builds and verification in progress.'
+          fi
+
+  windows:
+    needs: prepare
+    permissions:
+      contents: write
+    uses: ./.github/workflows/portable-windows.yml
+    with:
+      flashvsr_turbo: false
+      release_tag: v1.0
+
+  windows-turbo:
+    needs: prepare
+    permissions:
+      contents: write
+    uses: ./.github/workflows/portable-windows.yml
+    with:
+      flashvsr_turbo: true
+      release_tag: v1.0
+
+  unix:
+    needs: prepare
+    permissions:
+      contents: write
+    uses: ./.github/workflows/unix-preview.yml
+    with:
+      release_tag: v1.0
+
+  verified-draft:
+    needs: [windows, windows-turbo, unix]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Record and check the verified packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          gh api "repos/$repo/releases" --paginate --jq '.[] | select(.tag_name == "v1.0")' > release.json
+          jq -e --arg sha "$GITHUB_SHA" '.draft and .target_commitish == $sha' release.json
+          for name in Scalerina_1.0_Windows_x64.zip Scalerina_1.0_macOS_AppleSilicon.zip Scalerina_1.0_Linux_x64.tar.gz; do
+            jq -e --arg name "$name" 'any(.assets[]; .name == $name and .state == "uploaded")' release.json
+          done
+          jq -e 'any(.assets[]; (.name | startswith("Scalerina_1.0_Windows_x64_FlashVSR_Turbo.zip")) and .state == "uploaded")' release.json
+          jq -r '.assets | sort_by(.name)[] | select(.name | startswith("Scalerina_1.0_")) |
+            "\(.digest | sub("^sha256:"; ""))  \(.name)"' release.json > SHA256SUMS.txt
+          cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+          gh release upload v1.0 SHA256SUMS.txt --repo "$repo" --clobber
+          cat > notes.md <<'NOTES'
           **Scalerina 1.0**
+
+          Portable Pakete für Windows x64, Ubuntu 24.04 x64 und macOS 15+ auf Apple Silicon. Jedes Paket enthält die deutsche und die englische Anleitung.
+
+          Ordnerstapel, Abschlussaktionen, nach Einsatzgebiet gruppierte Modelle und LiveActionV1 SPAN 2× als Vorgabe beim ersten Start.
 
           Portable packages for Windows x64, Ubuntu 24.04 x64 and Apple Silicon macOS 15+. Both German and English guides are in each package.
 
-          Ordnerstapel, Abschlussaktionen, nach Einsatzgebiet gruppierte Modelle und LiveActionV1 SPAN 2× als Vorgabe beim ersten Start.
           Folder batches, post-export actions, models grouped by use case, and LiveActionV1 SPAN 2× as the first-launch default.
 
-          Windows: the optional FlashVSR+ Turbo edition includes the matching CUDA runtime. If its ZIP is provided in numbered parts, download every part to the same folder. In Windows Command Prompt, reassemble them with `copy /b Scalerina_1.0_Windows_x64_FlashVSR_Turbo.zip.001+Scalerina_1.0_Windows_x64_FlashVSR_Turbo.zip.002 Scalerina_1.0_Windows_x64_FlashVSR_Turbo.zip`, then extract the ZIP. SHA-256 checksums are listed in `SHA256SUMS.txt`.
+          **Optionales Windows-Paket mit FlashVSR+ Turbo / Optional Windows package with FlashVSR+ Turbo**
+
+          Falls die ZIP in nummerierten Teilen vorliegt, alle Teile in denselben Ordner laden. Mit 7-Zip die Datei mit der Endung `.001` öffnen und das enthaltene ZIP entpacken. Danach Scalerina aus dem vollständigen ZIP entpacken.
+
+          If the ZIP is provided in numbered parts, download all parts to the same folder. Open the file ending in `.001` in 7-Zip and extract the ZIP. Then extract Scalerina from the complete ZIP.
+
+          SHA-256: `SHA256SUMS.txt`
           NOTES
-            gh release create "$tag" --repo "$repo" --target "$GITHUB_SHA" --draft --title 'Scalerina 1.0' --notes-file notes.md
-          fi
-          gh release upload "$tag" Scalerina_1.0_* SHA256SUMS.txt --repo "$repo" --clobber
-          gh release view "$tag" --repo "$repo" --json url,assets --jq '{url,files:[.assets[].name]}'
+          gh release edit v1.0 --repo "$repo" --notes-file notes.md
+          gh release view v1.0 --repo "$repo" --json url,isDraft,assets --jq '{url,isDraft,files:[.assets[].name]}'
