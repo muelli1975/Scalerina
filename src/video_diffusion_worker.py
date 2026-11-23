@@ -81,7 +81,9 @@ class StreamingVideoWriter:
 
 def main():
     command, method, repository, *args = sys.argv[1:]
-    if method != "fastvr":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from video_diffusion_config import RECAVSR
+    if method not in ("fastvr", RECAVSR):
         raise ValueError(f"Unknown video model: {method}")
     sys.path.insert(0, repository)
     if command == "download":
@@ -105,18 +107,30 @@ def main():
     if command == "check":
         from importlib import import_module
 
-        import_module("fastvr.inference.runner")
+        if method == RECAVSR:
+            import_module("recavsr_inference").check_runtime(Path(repository))
+        else:
+            import_module("fastvr.inference.runner")
         return
 
-    weights, source, folder, input_width, input_height, width, height, ffmpeg, fps, quality = args
+    weights, source, folder, input_width, input_height, width, height, ffmpeg, fps, quality, *extra = args
     os.environ["IMAGEIO_FFMPEG_EXE"] = ffmpeg
     os.environ["FFMPEG_PATH"] = ffmpeg
+    encoder = dict(ffmpeg=ffmpeg, fps=fps, width=int(width), height=int(height), quality=quality)
+    if method == RECAVSR:
+        from recavsr_inference import render
+
+        print("\nscalerina_stage=loading", flush=True)
+        count, = extra
+        writer = StreamingVideoWriter(Path(folder) / Path(source).name, None, None, **encoder)
+        render(Path(repository), Path(weights), source, int(count), writer)
+        return
+
     import torch
 
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(including_emulation=False):
         raise RuntimeError("A CUDA-capable NVIDIA GPU with native BF16 support is required")
     print("\nscalerina_stage=loading", flush=True)
-    encoder = dict(ffmpeg=ffmpeg, fps=fps, width=int(width), height=int(height), quality=quality)
     from fastvr.infer import main as infer
     from fastvr.inference import streaming
 

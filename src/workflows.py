@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import os
 
-from video_diffusion_config import VIDEO_MODELS
+from video_diffusion_config import RECAVSR, VIDEO_MODELS
 
 GPU_DEVICE = "NVIDIA"
 LANCZOS = "lanczos"
@@ -82,6 +82,7 @@ if os.name == "nt":
     METHODS[FLASHVSR_TURBO] = Method("FlashVSR+ Turbo", "FlashVSR-Plus-Turbo", 4)
 
     METHODS["fastvr"] = Method("FastVR", "FastVR", 4)
+    METHODS[RECAVSR] = Method("ReCaVSR INT8", "ReCaVSR-INT8", 4)
 
 
 METHODS[LANCZOS] = Method("Lanczos", "Lanczos", 1)
@@ -94,7 +95,7 @@ METHOD_GROUPS = (
     ("Kleine und komprimierte Vorlagen", ("nomos_multijpg_ldl", "nomos_multijpg", "lsdir_c3")),
     ("Detailrekonstruktion", ("nomos_uni", "nerve", "nomos", "nomos_strong")),
     ("Zeichnungen und Anime", ("anisd",)),
-    ("Generative Videorestaurierung", ("fastvr", FLASHVSR_TURBO)),
+    ("Generative Videorestaurierung", ("fastvr", FLASHVSR_TURBO, RECAVSR)),
 )
 
 

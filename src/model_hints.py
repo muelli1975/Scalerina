@@ -2,6 +2,7 @@
 import tkinter as tk
 
 from workflows import LANCZOS
+from video_diffusion_config import RECAVSR
 
 # Keep descriptions for shared models identical in both portable apps.
 DESCRIPTIONS = {
@@ -11,6 +12,9 @@ DESCRIPTIONS = {
     "fastvr": (
         "Video-Restaurierung mit zeitlichem Kontext. Wählt den speichersparenden Modus bei weniger als 24 GB Grafikspeicher automatisch. Beim ersten Export werden CUDA-Laufzeit und rund 10,5 GB Gewichte geladen.",
         "Temporal video restoration with low-memory mode selected automatically below 24 GB of VRAM. The first export downloads the CUDA runtime and about 10.5 GB of model weights."),
+    RECAVSR: (
+        "Experimentelle Videorestaurierung mit zeitlichem Kontext. Benötigt eine NVIDIA-GPU ab der RTX-30-Serie. Beim ersten Einsatz lädt Scalerina die Laufzeit und rund 6,5 GB Modellgewichte.",
+        "Experimental video restoration with temporal context. Requires an NVIDIA RTX 30-series GPU or newer. Scalerina downloads the runtime and about 6.5 GB of weights on first use."),
     # https://github.com/OpenImagingLab/FlashVSR_Plus
     "flashvsr_turbo": (
         "Experimentelles Videomodell mit zeitlichem Kontext. Benötigt eine NVIDIA-GPU. Beim ersten Export lädt Scalerina die CUDA-Laufzeit und rund 7 GB Modellgewichte.",

@@ -17,6 +17,7 @@ from zipfile import ZipFile
 
 from download_https import open_download
 import flashvsr_setup
+import recavsr_setup
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
                     Cancelled, JobError, capture, check_cancel, run_logged_process)
 from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS,
@@ -25,7 +26,7 @@ from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, FLASHVSR_RUNTIME, FLASHV
                        NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL, PULSE_FAST_MODEL,
                        PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL, SPANKENDATA_MODEL)
-from video_diffusion_config import VIDEO_MODELS, video_model_paths, video_worker_command
+from video_diffusion_config import FASTVR_FILES, RECAVSR, VIDEO_MODELS, video_model_paths, video_worker_command
 
 DOWNLOADS = APP_DIR / "downloads"
 NVENC_ARCHIVE = "NVEncC_9.41_x64.7z"
@@ -489,6 +490,22 @@ def prepare_video_python(python, name, cancel, update):
             "--only-binary=:all:", "--no-cache-dir", "--disable-pip-version-check", "--progress-bar", "raw"]
 
 
+def install_recavsr_sources(source, cancel, update):
+    for folder, (repo, revision, digest, size, members) in zip(("engine", "comfy"), recavsr_setup.ARCHIVES):
+        archive = source.parent / f"{folder}-source.zip"
+        url = f"https://codeload.github.com/{repo}/zip/{revision}"
+        download(url, archive, digest, cancel, update, size)
+        update(None, None, "ReCaVSR INT8 · Modellcode wird entpackt …")
+        recavsr_setup.unpack_runtime(archive, source / folder, members, lambda: check_cancel(cancel))
+        archive.unlink()
+
+
+def missing_recavsr_weights(weights):
+    return tuple((weights / filename, remote, size, digest)
+                 for filename, remote, size, digest in recavsr_setup.WEIGHTS
+                 if not valid_size(weights / filename, size))
+
+
 def install_video_model(method, cancel, update):
     config = VIDEO_MODELS[method]
     runtime, source, weights = video_model_paths(APP_DIR, method)
@@ -501,31 +518,43 @@ def install_video_model(method, cancel, update):
         runtime.mkdir(parents=True)
         try:
             pip = prepare_video_python(python, name, cancel, update)
+            torch_packages = recavsr_setup.TORCH if method == RECAVSR else ("torch==2.10.0", "torchvision==0.25.0")
             install_video_packages(pip, f"https://download.pytorch.org/whl/{config.cuda}",
-                                   ("torch==2.10.0", "torchvision==0.25.0"), name,
+                                   torch_packages, name,
                                    "PyTorch mit CUDA wird geladen …", cancel, update)
+            packages = config.requirements if method == RECAVSR else ("huggingface_hub", *config.requirements)
             install_video_packages(pip, "https://pypi.org/simple",
-                                   ("huggingface_hub", *config.requirements), name,
+                                   packages, name,
                                    "Weitere Python-Pakete werden geladen …", cancel, update)
-            archive = runtime / f"{name}-source.zip"
-            url = f"https://codeload.github.com/{config.source}/zip/{config.commit}"
-            update(None, None, f"{name} · Modellcode wird geladen …")
-            receive(url, archive, None, cancel, update, False)
-            update(None, None, f"{name} · Modellcode wird entpackt …")
-            with ZipFile(archive) as package:
-                package.extractall(runtime)
-            archive.unlink()
-            if not source.is_dir():
-                raise JobError("Im Upstream-Archiv fehlt der Modellcode.")
-            update(None, None, f"{name} · Laufzeit wird geprüft …")
-            capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
+            if method == RECAVSR:
+                install_recavsr_sources(source, cancel, update)
+            else:
+                archive = runtime / f"{name}-source.zip"
+                url = f"https://codeload.github.com/{config.source}/zip/{config.commit}"
+                update(None, None, f"{name} · Modellcode wird geladen …")
+                receive(url, archive, None, cancel, update, False)
+                update(None, None, f"{name} · Modellcode wird entpackt …")
+                with ZipFile(archive) as package:
+                    package.extractall(runtime)
+                archive.unlink()
+                if not source.is_dir():
+                    raise JobError("Im Upstream-Archiv fehlt der Modellcode.")
+                update(None, None, f"{name} · Laufzeit wird geprüft …")
+                capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
             check_cancel(cancel)
             marker.touch()
         except BaseException:
             shutil.rmtree(runtime, ignore_errors=True)
             raise
 
-    if any(not (weights / name).is_file() for name in config.files):
+    if method == RECAVSR:
+        files = missing_recavsr_weights(weights)
+        if files:
+            update(None, None, f"{name} · Laufzeit wird geprüft …")
+            capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
+            for destination, remote, size, digest in files:
+                download(f"https://huggingface.co/{remote}", destination, digest, cancel, update, size)
+    elif any(not (weights / name).is_file() for name in config.files):
         fetch_video_weights(method, name, weights, cancel, update)
         if any(not (weights / name).is_file() for name in config.files):
             raise JobError("Der Download der Modellgewichte ist unvollständig.")
@@ -538,8 +567,14 @@ def pending_downloads(methods, flash_files):
             name = METHODS[method].name
             if not (runtime / "ready").is_file():
                 yield f"{name} · Python- und CUDA-Pakete samt Modellcode", None
-            if any(not (weights / filename).is_file() for filename in VIDEO_MODELS[method].files):
-                yield f"{name} · Modellgewichte", None
+            if method == RECAVSR:
+                files = missing_recavsr_weights(weights)
+                if files:
+                    yield f"{name} · Modellgewichte", sum(size for _, _, size, _ in files)
+            else:
+                size = sum(size for filename, size in FASTVR_FILES if not (weights / filename).is_file())
+                if size:
+                    yield f"{name} · Modellgewichte", size
     if FLASHVSR_TURBO in methods and not flashvsr_runtime_ready():
         yield "FlashVSR+ Turbo · Python- und CUDA-Pakete samt Modellcode", None
     if flash_files:

@@ -20,7 +20,7 @@ from workflows import (CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE,
                        NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, model_name)
 from export_control import ExportControl, kill_children, paused_time, track_process
 from framing import FrameGeometry, frame_geometry
-from video_diffusion_config import VIDEO_MODELS, video_model_paths, video_worker_command
+from video_diffusion_config import RECAVSR, VIDEO_MODELS, video_model_paths, video_worker_command
 
 ROOT = Path(__file__).resolve().parent
 APP_DIR = ROOT.parent if ROOT.name == "_internal" else ROOT
@@ -652,9 +652,10 @@ def export_video_model(source, video, start, duration, size, target, work, cance
             raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
 
         _, _, weights = video_model_paths(APP_DIR, method)
+        extra = (frames,) if method == RECAVSR else ()
         args = video_worker_command(APP_DIR, ROOT, method, "render", weights, prepared,
                                     worker_output, input_video.width, input_video.height, width, height, tool("ffmpeg"),
-                                    video.fps_arg, quality)
+                                    video.fps_arg, quality, *extra)
         report_export_stage(update, method, "CUDA wird gestartet …")
         report = frame_reporter(update, method, frames, "Video wird berechnet und kodiert …")
         phases = {

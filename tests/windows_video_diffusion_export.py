@@ -7,15 +7,45 @@ from unittest.mock import patch
 
 sys.path.insert(0, sys.argv[1])
 import engine
+import recavsr_setup
 import setup_backend
+from video_diffusion_config import RECAVSR
 from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, Method, methods_for_device
+
+
+def verify_recavsr_setup(root, cancel):
+    runtime, _, weights = setup_backend.video_model_paths(root, RECAVSR)
+    runtime.mkdir(parents=True)
+    (runtime / "ready").touch()
+    assert not weights.exists()
+    expected = sum(size for _, _, size, _ in recavsr_setup.WEIGHTS)
+    progress = lambda *args: None
+    calls = []
+
+    def preflight(command, token):
+        assert "check" in command and RECAVSR in command and token is cancel
+        calls.append("CUDA")
+
+    def download(url, path, digest, token, update, size):
+        assert path.parent == weights and len(digest) == 64 and token is cancel
+        assert url.startswith("https://huggingface.co/") and size > 0
+        calls.append(path.name)
+
+    with (patch.object(setup_backend, "APP_DIR", root),
+          patch.object(setup_backend, "capture", side_effect=preflight),
+          patch.object(setup_backend, "download", side_effect=download)):
+        assert tuple(setup_backend.pending_downloads((RECAVSR,), ())) == (("ReCaVSR INT8 · Modellgewichte", expected),)
+        setup_backend.install_video_model(RECAVSR, cancel, progress)
+    assert calls == ["CUDA", *(filename for filename, *_ in recavsr_setup.WEIGHTS)]
+    assert runtime.is_relative_to(root / "_internal")
 
 
 def main():
     cancel = Event()
-    methods = ("fastvr",)
+    methods = ("fastvr", RECAVSR)
     # Allow the same export smoke test to run with system FFmpeg on Linux.
     METHODS.setdefault("fastvr", Method("FastVR", "FastVR", 4))
+    METHODS.setdefault(RECAVSR, Method("ReCaVSR INT8", "ReCaVSR-INT8", 4))
     assert set(methods) <= set(methods_for_device(GPU_DEVICE))
     assert not set(methods).intersection(methods_for_device(CPU_DEVICE))
     assert "swiftvr" not in METHODS and "swiftvr" not in setup_backend.VIDEO_MODELS
@@ -31,14 +61,14 @@ def main():
             return False
 
         try:
-            setup_backend.provision(methods, cancel, lambda *args: None, approve_downloads=approve)
+            setup_backend.provision(("fastvr",), cancel, lambda *args: None, approve_downloads=approve)
         except engine.Cancelled:
             assert cancel.is_set()
         else:
             raise AssertionError("Declining setup must cancel the export")
         install.assert_not_called()
         assert approvals == [(("FastVR · Python- und CUDA-Pakete samt Modellcode", None),
-                              ("FastVR · Modellgewichte", None))]
+                              ("FastVR · Modellgewichte", 10_471_671_157))]
         assert not any(Path(folder).iterdir())
 
         cancel.clear()
@@ -46,7 +76,7 @@ def main():
         assert [call.args[0] for call in install.call_args_list] == list(methods)
         nvenc.assert_not_called()
 
-        for method in methods:
+        for method in ("fastvr",):
             runtime, _, weights = setup_backend.video_model_paths(Path(folder), method)
             runtime.mkdir(parents=True)
             (runtime / "ready").touch()
@@ -54,9 +84,11 @@ def main():
                 path = weights / filename
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
-        setup_backend.provision(methods, cancel, lambda *args: None, approve_downloads=approve)
+        setup_backend.provision(("fastvr",), cancel, lambda *args: None, approve_downloads=approve)
         assert len(approvals) == 1
         assert not cancel.is_set()
+    with TemporaryDirectory(prefix="scalerina ReCaVSR setup ") as folder:
+        verify_recavsr_setup(Path(folder), cancel)
 
     def pip_output(args, token, report):
         assert token is cancel
@@ -75,10 +107,11 @@ def main():
     assert setup_updates[-1] == (None, None, "FastVR · Pakete werden installiert …")
 
     def mock_worker(app, root, method, command, weights, prepped,
-                    output, input_width, input_height, width, height, ffmpeg, fps, quality):
+                    output, input_width, input_height, width, height, ffmpeg, fps, quality, *extra):
         assert command == "render" and (width, height) == (320, 240)
         assert (input_width, input_height) == (160, 120)
         assert method in methods
+        assert extra == ((12,) if method == RECAVSR else ())
         # Replace only GPU inference. The real worker writer still passes RGB
         # frames directly to FFmpeg and reports its actual frame count.
         return [sys.executable, "-c", """
@@ -128,6 +161,7 @@ assert not list(output.parent.rglob('*.png'))
             assert (video.width, video.height, video.fps_arg, video.audio, frames) == (320, 240, "25/1", True, 12)
         assert any(done == total == 12 for done, total, *_ in updates)
         assert not list((work / "output").glob(".scalerina-*"))
+    print("FastVR and ReCaVSR first-use setup and streaming output routes verified with simulated inference.")
 
 
 if __name__ == "__main__":

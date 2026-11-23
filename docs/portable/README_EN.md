@@ -61,3 +61,10 @@ On Windows, NVIDIA is selected on first launch. For the first GPU export, Scaler
 
 If the runtime or model weights are missing, Scalerina asks for confirmation before downloading. The status bar shows the current file or setup step. FastVR needs about 10.5 GB of weights in addition to the runtime. FastVR automatically enables its official low-memory mode below 24 GB of VRAM. FastVR sends the processed frames directly to Scalerina's H.264 encoder. The resulting MP4 uses Scalerina's usual audio export path.
 
+## ReCaVSR INT8 on Windows
+
+**ReCaVSR INT8 (CUDA)** is available in this preview under “Generative video restoration”. It requires an NVIDIA RTX 30-series GPU or newer and a driver compatible with CUDA 13.2. Scalerina checks the CUDA and Triton kernels before downloading about 6.5 GB of weights. Additional kernels can take time to compile on the first export.
+
+ReCaVSR processes the video in blocks at the selected output size and uses the FlashDecoder. Frames go directly to Scalerina's H.264 encoder. Use the same excerpt, output size and quality settings to compare it with FastVR and FlashVSR+ Turbo.
+
+[ReCaVSR source and weights](https://github.com/kopperx/ReCaVSR) · [INT8 runtime and license notices](https://github.com/AmesianX/comfyui-recavsr)

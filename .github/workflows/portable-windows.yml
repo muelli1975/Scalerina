@@ -1,6 +1,8 @@
 name: Portable Windows build
 
 on:
+  push:
+    branches: ['codex/recavsr-int8-preview']
   pull_request:
     paths:
       - '.github/workflows/portable-windows.yml'
