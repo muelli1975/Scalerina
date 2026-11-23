@@ -23,16 +23,21 @@ jobs:
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
-          if existing=$(gh release view v1.0 --repo "$repo" --json isDraft,targetCommitish); then
-            jq -e '.isDraft' <<<"$existing"
-            target=$(jq -r '.targetCommitish' <<<"$existing")
-            if [[ "$target" != "$GITHUB_SHA" ]]; then
+          existing=$(gh api "repos/$repo/releases" --paginate --slurp | jq -cer '
+            [.[][] | select(.tag_name == "v1.0" or (.draft and .name == "Scalerina 1.0"))]
+            | if length > 1 then error("Multiple Scalerina 1.0 releases") else .[0] // {} end')
+          if jq -e '.id' <<<"$existing" >/dev/null; then
+            jq -e '.draft and .name == "Scalerina 1.0"' <<<"$existing" >/dev/null
+            target=$(jq -r '.target_commitish' <<<"$existing")
+            if [[ "$target" != "$GITHUB_SHA" || $(jq -r '.tag_name' <<<"$existing") != v1.0 ]]; then
               [[ "$GITHUB_REF_NAME" == codex/scalerina-1.0 ]]
-              [[ "$(gh api "repos/$repo/compare/$target...$GITHUB_SHA" --jq .status)" == ahead ]]
-              draft_id=$(gh api "repos/$repo/releases" --paginate --jq '.[] | select(.tag_name == "v1.0" and .draft) | .id')
-              [[ "$draft_id" =~ ^[0-9]+$ ]]
-              gh api --method PATCH "repos/$repo/releases/$draft_id" -f "target_commitish=$GITHUB_SHA" \
-                -f 'body=Updated builds and verification in progress.' --jq '.target_commitish' | grep -Fx "$GITHUB_SHA"
+              if [[ "$target" != "$GITHUB_SHA" ]]; then
+                [[ "$(gh api "repos/$repo/compare/$target...$GITHUB_SHA" --jq .status)" == ahead ]]
+              fi
+              draft_id=$(jq -r '.id' <<<"$existing")
+              gh api --method PATCH "repos/$repo/releases/$draft_id" -f tag_name=v1.0 -f "target_commitish=$GITHUB_SHA" \
+                -f 'body=Updated builds and verification in progress.' | jq -e --arg sha "$GITHUB_SHA" \
+                '.draft and .tag_name == "v1.0" and .target_commitish == $sha'
             fi
           else
             gh release create v1.0 --repo "$repo" --target "$GITHUB_SHA" --draft \
