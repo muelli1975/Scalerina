@@ -21,7 +21,7 @@ from engine import (APP_DIR, ROOT, Cancelled, DEFAULT_QUALITY, JobError, ModelRe
 from framing import ADJUSTMENTS, ASPECT_CHOICES, Framing, parse_ratio
 from crop_preview import CropPreview
 from language import ChoiceLabels, DisplayText, LANGUAGES, set_language, static_labels, translate
-from model_hints import ModelHints
+from model_hints import ModelHints, position_tooltip
 from selection_menu import SelectionMenu
 from setup_backend import provision
 from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, MUTED, PANEL_BG, TEXT,
@@ -77,12 +77,7 @@ class Tooltip:
         frame.pack()
         tk.Label(frame, text=translate(self.text), background=PANEL_BG, foreground=TEXT,
                  justify="left", wraplength=360, padx=10, pady=7).pack()
-        window.update_idletasks()
-        x = min(self.widget.winfo_rootx(), window.winfo_screenwidth() - window.winfo_reqwidth() - 8)
-        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 7
-        if y + window.winfo_reqheight() > window.winfo_screenheight():
-            y = self.widget.winfo_rooty() - window.winfo_reqheight() - 7
-        window.geometry(f"+{max(0, x)}+{max(0, y)}")
+        position_tooltip(window)
         window.deiconify()
 
     def hide(self, _event=None):

@@ -144,6 +144,23 @@ DESCRIPTIONS = {
 }
 
 
+def position_tooltip(window):
+    window.update_idletasks()
+    pointer_x, pointer_y = window.winfo_pointerxy()
+    left, top = window.winfo_vrootx(), window.winfo_vrooty()
+    right = left + window.winfo_vrootwidth()
+    bottom = top + window.winfo_vrootheight()
+    width, height = window.winfo_reqwidth(), window.winfo_reqheight()
+    x, y = pointer_x + 14, pointer_y + 18
+    # If Tk only reports the primary display, keep the cursor as the anchor
+    # on the other displays rather than clamping to the primary display.
+    if left <= pointer_x < right and x + width > right:
+        x = max(left, pointer_x - width - 14)
+    if top <= pointer_y < bottom and y + height > bottom:
+        y = max(top, pointer_y - height - 18)
+    window.geometry(f"+{x}+{y}")
+
+
 class ModelHints:
     """Show a non-focusable hint beside the highlighted row or selected control."""
     def __init__(self, control, selected, language):
@@ -182,13 +199,7 @@ class ModelHints:
         text = DESCRIPTIONS[self.key][int(self.language() == "en")]
         tk.Label(window, text=text, fg="#eee9df", bg="#25231f", padx=10, pady=7,
                  wraplength=325, justify="left").pack()
-        window.update_idletasks()
-        width, height = window.winfo_reqwidth(), window.winfo_reqheight()
-        x = control.winfo_rootx() + control.winfo_width() + 8
-        if x + width > control.winfo_screenwidth():
-            x = max(0, control.winfo_rootx() - width - 8)
-        y = min(control.winfo_pointery() + 18, control.winfo_screenheight() - height)
-        window.geometry(f"+{x}+{max(0, y)}")
+        position_tooltip(window)
         window.deiconify()
 
     def bind_menu(self, menu):

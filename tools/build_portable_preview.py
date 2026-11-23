@@ -160,6 +160,7 @@ try:
     assert set(app.method_menu.choices) == set(methods_for_device(CPU_DEVICE))
     assert app.methods() == ("liveaction",), app.methods()
     from model_hints import DESCRIPTIONS
+    from unittest.mock import patch
     from app import load_settings
     from language import translate
     last_method = tuple(app.method_menu.choices)[-1]
@@ -187,14 +188,25 @@ try:
         menu.event_generate("<<MenuSelect>>")
         app.model_hints.schedule(last_method)
         app.model_hints.control.after_cancel(app.model_hints.timer)
-        app.model_hints.show()
-        tip, = app.model_hints.window.winfo_children()
+        left, top = root.winfo_vrootx(), root.winfo_vrooty()
+        right = left + root.winfo_vrootwidth()
+        bottom = top + root.winfo_vrootheight()
+        pointer = (left + 80, top + 80) if code == "en" else (right - 1, bottom - 1)
+        with patch.object(tk.Misc, "winfo_pointerxy", return_value=pointer):
+            app.model_hints.show()
+        root.update_idletasks()
+        hint = app.model_hints.window
+        tip, = hint.winfo_children()
         assert tip.cget("text") == DESCRIPTIONS[last_method][int(code == "en")]
+        if code == "en":
+            assert (hint.winfo_rootx(), hint.winfo_rooty()) == (pointer[0] + 14, pointer[1] + 18)
+        else:
+            assert hint.winfo_rootx() + hint.winfo_width() == pointer[0] - 14
+            assert hint.winfo_rooty() + hint.winfo_height() == pointer[1] - 18
         app.model_hints.hide()
         assert app.model_hints.window is None
     from fractions import Fraction
     from types import SimpleNamespace
-    from unittest.mock import patch
     from PIL import Image
     from crop_preview import CropPreview
     from engine import Video
