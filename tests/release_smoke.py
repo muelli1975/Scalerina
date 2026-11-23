@@ -63,7 +63,7 @@ def verify_av(path):
 
 
 with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
-    folder = Path(temp)
+    folder = Path(temp).resolve()
     source = folder / "Mixed videos"
     source.mkdir()
     fixtures(source)
@@ -92,6 +92,7 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
         root.withdraw()
         try:
             app = gui.App(root)
+            root.deiconify()
             assert app.methods() == ("liveaction",)
             app.device.set(CPU_DEVICE)
             app.height.set("2×")
