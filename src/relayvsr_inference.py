@@ -63,7 +63,12 @@ class StreamingCheckpoint:
         return self.checkpoint.get_slice(self.keys_by_name[name])
 
     def get_tensor(self, name):
-        return self.checkpoint.get_tensor(self.keys_by_name[name])
+        tensor = self.checkpoint.get_tensor(self.keys_by_name[name])
+        if name in {"lq_proj.norm1.weight", "lq_proj.norm2.weight"}:
+            # Comfy stores these as channel vectors. The streaming backend
+            # multiplies them into NCHW activations and expects spatial axes.
+            return tensor.reshape(-1, 1, 1)
+        return tensor
 
 
 def load_backend(source):
