@@ -1,12 +1,15 @@
 """Exercise optional video model setup and export without loading their weights."""
-from pathlib import Path
+from contextlib import nullcontext
+from pathlib import Path, PureWindowsPath
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, sys.argv[1])
 import engine
+import recavsr_inference
 import recavsr_setup
 import setup_backend
 from video_diffusion_config import RECAVSR
@@ -38,6 +41,30 @@ def verify_recavsr_setup(root, cancel):
         setup_backend.install_video_model(RECAVSR, cancel, progress)
     assert calls == ["CUDA", *(filename for filename, *_ in recavsr_setup.WEIGHTS)]
     assert runtime.is_relative_to(root / "_internal")
+
+
+def verify_recavsr_loader_paths():
+    weights = PureWindowsPath(r"C:\Portable Programme\Scalerina\models\recavsr")
+    loader = Mock(return_value=SimpleNamespace(precision="bf16"))
+    runtime = SimpleNamespace(cuda_device_context=lambda device: nullcontext())
+    modules = {
+        "av": SimpleNamespace(open=lambda source: nullcontext()),
+        "torch": SimpleNamespace(no_grad=nullcontext),
+        "recavsr": SimpleNamespace(loader=SimpleNamespace(load=loader),
+                                  session=SimpleNamespace(padded_size=lambda height, width: (height, width))),
+    }
+    writer = Mock(height=240, width=320)
+    with (patch.dict(sys.modules, modules),
+          patch.object(recavsr_inference, "load_runtime", return_value=(runtime, "cuda:0"))):
+        try:
+            recavsr_inference.render(weights.parent, weights, "source.mp4", 12, writer)
+        except RuntimeError as error:
+            assert str(error) == "ReCaVSR requires the INT8 ConvRot transformer."
+        else:
+            raise AssertionError("The mocked BF16 checkpoint must stop the render")
+    loader.assert_called_once_with(str(weights / recavsr_setup.TRANSFORMER),
+                                   str(weights / recavsr_setup.DECODER),
+                                   str(weights / recavsr_setup.PROMPT))
 
 
 def main():
@@ -89,6 +116,7 @@ def main():
         assert not cancel.is_set()
     with TemporaryDirectory(prefix="scalerina ReCaVSR setup ") as folder:
         verify_recavsr_setup(Path(folder), cancel)
+    verify_recavsr_loader_paths()
 
     def pip_output(args, token, report):
         assert token is cancel

@@ -80,11 +80,11 @@ jobs:
           $releaseApi = "repos/$repo/releases/$releaseId"
           $draft = gh api $releaseApi | ConvertFrom-Json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          if (-not $draft.draft -or $draft.tag_name -ne 'v1.0-recavsr-int8-preview') { throw 'Expected the ReCaVSR preview draft' }
+          if (-not $draft.draft -or $draft.name -ne 'Scalerina ReCaVSR INT8 Vorschau') { throw 'Expected the ReCaVSR preview draft' }
           $archive = Get-Item dist/Scalerina_*_Windows_x64*.zip
-          $preview = 'Scalerina_1.0_Windows_x64_ReCaVSR_INT8_Test.zip'
+          $preview = 'Scalerina_1.0_Windows_x64_ReCaVSR_INT8_Test_Pfadfix.zip'
           if ($draft.assets.name -contains $preview) { throw 'The release draft already has a preview package' }
-          $draft = gh api --method PATCH $releaseApi -f "target_commitish=$env:GITHUB_SHA" | ConvertFrom-Json
+          $draft = gh api --method PATCH $releaseApi -f 'tag_name=v1.0-recavsr-int8-preview' -f "target_commitish=$env:GITHUB_SHA" | ConvertFrom-Json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (-not $draft.draft -or $draft.target_commitish -ne $env:GITHUB_SHA) { throw 'The preview draft targets a different revision' }
           $uploadUrl = "https://uploads.github.com/repos/$repo/releases/$releaseId/assets?name=$preview"

@@ -131,8 +131,9 @@ def render(source_root, weights, source, count, writer):
     height, width = session.padded_size(*target_size)
     try:
         with torch.no_grad(), memory.cuda_device_context(device), av.open(str(source)) as container:
-            model = loader.load(weights / recavsr_setup.TRANSFORMER, weights / recavsr_setup.DECODER,
-                                weights / recavsr_setup.PROMPT)
+            model = loader.load(str(weights / recavsr_setup.TRANSFORMER),
+                                str(weights / recavsr_setup.DECODER),
+                                str(weights / recavsr_setup.PROMPT))
             if model.precision != "int8 ConvRot":
                 raise RuntimeError("ReCaVSR requires the INT8 ConvRot transformer.")
             cache = configure_memory(memory, model, height, width, device)
