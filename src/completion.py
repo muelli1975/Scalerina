@@ -12,7 +12,7 @@ from tkinter import messagebox, ttk
 from language import translate
 from theme import APP_BG
 
-NOTHING, CLOSE, SHUTDOWN = CHOICES = ("Nichts tun", "Scalerina schließen", "Computer herunterfahren")
+NOTHING, CLOSE, SHUTDOWN = CHOICES = ("Nichts tun", "Scalerina beenden", "Computer herunterfahren")
 
 
 def request_shutdown():

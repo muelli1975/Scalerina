@@ -11,7 +11,7 @@ ENGLISH = {
     "Der Ordner enthält keine unterstützten Videos.": "The folder contains no supported videos.",
     "Bitte eine vorhandene Videodatei oder einen Ordner auswählen.": "Select an existing video or folder.",
     "Nach dem Export": "After export", "Nichts tun": "Do nothing",
-    "Scalerina schließen": "Close Scalerina", "Computer herunterfahren": "Shut down computer",
+    "Scalerina beenden": "Close Scalerina", "Computer herunterfahren": "Shut down computer",
     "Das Betriebssystem hat das Herunterfahren abgelehnt.": "The operating system declined the shutdown.",
     "Export erfolgreich. Computer wird in {} Sekunden heruntergefahren.":
         "Export complete. The computer will shut down in {} seconds.",

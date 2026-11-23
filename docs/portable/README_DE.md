@@ -34,7 +34,7 @@ Wenn du Scalerina während der Pause schließt, kannst du den Auftrag speichern.
 
 Klicke auf **Ordner …**, um die Videos direkt in einem Ordner nacheinander zu verarbeiten. Unterordner bleiben außen vor. Ohne ausgewählten Ausgabeordner landen die MP4-Dateien im Unterordner `output`. Die Einstellungen gelten für den gesamten Stapel. Scalerina verarbeitet die Videos in voller Länge und zeigt laufende, fertige und fehlgeschlagene Exporte an. Einen ungültigen Eingabefilm überspringt die App.
 
-Unter **Nach dem Export** kannst du Scalerina schließen oder den Computer herunterfahren lassen. Die Auswahl gilt für den nächsten Export. Die Aktion läuft bei vollständigem Erfolg. Beim Herunterfahren kannst du einen 30-Sekunden-Countdown abbrechen.
+Unter **Nach dem Export** kannst du **Scalerina beenden** oder **Computer herunterfahren** auswählen. Die Auswahl gilt für den nächsten Export. Die Aktion läuft bei vollständigem Erfolg. Beim Herunterfahren kannst du einen 30-Sekunden-Countdown abbrechen.
 
 Bei erkannter variabler Eingangsbildrate zeigt Scalerina die Umwandlung in eine konstante Ausgangsbildrate an.
 
