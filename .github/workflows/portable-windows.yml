@@ -24,6 +24,8 @@ jobs:
   portable-preview:
     runs-on: windows-2025
     timeout-minutes: 55
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v6
         with:
@@ -66,8 +68,33 @@ jobs:
           $archive = Get-Item dist/Scalerina_*_Windows_x64*.zip
           python tools/upload_release_package.py $env:RELEASE_TAG $archive.FullName
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Attach the verified ReCaVSR preview to a separate draft
+        if: github.ref == 'refs/heads/codex/recavsr-int8-preview' && inputs.release_tag == ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v1.0-recavsr-int8-preview'
+          $repo = $env:GITHUB_REPOSITORY
+          $filter = '.[] | select(.tag_name == "v1.0-recavsr-int8-preview")'
+          $json = gh api "repos/$repo/releases" --paginate --jq $filter
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($json) {
+            $draft = $json | ConvertFrom-Json
+            if (@($draft).Count -ne 1 -or -not $draft.draft) { throw 'Expected one private preview draft' }
+            gh api --method PATCH "repos/$repo/releases/$($draft.id)" -f "target_commitish=$env:GITHUB_SHA" --silent
+          } else {
+            gh release create $tag --repo $repo --draft --target $env:GITHUB_SHA --title 'Scalerina ReCaVSR INT8 Vorschau' --notes 'Separater Windows-Testbuild mit ReCaVSR INT8 fuer NVIDIA-GPUs.'
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $archive = Get-Item dist/Scalerina_*_Windows_x64*.zip
+          $preview = 'Scalerina_1.0_Windows_x64_ReCaVSR_INT8_Test.zip'
+          Rename-Item -LiteralPath $archive.FullName -NewName $preview
+          python tools/upload_release_package.py $tag (Join-Path $archive.DirectoryName $preview)
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v7
-        if: inputs.release_tag == ''
+        if: inputs.release_tag == '' && github.ref != 'refs/heads/codex/recavsr-int8-preview'
         with:
           path: dist/Scalerina_*_Windows_x64*.zip
           archive: false
