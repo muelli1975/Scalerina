@@ -105,6 +105,16 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
             app = gui.App(root)
             root.deiconify()
             assert app.methods() == ("liveaction",)
+            root.update()
+            info = app.source_info_label
+            one_line = info.winfo_reqheight()
+            description = ("7680 × 4320 · Ausschnitt 6160 × 3890 · 29.970 fps · 00:47:58"
+                           " · HDR · Variable Bildrate → Export mit konstanter Bildrate")
+            app.info.set(description)
+            root.update()
+            assert app.info.get() == description
+            assert info.winfo_height() >= info.winfo_reqheight() > one_line
+            app.info.set("")
             app.device.set(CPU_DEVICE)
             app.height.set("2×")
             app.source.set(str(source))

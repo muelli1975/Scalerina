@@ -262,7 +262,10 @@ class App:
         file_button.pack(side="left", fill="x", expand=True)
         folder_button.pack(side="left", padx=(5, 0), fill="x", expand=True)
         self.controls += [source_entry, file_button, folder_button]
-        ttk.Label(paths, textvariable=self.info, style="Muted.TLabel").grid(row=1, column=1, sticky="w")
+        self.source_info_label = ttk.Label(paths, textvariable=self.info, style="Muted.TLabel",
+                                           width=1, anchor="w", justify="left")
+        self.source_info_label.grid(row=1, column=1, columnspan=2, sticky="ew")
+        self.source_info_label.bind("<Configure>", self.wrap_source_info)
         self.path_row(paths, 2, "Ausgabeordner", self.output, self.pick_output)
 
         opts = ttk.Frame(body)
@@ -586,12 +589,17 @@ class App:
                 data = probe(Path(value).expanduser(), local_cancel, check_timing=True)
                 message = ""
             except (OSError, ValueError, JobError) as exc:
-                message = str(exc).splitlines()[0][:110]
+                message = str(exc).splitlines()[0]
             except Cancelled:
                 return
             if not local_cancel.is_set():
                 self.events.put(("info", value, message, data, local_cancel))
         threading.Thread(target=work, daemon=True).start()
+
+    def wrap_source_info(self, event):
+        width = max(1, event.width - 4)
+        if str(event.widget.cget("wraplength")) != str(width):
+            event.widget.configure(wraplength=width)
 
     def update_source_info(self, source, prepared):
         size = f"{source.width} × {source.height}"
