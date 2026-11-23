@@ -10,6 +10,9 @@ class VideoModel:
     revision: str
     files: tuple[str, ...]
     requirements: tuple[str, ...]
+    cuda: str = "cu128"
+    quantization_source: tuple[str, str] | None = None
+    weights_size: int | None = None
 
 
 VIDEO_MODELS = {
@@ -20,6 +23,16 @@ VIDEO_MODELS = {
          "vae.safetensors", "LICENSE"),
         ("diffsynth==2.1.0", "einops==0.8.2", "imageio-ffmpeg==0.6.0",
          "opencv-python-headless==4.12.0.88", "scipy==1.16.3"),
+    ),
+    "relayvsr": VideoModel(
+        "bbaudio-2025/Comfyui-Relay-VSR", "a9dd62a77c9ba0ab16fd0ed5eb7ecb2297ace5d2",
+        "Comfy-Org/RelayVSR", "202c35eb0a5bb64b7017d5a09ea9acea87b7a081",
+        ("diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors",
+         "vae/relayvsr_flash_vae_x2_fp32.safetensors"),
+        ("numpy==2.4.1", "safetensors==0.7.0", "packaging==26.0", "comfy-kitchen==0.2.41"),
+        cuda="cu130",
+        quantization_source=("Comfy-Org/ComfyUI", "a277b5bf213e8a44fa34817b7770b54f86ef4cea"),
+        weights_size=5_163_295_248 + 127_759_464,
     ),
 }
 

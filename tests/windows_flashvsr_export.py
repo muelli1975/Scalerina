@@ -1,6 +1,7 @@
 """Check the FlashVSR export routing on a Windows runner without a GPU."""
 
 from pathlib import Path
+from itertools import groupby
 import shutil
 import sys
 from tempfile import TemporaryDirectory
@@ -60,6 +61,8 @@ def main():
         video, actual_frames = engine.probe(prepared, token, count=True)
         assert (video.width, video.height) == (int(width), int(height)) == (640, 512)
         assert actual_frames == 12
+        on_line(b"scalerina_flashvsr=loading")
+        on_line(b"scalerina_flashvsr=processing")
         shutil.copyfile(prepared, rendered)
         on_line("Decode segment 1/1 · 3 latent · 12 output frames".encode("utf-8"))
         on_line(b"TinyDecoder complete")
@@ -78,16 +81,20 @@ def main():
             engine.run_job(source, folder / "output", (key,), "4×", .083, .5, cancel,
                            lambda *event: updates.append(event), lambda method: None, results.append)
         assert any(done == 12 and "Ausschnitt wird vorbereitet" in label for done, _, label, *_ in updates)
-        assert any(done == 12 and total == 12 and "MP4 wird erstellt" in label
+        assert any(done == 12 and total == 12 and "MP4 wird kodiert" in label
                    for done, total, label, *_ in updates)
-        assert any(done == total == 12 and label == "FlashVSR+ Turbo (CUDA) · 12 / 12 Frames"
+        assert any(done == total == 12 and label == "FlashVSR+ Turbo (CUDA) · 12 / 12 Frames · Video wird berechnet …"
                    for done, total, label, *_ in updates)
-        assert [update[4] for update in updates if len(update) == 5] == [
+        assert [stage for stage, _ in groupby(update[4] for update in updates)] == [
             "Ausschnitt wird vorbereitet …",
             "Vorbereiteter Ausschnitt wird geprüft …",
+            "CUDA wird gestartet …",
+            "Modell wird geladen …",
+            "Erster Abschnitt wird berechnet …",
+            "Video wird berechnet …",
             "Zwischenvideo wird abgeschlossen …",
             "Zwischenvideo wird geprüft …",
-            "MP4 wird erstellt …",
+            "MP4 wird kodiert …",
             "Tonspur wird hinzugefügt …",
             "Ausgabedatei wird geprüft …",
             "Zwischendateien werden entfernt …",

@@ -501,7 +501,7 @@ def install_video_model(method, cancel, update):
         runtime.mkdir(parents=True)
         try:
             pip = prepare_video_python(python, name, cancel, update)
-            install_video_packages(pip, "https://download.pytorch.org/whl/cu128",
+            install_video_packages(pip, f"https://download.pytorch.org/whl/{config.cuda}",
                                    ("torch==2.10.0", "torchvision==0.25.0"), name,
                                    "PyTorch mit CUDA wird geladen …", cancel, update)
             install_video_packages(pip, "https://pypi.org/simple",
@@ -515,7 +515,16 @@ def install_video_model(method, cancel, update):
             with ZipFile(archive) as package:
                 package.extractall(runtime)
             archive.unlink()
-            if not (source / method).is_dir():
+            if config.quantization_source is not None:
+                dependency, revision = config.quantization_source
+                archive = runtime / "quantization-source.zip"
+                receive(f"https://codeload.github.com/{dependency}/zip/{revision}",
+                        archive, None, cancel, update, False)
+                with ZipFile(archive) as package:
+                    package.extractall(runtime)
+                archive.unlink()
+                (runtime / f"{dependency.rsplit('/', 1)[-1]}-{revision}").rename(runtime / "comfy-source")
+            if not source.is_dir():
                 raise JobError("Im Upstream-Archiv fehlt der Modellcode.")
             update(None, None, f"{name} · Laufzeit wird geprüft …")
             capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
@@ -539,7 +548,7 @@ def pending_downloads(methods, flash_files):
             if not (runtime / "ready").is_file():
                 yield f"{name} · Python- und CUDA-Pakete samt Modellcode", None
             if any(not (weights / filename).is_file() for filename in VIDEO_MODELS[method].files):
-                yield f"{name} · Modellgewichte", None
+                yield f"{name} · Modellgewichte", VIDEO_MODELS[method].weights_size
     if FLASHVSR_TURBO in methods and not flashvsr_runtime_ready():
         yield "FlashVSR+ Turbo · Python- und CUDA-Pakete samt Modellcode", None
     if flash_files:

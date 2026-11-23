@@ -64,7 +64,7 @@ METHODS = {
     "pulse_fast": Method("2× PULSE Fast", "PULSE-Fast-x2", 2),
     "openproteus": Method("2× OpenProteus Compact i2", "OpenProteus-Compact-x2", 2),
     "clearreality": Method("4× ClearRealityV1", "ClearRealityV1-SPAN-x4", 4),
-    "purephoto": Method("4× PurePhoto-SPAN", "PurePhoto-SPAN-x4", 4),
+    "purephoto": Method("4× PurePhoto SPAN", "PurePhoto-SPAN-x4", 4),
     "spankendata": Method("4× SPANkendata", "SPANkendata-x4", 4),
     "nomos": Method("4× Nomos8k SPAN OTF Medium", "Nomos8k-SPAN-OTF-Medium-x4", 4),
     "nomos_strong": Method("4× Nomos8k SPAN OTF Strong", "Nomos8k-SPAN-OTF-Strong-x4", 4),
@@ -73,16 +73,16 @@ METHODS = {
     "nomos_multijpg_ldl": Method("2× NomosUni SPAN MultiJPG LDL", "NomosUni-SPAN-MultiJPG-LDL-x2", 2),
     "nomos_uni": Method("2× NomosUni Compact OTF Medium", "NomosUni-Compact-OTF-Medium-x2", 2),
     "lsdir_c3": Method("4× LSDIR Compact C3", "LSDIR-Compact-C3-x4", 4),
-    "real_general": Method("RealESR General 4× v3", "RealESR-General-v3-x4", 4),
-    "real_wdn": Method("RealESR General WDN 4× v3", "RealESR-General-WDN-v3-x4", 4),
+    "real_general": Method("Real-ESRGAN General 4× v3", "RealESR-General-v3-x4", 4),
+    "real_wdn": Method("Real-ESRGAN General WDN 4× v3", "RealESR-General-WDN-v3-x4", 4),
     "anisd": Method("2× AniSD G6i1 SPAN", "AniSD-SPAN-x2", 2),
 }
 
 if os.name == "nt":
     METHODS[FLASHVSR_TURBO] = Method("FlashVSR+ Turbo", "FlashVSR-Plus-Turbo", 4)
 
-if os.name == "nt":
     METHODS["fastvr"] = Method("FastVR", "FastVR", 4)
+    METHODS["relayvsr"] = Method("RelayVSR 2× INT8", "RelayVSR-x2-INT8", 2)
 
 
 METHODS[LANCZOS] = Method("Lanczos", "Lanczos", 1)
@@ -95,7 +95,7 @@ METHOD_GROUPS = (
     ("Kleine und komprimierte Vorlagen", ("nomos_multijpg_ldl", "nomos_multijpg", "lsdir_c3")),
     ("Detailrekonstruktion", ("nomos_uni", "nerve", "nomos", "nomos_strong")),
     ("Zeichnungen und Anime", ("anisd",)),
-    ("Generative Videorestaurierung", ("fastvr", FLASHVSR_TURBO)),
+    ("Generative Videorestaurierung", ("fastvr", FLASHVSR_TURBO, "relayvsr")),
 )
 
 

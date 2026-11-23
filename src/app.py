@@ -828,6 +828,7 @@ class App:
                                      index if job.batch else None, len(job.sources)))
                     logger.info("Datei %d/%d · %s", index, len(job.sources), path)
                     try:
+                        update(None, None, "Quelldatei wird geprüft …", None, "Quelldatei wird geprüft …")
                         media = inspect_export(path, job.height, job.start, job.duration, self.cancel, framing=job.framing)
                     except (JobError, OSError, ValueError) as exc:
                         if not job.batch:
@@ -922,10 +923,14 @@ class App:
                     if self.paused:
                         self.bar.stop()
                         self.status.set("Export pausiert")
+                        if self.running_method is not None:
+                            self.result_status(self.running_method, "Export pausiert")
                     elif kind == "pause_failed":
                         self.status.set("Der Export konnte nicht pausiert werden.")
                     else:
                         self.status.set("Export wird fortgesetzt …")
+                        if self.running_method is not None:
+                            self.result_status(self.running_method, "Export wird fortgesetzt …")
                     if not self.paused and self.bar.cget("mode") == "indeterminate":
                         self.bar.start(12)
                     self.remaining.set("")
@@ -941,11 +946,14 @@ class App:
                     if kind == "setup_progress":
                         if self.setup_started is None:
                             self.setup_started = time.monotonic()
+                        if self.running_method is not None:
+                            self.result_status(self.running_method, "Einrichtung läuft …")
                     else:
                         seconds = estimate[0] if estimate else None
                         self.remaining.set(f"Restzeit ca. {format_duration(seconds)}" if seconds is not None else "")
-                        if len(estimate) > 1 and self.running_method is not None:
-                            self.result_status(self.running_method, estimate[1])
+                        if self.running_method is not None:
+                            self.result_status(self.running_method,
+                                               estimate[1] if len(estimate) > 1 else "Wird verarbeitet …")
                     if total:
                         self.bar.stop()
                         fraction = min(1, done / total)

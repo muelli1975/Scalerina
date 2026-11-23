@@ -60,3 +60,7 @@ On Windows, NVIDIA is selected on first launch. For the first GPU export, Scaler
 **FastVR (CUDA)** is an additional test method in the NVIDIA menu on Windows. For a fair comparison, use the same short clip and output size as FlashVSR+ Turbo. An output height of 720 pixels is a reasonable starting point.
 
 If the runtime or model weights are missing, Scalerina asks for confirmation before downloading. The status bar shows the current file or setup step. FastVR needs about 10.5 GB of weights in addition to the runtime. FastVR automatically enables its official low-memory mode below 24 GB of VRAM. FastVR sends the processed frames directly to Scalerina's H.264 encoder. The resulting MP4 uses Scalerina's usual audio export path.
+
+## RelayVSR 2× INT8 on Windows
+
+**RelayVSR 2× INT8** is available for testing under “Generative video restoration” in NVIDIA mode. On first use, Scalerina asks before downloading the CUDA runtime and about 5.3 GB of model weights into `models/relayvsr`. It requires a BF16-capable NVIDIA GPU and a recent driver. The model produces a native 2× upscale, which the encoder resizes to the selected target. Run the export directly in Scalerina.

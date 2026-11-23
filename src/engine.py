@@ -304,24 +304,20 @@ def report_frames(update, method, done, total, started, stage="", approximate=Fa
         label += f" · {rate} FPS"
     if stage:
         label += f" · {stage}"
-    update(done, total, label, remaining)
+    update(done, total, label, remaining, stage or "Wird verarbeitet …")
 
 
-def report_flashvsr_stage(update, stage):
-    LOG.info("FlashVSR+ Turbo · %s", stage)
-    update(None, None, f"FlashVSR+ Turbo · {stage}", None, stage)
+def report_export_stage(update, method, stage, *, frames=None):
+    name = METHODS[method].name
+    LOG.info("%s · %s", name, stage)
+    update(frames, frames, f"{name} · {stage}", None, stage)
 
 
-def finish_export(encoded, source, video, start, frames, size, target, cancel, update, method, started,
-                  *, device=GPU_DEVICE):
-    if method == FLASHVSR_TURBO:
-        stage = "Tonspur wird hinzugefügt …" if video.audio else "MP4 wird gespeichert …"
-        report_flashvsr_stage(update, stage)
-    else:
-        report_frames(update, method, frames, frames, started, "MP4 wird gespeichert …", device=device)
+def finish_export(encoded, source, video, start, frames, size, target, cancel, update, method):
+    stage = "Tonspur wird hinzugefügt …" if video.audio else "MP4 wird gespeichert …"
+    report_export_stage(update, method, stage, frames=frames)
     attach_audio(encoded, source, video, start, frames / video.fps, target, cancel)
-    if method == FLASHVSR_TURBO:
-        report_flashvsr_stage(update, "Ausgabedatei wird geprüft …")
+    report_export_stage(update, method, "Ausgabedatei wird geprüft …", frames=frames)
     result = verify_video(target, video, size, frames, cancel)
     if result.audio != video.audio:
         raise JobError("Die Tonspur fehlt in der Ausgabe.")
@@ -431,7 +427,8 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
                     sample_time, sample_frame = export_time(), done
                 previous = done
                 count = max(done, total) if total is not None else None
-                report_frames(update, method, done, count, sample_time, approximate=not native, start_frame=sample_frame)
+                report_frames(update, method, done, count, sample_time, "Video wird berechnet und kodiert …",
+                              approximate=not native, start_frame=sample_frame)
             cancel.wait(0.2)
         check_cancel(cancel)
         recent = progress_log.read_bytes()
@@ -466,7 +463,7 @@ def export_nvenc(source, video, start, duration, size, target, work, cancel, upd
             try:
                 frames = run_nvenc(source, video, start, duration, size, encoded, work, cancel, update, started,
                                    True, method=method, quality=quality, native_size=native_size, passes=passes)
-                finish_export(encoded, source, video, start, frames, size, target, cancel, update, method, started)
+                finish_export(encoded, source, video, start, frames, size, target, cancel, update, method)
                 return frames
             except OnnxProviderError:
                 raise
@@ -477,7 +474,7 @@ def export_nvenc(source, video, start, duration, size, target, work, cancel, upd
                 started = export_time()
         frames = run_nvenc(source, video, start, duration, size, encoded, work, cancel, update, started,
                            False, method=method, quality=quality, native_size=native_size, passes=passes)
-        finish_export(encoded, source, video, start, frames, size, target, cancel, update, method, started)
+        finish_export(encoded, source, video, start, frames, size, target, cancel, update, method)
         return frames
     finally:
         encoded.unlink(missing_ok=True)
@@ -512,7 +509,7 @@ def run_logged_process(args, cancel, log_path, on_line, *, on_poll=None, **optio
     return output
 
 
-def flashvsr_frame_reporter(update, total, stage="", *, approximate=False, method=FLASHVSR_TURBO):
+def frame_reporter(update, method, total, stage, *, approximate=False):
     previous = 0
     sample_time, sample_frame = None, 0
 
@@ -531,8 +528,8 @@ def flashvsr_frame_reporter(update, total, stage="", *, approximate=False, metho
 
 
 def run_flashvsr_ffmpeg(args, cancel, log_path, update, total, stage, *, approximate=False):
-    report_flashvsr_stage(update, stage)
-    report = flashvsr_frame_reporter(update, total, stage, approximate=approximate)
+    report_export_stage(update, FLASHVSR_TURBO, stage)
+    report = frame_reporter(update, FLASHVSR_TURBO, total, stage, approximate=approximate)
 
     def on_line(line):
         match = FFMPEG_FRAMES.fullmatch(line)
@@ -549,27 +546,25 @@ def render_flashvsr_turbo(prepared, rendered, padded_size, work, frames, cancel,
             str(FLASHVSR_RUNTIME), str(MODELS / "flashvsr-plus"), str(prepared), str(rendered),
             *map(str, padded_size), tool("ffmpeg")]
     env = dict(os.environ, TRITON_CACHE_DIR=str(APP_DIR / "models" / "flashvsr-plus" / "triton-cache"))
-    report = flashvsr_frame_reporter(update, frames)
+    report = frame_reporter(update, FLASHVSR_TURBO, frames, "Video wird berechnet …")
     phases = {
-        b"scalerina_flashvsr=loading": "FlashVSR+ Turbo lädt das Modell …",
-        b"scalerina_flashvsr=processing": "FlashVSR+ Turbo berechnet den ersten Abschnitt …",
+        b"scalerina_flashvsr=loading": "Modell wird geladen …",
+        b"scalerina_flashvsr=processing": "Erster Abschnitt wird berechnet …",
+        b"TinyDecoder complete": "Zwischenvideo wird abgeschlossen …",
     }
     done = 0
 
     def on_line(line):
         nonlocal done
-        if line == b"TinyDecoder complete":
-            report_flashvsr_stage(update, "Zwischenvideo wird abgeschlossen …")
-            return
         if line in phases:
-            update(None, None, phases[line])
+            report_export_stage(update, FLASHVSR_TURBO, phases[line])
         # The pinned FlashVSR runner reports frames per decoded segment.
         match = re.fullmatch(rb"Decode segment \d+(?:/\d+)? .+ (\d+) output frames", line)
         if match:
             done = min(frames, done + int(match[1]))
             report(done)
 
-    update(None, None, "FlashVSR+ Turbo startet CUDA …")
+    report_export_stage(update, FLASHVSR_TURBO, "CUDA wird gestartet …")
     output = run_logged_process(args, cancel, work / "flashvsr.log", on_line,
                                 cwd=FLASHVSR_RUNTIME, env=env)
     LOG.info("%s", output.decode("utf-8", "replace").strip())
@@ -588,7 +583,6 @@ def export_flashvsr_turbo(source, video, start, duration, size, target, work, ca
     prepared, rendered, encoded = (work / name for name in ("flashvsr-input.mp4", "flashvsr-render.mp4",
                                                             "flashvsr-encoded.mp4"))
     limit = ["-t", f"{duration:.9f}"] if duration is not None else []
-    started = export_time()
     try:
         run_flashvsr_ffmpeg(
             ("-xerror", "-ss", f"{start:.9f}", "-i", source, *limit, "-map", f"0:{video.stream_index}",
@@ -596,14 +590,14 @@ def export_flashvsr_turbo(source, video, start, duration, size, target, work, ca
             cancel, work / "flashvsr-prepare.log", update, estimated_frames(video, start, duration),
             "Ausschnitt wird vorbereitet …", approximate=True,
         )
-        report_flashvsr_stage(update, "Vorbereiteter Ausschnitt wird geprüft …")
+        report_export_stage(update, FLASHVSR_TURBO, "Vorbereiteter Ausschnitt wird geprüft …")
         _, frames = probe(prepared, cancel, count=True)
         if frames < 1:
             raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
         LOG.info("FlashVSR+ Turbo · Ziel %s · ausgerichtet %d × %d · %d Frames",
                  size, padded_width, padded_height, frames)
         render_flashvsr_turbo(prepared, rendered, (padded_width, padded_height), work, frames, cancel, update)
-        report_flashvsr_stage(update, "Zwischenvideo wird geprüft …")
+        report_export_stage(update, FLASHVSR_TURBO, "Zwischenvideo wird geprüft …")
         result, rendered_frames = probe(rendered, cancel, count=True)
         if rendered_frames != frames or (result.width, result.height) != (padded_width, padded_height):
             raise JobError("FlashVSR+ Turbo hat nicht alle Eingabeframes in der erwarteten Größe ausgegeben.")
@@ -616,11 +610,10 @@ def export_flashvsr_turbo(source, video, start, duration, size, target, work, ca
              "-c:v", "libx264", "-preset", "medium", "-crf", quality, "-profile:v", "high",
              "-colorspace", "bt709", "-color_range", "tv", "-color_primaries", "bt709",
              "-color_trc", "bt709", encoded),
-            cancel, work / "flashvsr-encode.log", update, frames, "MP4 wird erstellt …",
+            cancel, work / "flashvsr-encode.log", update, frames, "MP4 wird kodiert …",
         )
-        finish_export(encoded, source, video, start, frames, size, target, cancel, update,
-                      FLASHVSR_TURBO, started)
-        report_flashvsr_stage(update, "Zwischendateien werden entfernt …")
+        finish_export(encoded, source, video, start, frames, size, target, cancel, update, FLASHVSR_TURBO)
+        report_export_stage(update, FLASHVSR_TURBO, "Zwischendateien werden entfernt …", frames=frames)
         return frames
     finally:
         for path in (prepared, rendered, encoded):
@@ -629,36 +622,42 @@ def export_flashvsr_turbo(source, video, start, duration, size, target, work, ca
 
 def export_video_model(source, video, start, duration, size, target, work, cancel, update, *,
                        method, quality=DEFAULT_QUALITY):
-    started = export_time()
     width, height = size
-    name = model_name(method, GPU_DEVICE)
     with tempfile.TemporaryDirectory(prefix=method + "-", dir=work) as temp:
         folder = Path(temp)
         prepared = folder / "input.mp4"
         worker_output = folder / "render"
         encoded = worker_output / prepared.name
         limit = ["-t", f"{duration:.9f}"] if duration is not None else []
-        update(None, None, f"{name} · Ausschnitt wird vorbereitet …")
+        report_export_stage(update, method, "Ausschnitt wird vorbereitet …")
         filters = decode_filters(video) + (
             ",scale=flags=accurate_rnd:in_color_matrix=bt709:in_range=tv:out_range=pc,format=rgb24"
         )
         capture(ffmpeg("-xerror", "-ss", f"{start:.9f}", "-i", source, *limit,
                        "-map", f"0:{video.stream_index}", "-an", "-vf", filters,
                        "-c:v", "libx264rgb", "-preset", "ultrafast", "-crf", "0", prepared), cancel)
+        report_export_stage(update, method, "Vorbereiteter Ausschnitt wird geprüft …")
         input_video, frames = probe(prepared, cancel, count=True)
         if frames < 1:
             raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
 
         _, _, weights = video_model_paths(APP_DIR, method)
         args = video_worker_command(APP_DIR, ROOT, method, "render", weights, prepared,
-                                    worker_output, input_video.height, width, height, tool("ffmpeg"),
+                                    worker_output, input_video.width, input_video.height, width, height, tool("ffmpeg"),
                                     video.fps_arg, quality)
-        update(None, None, f"{name} · Modell wird geladen …")
-        report = flashvsr_frame_reporter(update, frames, method=method)
+        report_export_stage(update, method, "CUDA wird gestartet …")
+        report = frame_reporter(update, method, frames, "Video wird berechnet und kodiert …")
+        phases = {
+            b"scalerina_stage=loading": "Modell wird geladen …",
+            b"scalerina_stage=processing": "Video wird berechnet …",
+            b"scalerina_stage=encoding": "MP4 wird abgeschlossen …",
+        }
         written = 0
 
         def on_line(line):
             nonlocal written
+            if line in phases:
+                report_export_stage(update, method, phases[line], frames=frames if written == frames else None)
             match = re.fullmatch(rb"scalerina_frames=(\d+)", line)
             if match:
                 written = int(match[1])
@@ -668,7 +667,7 @@ def export_video_model(source, video, start, duration, size, target, work, cance
         LOG.info("%s", output.decode("utf-8", "replace").strip())
         if written != frames or not encoded.is_file():
             raise JobError("Das Modell hat nicht alle Eingabeframes ausgegeben.")
-        finish_export(encoded, source, video, start, frames, size, target, cancel, update, method, started)
+        finish_export(encoded, source, video, start, frames, size, target, cancel, update, method)
         return frames
 
 
@@ -689,15 +688,15 @@ def export_lanczos(source, video, start, duration, size, target, work, cancel, u
         if match:
             done = int(match[1])
             count = max(done, total) if total is not None else None
-            report_frames(update, LANCZOS, done, count, started, approximate=True)
+            report_frames(update, LANCZOS, done, count, started, "MP4 wird kodiert …", approximate=True)
 
-    report_frames(update, LANCZOS, 0, total, started, approximate=True)
+    report_frames(update, LANCZOS, 0, total, started, "MP4 wird kodiert …", approximate=True)
     output = run_logged_process(args, cancel, work / "lanczos.log", on_line)
     counts = FFMPEG_FRAMES.findall(output)
     if not counts or int(counts[-1]) == 0:
         raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
     frames = int(counts[-1])
-    finish_export(encoded, source, video, start, frames, size, target, cancel, update, LANCZOS, started)
+    finish_export(encoded, source, video, start, frames, size, target, cancel, update, LANCZOS)
     return frames
 
 
@@ -731,7 +730,6 @@ def export_cpu(source, video, start, duration, size, target, work, cancel, updat
     report_frames(update, method, 0, total, None, "CPU-Modell wird geladen …", approximate=True,
                   device=CPU_DEVICE)
     LOG.info("MP4 · H.264 High (libx264, CRF %d) · 8 Bit 4:2:0", quality)
-    started = export_time()
     with ExitStack() as stack:
         processes = []
         for stage, args in (("decode", decode), ("onnx-cpu", infer), ("encode", encode)):
@@ -749,6 +747,7 @@ def export_cpu(source, video, start, duration, size, target, work, cancel, updat
         progress = stack.enter_context((work / "onnx-cpu.log").open("rb"))
         tail = b""
         last_done = -1
+        finalizing = False
         sample_time, sample_frame = None, 0
         while any(process.poll() is None for process, _, _ in processes):
             check_cancel(cancel)
@@ -756,13 +755,16 @@ def export_cpu(source, video, start, duration, size, target, work, cancel, updat
             ready = b"model_ready=1" in data
             tail = data[-64:]
             done = max((int(n) for n in FFMPEG_FRAMES.findall(data)), default=0)
-            if done > last_done and (ready or done):
+            if not finalizing and done > last_done and (ready or done):
                 last_done = done
                 if done and sample_time is None:
                     sample_time, sample_frame = export_time(), done
                 count = max(done, total) if total is not None else None
-                report_frames(update, method, done, count, sample_time, "CPU", approximate=True,
+                report_frames(update, method, done, count, sample_time, "Video wird berechnet und kodiert …", approximate=True,
                               start_frame=sample_frame, device=CPU_DEVICE)
+            if not finalizing and processes[1][0].poll() == 0 and processes[2][0].poll() is None:
+                report_export_stage(update, method, "MP4 wird abgeschlossen …", frames=max(0, last_done))
+                finalizing = True
             cancel.wait(0.1)
         check_cancel(cancel)
         # A substantive model error can also make FFmpeg report an empty input.
@@ -779,8 +781,7 @@ def export_cpu(source, video, start, duration, size, target, work, cancel, updat
         frames = int(input_counts[-1])
         if not model_counts or int(model_counts[-1]) != frames:
             raise JobError("Die CPU-Verarbeitung hat nicht alle Eingabeframes ausgegeben.")
-    finish_export(encoded, source, video, start, frames, size, target, cancel, update, method, started,
-                  device=CPU_DEVICE)
+    finish_export(encoded, source, video, start, frames, size, target, cancel, update, method)
     return frames
 
 
@@ -942,8 +943,7 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
                     frames = export_nvenc(source, video, start, duration, size, result, work, cancel, job_update,
                                           method=method, quality=quality, passes=passes,
                                           native_size=size == (video.width * scale, video.height * scale))
-                if method == FLASHVSR_TURBO:
-                    report_flashvsr_stage(update, "Ausgabedatei wird abgelegt …")
+                report_export_stage(update, method, "Ausgabedatei wird abgelegt …", frames=frames)
                 dest = commit_result(result, output, source.stem, method, size[1], passes=passes)
             except (JobError, OSError, ValueError) as exc:
                 LOG.exception("Modell %s", method)

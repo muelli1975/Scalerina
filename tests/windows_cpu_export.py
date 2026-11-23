@@ -39,8 +39,9 @@ def verify_progress():
         for device in (None, CPU_DEVICE):
             options = {"device": device} if device else {}
             report_frames(update, "purephoto", 25, 100, 90, start_frame=5, **options)
-            done, total, label, remaining = update.call_args.args
+            done, total, label, remaining, stage = update.call_args.args
             assert (done, total, remaining) == (25, 100, 37.5), update.call_args
+            assert stage == "Wird verarbeitet …"
             assert "2,0 FPS" in label, label
         report_frames(update, "purephoto", 0, 100, None)
         assert "FPS" not in update.call_args.args[2], update.call_args

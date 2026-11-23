@@ -98,9 +98,9 @@ jobs:
 
           Folder batches, post-export actions, models grouped by use case, Lanczos, and 2× LiveActionV1 SPAN as the first-launch default.
 
-          Die Windows-Ausgabe richtet die Laufzeiten und Gewichte für FastVR und FlashVSR+ Turbo beim ersten Einsatz ein.
+          Die Windows-Ausgabe richtet die Laufzeiten und Gewichte für FastVR, FlashVSR+ Turbo und RelayVSR 2× INT8 beim ersten Einsatz ein.
 
-          On Windows, FastVR and FlashVSR+ Turbo download their required runtimes and weights on first use.
+          On Windows, FastVR, FlashVSR+ Turbo and RelayVSR 2× INT8 download their required runtimes and weights on first use.
 
           SHA-256: `SHA256SUMS.txt`
           NOTES

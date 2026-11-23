@@ -1,4 +1,4 @@
-"""Exercise FastVR setup and export without loading its weights."""
+"""Exercise optional video model setup and export without loading their weights."""
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -13,10 +13,10 @@ from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, Method, methods_for_devic
 
 def main():
     cancel = Event()
-    methods = ("fastvr",)
+    methods = ("fastvr", "relayvsr")
     # Allow the same export smoke test to run with system FFmpeg on Linux.
     for name in methods:
-        METHODS.setdefault(name, Method(name, name, 4))
+        METHODS.setdefault(name, Method(name, name, 2 if name == "relayvsr" else 4))
     assert set(methods) <= set(methods_for_device(GPU_DEVICE))
     assert not set(methods).intersection(methods_for_device(CPU_DEVICE))
     assert "swiftvr" not in METHODS and "swiftvr" not in setup_backend.VIDEO_MODELS
@@ -38,7 +38,8 @@ def main():
         else:
             raise AssertionError("Declining setup must cancel the export")
         install.assert_not_called()
-        assert len(approvals) == 1 and len(approvals[0]) == 2
+        assert len(approvals) == 1 and len(approvals[0]) == 4
+        assert approvals[0][-1][1] == 5_291_054_712
         assert not any(Path(folder).iterdir())
 
         cancel.clear()
@@ -75,9 +76,10 @@ def main():
     assert setup_updates[-1] == (None, None, "FastVR · Pakete werden installiert …")
 
     def mock_worker(app, root, method, command, weights, prepped,
-                    output, input_height, width, height, ffmpeg, fps, quality):
+                    output, input_width, input_height, width, height, ffmpeg, fps, quality):
         assert command == "render" and (width, height) == (320, 240)
-        assert method == "fastvr"
+        assert (input_width, input_height) == (160, 120)
+        assert method in methods
         # Replace only GPU inference. The real worker writer still passes RGB
         # frames directly to FFmpeg and reports its actual frame count.
         return [sys.executable, "-c", """
@@ -120,7 +122,7 @@ assert not list(output.parent.rglob('*.png'))
         with patch.object(engine, "video_worker_command", side_effect=mock_worker):
             engine.run_job(source, work / "output", methods, "2×", .2, .48, cancel,
                            lambda *args: updates.append(args), lambda name: None, results.append)
-        assert len(results) == 1
+        assert len(results) == len(methods)
         for result in results:
             assert result.output, result.error
             video, frames = engine.probe(result.output, cancel, count=True)
