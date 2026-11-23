@@ -13,7 +13,6 @@ class SelectionMenu(tk.Menu):
         super().__init__(parent, **options)
         self.selection = selection
         self.choices = {}
-        self.categories = {}
         self.marked = set()
         self.heading_images = []
         self.heading_directory = None
@@ -76,22 +75,16 @@ class SelectionMenu(tk.Menu):
         self.heading_bitmaps[key] = path
         return path
 
-    def add_category(self, label, submenu):
-        self.add_cascade(label=label, menu=submenu, **self.marker_options)
-        self.categories[submenu] = self, self.index('end')
-
-    def add_choice(self, label, value, command, *, menu, state='normal'):
+    def add_choice(self, label, value, command):
         options = (dict(selectcolor=GOLD_LIGHT) if self.windowing_system == 'win32'
                    else dict(indicatoron=False, **self.marker_options))
-        menu.add_radiobutton(label=label, value=value, variable=self.selection, command=command, state=state,
+        self.add_radiobutton(label=label, value=value, variable=self.selection, command=command,
                              **options)
-        self.choices[value] = menu, menu.index('end')
+        self.choices[value] = self, self.index('end')
 
     def update_marks(self, *_):
         choice = self.choices.get(self.selection.get())
         marked = {choice} if choice and self.windowing_system != 'win32' else set()
-        if choice and choice[0] in self.categories:
-            marked.add(self.categories[choice[0]])
         for menu, index in self.marked - marked:
             menu.entryconfigure(index, image=self.blank)
         for menu, index in marked - self.marked:
@@ -100,9 +93,6 @@ class SelectionMenu(tk.Menu):
 
     def clear_entries(self):
         self.delete(0, 'end')
-        for submenu in self.categories:
-            submenu.destroy()
         self.choices.clear()
-        self.categories.clear()
         self.marked.clear()
         self.heading_images.clear()

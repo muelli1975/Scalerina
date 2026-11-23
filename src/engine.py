@@ -132,14 +132,19 @@ def capture(args, cancel):
 
 
 def variable_frame_timing(path, stream_index, cancel):
-    # Sort packet PTS to remove the decoding order of B-frames. One tick of
-    # variation is normal when a fixed frame interval is rounded to the time base.
+    packet_limit = 150
     data = json.loads(capture([
         tool("ffprobe"), "-v", "error", "-of", "json", "-select_streams", str(stream_index),
-        "-read_intervals", "%+#150", "-show_packets", "-show_entries", "packet=pts", "-i", str(path),
+        "-read_intervals", f"%+#{packet_limit}", "-show_packets", "-show_entries", "packet=pts", "-i", str(path),
     ], cancel))
-    ticks = sorted({int(packet["pts"]) for packet in data.get("packets", ()) if "pts" in packet})
+    packets = data.get("packets", ())
+    ticks = sorted({int(packet["pts"]) for packet in packets if packet.get("pts") not in {None, "N/A"}})
+    # At the end of a bounded read, B-frames may still be missing before the
+    # last PTS. Ignore that boundary before comparing presentation intervals.
+    if len(packets) == packet_limit:
+        ticks = ticks[:-16]
     intervals = [end - start for start, end in zip(ticks, ticks[1:])]
+    # Coarse stream time bases can round a constant frame interval by one tick.
     return bool(intervals) and max(intervals) - min(intervals) > 1
 
 

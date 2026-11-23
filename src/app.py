@@ -165,7 +165,6 @@ class App:
         self.output = tk.StringVar(value=self.settings.get("output", ""))
         saved_device = self.settings.get("device", DEVICES[0])
         self.device = tk.StringVar(value=saved_device if saved_device in DEVICES else DEVICES[0])
-        self.method_labels = {}
         self.method = tk.StringVar(value=self.settings.get("method", DEFAULT_METHOD))
         self.method_display = tk.StringVar()
         self.height = tk.StringVar(value=self.settings.get("height", "1080"))
@@ -280,7 +279,8 @@ class App:
         self.method_menu = SelectionMenu(self.method_button, self.method, tearoff=False,
                                          background=PANEL_BG, foreground=TEXT, activeforeground=BG,
                                          activebackground=LIGHT, disabledforeground=LIGHT)
-        self.method_button.configure(menu=self.method_menu)
+        self.method_button.configure(menu=self.method_menu, takefocus=True)
+        self.model_hints.bind_menu(self.method_menu)
         self.method_button.grid(row=0, column=1, sticky="ew", padx=(0, 16))
         ttk.Label(opts, text="Zielgröße").grid(row=0, column=2, padx=(0, 6))
         height = ttk.Combobox(opts, textvariable=self.height, values=HEIGHTS,
@@ -494,7 +494,6 @@ class App:
         selected = self.method.get()
         device = self.device.get()
         available = set(methods_for_device(device))
-        self.method_labels = {model_name(method, device): method for method in methods_for_device(device)}
         if selected not in available:
             selected = next((method for method in available if selected in
                              (METHODS[method].name, model_name(method, CPU_DEVICE))), DEFAULT_METHOD)
@@ -503,12 +502,9 @@ class App:
             keys = [method for method in methods if method in available]
             if not keys:
                 continue
-            submenu = tk.Menu(self.method_menu, tearoff=False, background=PANEL_BG, foreground=TEXT,
-                              activebackground=LIGHT, activeforeground=BG, disabledforeground=LIGHT)
-            self.method_menu.add_category(translate(category), submenu)
+            self.method_menu.add_heading(translate(category))
             for method in keys:
-                self.method_menu.add_choice(model_name(method, device), method, self.method_changed, menu=submenu)
-            self.model_hints.bind_menu(submenu)
+                self.method_menu.add_choice(model_name(method, device), method, self.method_changed)
         self.method.set(selected)
         self.method_display.set(model_name(selected, device))
         self.method_menu.update_marks()
@@ -633,8 +629,8 @@ class App:
         if self.busy:
             return
         value = self.source.get().strip().strip('"')
-        source = Path(value).expanduser().resolve()
         try:
+            source = Path(value).expanduser().resolve()
             batch = bool(value) and source.is_dir()
             if batch:
                 sources = tuple(sorted(

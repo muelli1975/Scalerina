@@ -1,5 +1,5 @@
 """Exercise folder export, VFR timing and optional finish actions in the extracted app."""
-from errno import EOPNOTSUPP
+from errno import ENOTSUP
 from pathlib import Path
 import shutil
 import subprocess
@@ -67,6 +67,11 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
     source = folder / "Mixed videos"
     source.mkdir()
     fixtures(source)
+    constant = folder / "Constant with B-frames.mp4"
+    ffmpeg("-f", "lavfi", "-i", "testsrc2=s=64x64:r=30000/1001", "-frames:v", 200,
+           "-c:v", "libx264", "-bf", 6, constant)
+    timing = probe(constant, Event(), check_timing=True)
+    assert not timing.variable_fps and timing.native_frames == 200, timing
     assert probe(source / "A variable.mp4", Event(), check_timing=True).variable_fps
     assert not probe(source / "C normal.mp4", Event(), check_timing=True).variable_fps
 
@@ -76,7 +81,7 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
         (target / "Test_01_LiveActionV1-SPAN-x2_128p.mp4").write_bytes(b"keep")
         payload = folder / "payload"
         payload.write_bytes(b"complete data")
-        with patch("engine.os.link", side_effect=OSError(EOPNOTSUPP, "hard links unavailable")):
+        with patch("engine.os.link", side_effect=OSError(ENOTSUP, "hard links unavailable")):
             result = commit_result(payload, target, "Test", "liveaction", 128)
         assert result.read_bytes() == b"complete data"
         assert (target / "Test_01_LiveActionV1-SPAN-x2_128p.mp4").read_bytes() == b"keep"

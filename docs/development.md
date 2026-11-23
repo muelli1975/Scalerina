@@ -8,7 +8,7 @@
 
 ## CPU export
 
-The CPU path uses FFmpeg for decoding and encoding and the ONNX Runtime CPU provider for the model. It shares the aspect and crop controls, output naming, audio muxing and export verification with the NVIDIA path. The initial CI workflow checks a synthetic moving clip with audio and the pinned PurePhoto SPAN 4× model.
+The CPU path uses FFmpeg for decoding and encoding and the ONNX Runtime CPU provider for the model. It shares the aspect and crop controls, output naming, audio muxing and export verification with the NVIDIA path. The source-level Windows check uses a synthetic moving clip with audio. The release workflow also exercises every bundled CPU model after extraction, including a second pass where supported.
 
 ## H.264 quality settings
 
@@ -25,4 +25,8 @@ Spare Cores measured 15.2 MB at x264 CRF 18 and 16.7 MB at NVENC P4 CQ 22, with 
 
 ## Packaging
 
-GitHub Actions builds the portable Windows archive from the application code, packaged Python/Tk, pinned FFmpeg, and a pinned revision of the private model-assets branch. The model assets include the 22 original VideoUpscale ONNX files and the two FP32 exports of Helaman’s NomosUni SPAN MultiJPG 4× checkpoint. The builder checks each file's size and SHA-256, then verifies single-pass and two-pass CPU exports for each of the twelve models in an extracted copy.
+GitHub Actions builds Windows x64, Ubuntu 24.04 x64 and Apple Silicon macOS 15+ from the same commit. The Windows GUI uses PyInstaller in onedir, windowed mode. Linux and macOS bundle the pinned Python runtime and compile FFmpeg with x264 from pinned sources.
+
+Every package contains both portable guides. The build verifies the model sizes and SHA-256 hashes, checks native startup, and exercises fresh and saved settings. The extracted release smoke test checks mixed folder inputs, VFR audio alignment and completion handling. It intercepts the shutdown command. The optional FlashVSR+ Turbo package additionally exercises the bundled CPU-side CUDA runtime checks and a mocked inference export. The hosted jobs have no NVIDIA GPU.
+
+The final workflow creates one release draft for the verified ZIP and TAR.GZ files and their SHA-256 checksums.

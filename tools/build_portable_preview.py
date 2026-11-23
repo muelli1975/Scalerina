@@ -151,8 +151,7 @@ root.withdraw()
 try:
     app = App(root)
     assert app.device.get() == GPU_DEVICE, app.device.get()
-    assert set(app.method_labels.values()) == set(methods_for_device(GPU_DEVICE)), app.method_labels
-    assert set(app.method_menu.choices) == set(app.method_labels.values())
+    assert set(app.method_menu.choices) == set(methods_for_device(GPU_DEVICE))
     assert app.methods() == ("liveaction",), app.methods()
     assert app.full.get()
     assert app.start.get() == "00:00:00", app.start.get()
@@ -162,13 +161,12 @@ try:
     app.cut_state()
     assert str(app.length_entry.cget("state")) == "normal"
     app.device.set(CPU_DEVICE)
-    assert set(app.method_labels.values()) == set(methods_for_device(CPU_DEVICE)), app.method_labels
-    assert set(app.method_menu.choices) == set(app.method_labels.values())
+    assert set(app.method_menu.choices) == set(methods_for_device(CPU_DEVICE))
     assert app.methods() == ("liveaction",), app.methods()
     from model_hints import DESCRIPTIONS
     from app import load_settings
     from language import translate
-    last_method = tuple(app.method_labels.values())[-1]
+    last_method = tuple(app.method_menu.choices)[-1]
     assert set(METHODS) <= set(DESCRIPTIONS)
     assert ("flashvsr_turbo" in METHODS) == (str(sys.argv[1]) == "True")
     app.quality.set("Hoch")
@@ -189,7 +187,7 @@ try:
         menu.activate(item)
         menu.event_generate("<<MenuSelect>>")
         app.model_hints.schedule(last_method)
-        root.after_cancel(app.model_hints.timer)
+        app.model_hints.control.after_cancel(app.model_hints.timer)
         app.model_hints.show()
         tip, = app.model_hints.window.winfo_children()
         assert tip.cget("text") == DESCRIPTIONS[last_method][int(code == "en")]
@@ -254,6 +252,9 @@ finally:
 """, str(includes_turbo)], cwd=application, check=True)
     subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "release_smoke.py"),
                     str(application)], cwd=application, check=True)
+
+    subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_video_diffusion_export.py"),
+                    str(internal)], cwd=application, check=True)
 
     turbo = internal / "flashvsr-plus"
     assert turbo.is_dir() == includes_turbo
