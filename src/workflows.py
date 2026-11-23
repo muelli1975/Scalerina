@@ -82,7 +82,6 @@ if os.name == "nt":
     METHODS[FLASHVSR_TURBO] = Method("FlashVSR+ Turbo", "FlashVSR-Plus-Turbo", 4)
 
     METHODS["fastvr"] = Method("FastVR", "FastVR", 4)
-    METHODS["relayvsr"] = Method("RelayVSR 2× INT8", "RelayVSR-x2-INT8", 2)
 
 
 METHODS[LANCZOS] = Method("Lanczos", "Lanczos", 1)
@@ -95,7 +94,7 @@ METHOD_GROUPS = (
     ("Kleine und komprimierte Vorlagen", ("nomos_multijpg_ldl", "nomos_multijpg", "lsdir_c3")),
     ("Detailrekonstruktion", ("nomos_uni", "nerve", "nomos", "nomos_strong")),
     ("Zeichnungen und Anime", ("anisd",)),
-    ("Generative Videorestaurierung", ("fastvr", FLASHVSR_TURBO, "relayvsr")),
+    ("Generative Videorestaurierung", ("fastvr", FLASHVSR_TURBO)),
 )
 
 

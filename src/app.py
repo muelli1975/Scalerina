@@ -283,7 +283,7 @@ class App:
         self.source_info_label = ttk.Label(paths, textvariable=self.info, style="Muted.TLabel",
                                            width=1, anchor="w", justify="left")
         self.source_info_label.grid(row=1, column=1, columnspan=2, sticky="ew")
-        self.source_info_label.bind("<Configure>", self.wrap_source_info)
+        self.source_info_label.bind("<Configure>", self.wrap_label)
         self.path_row(paths, 2, "Ausgabeordner", self.output, self.pick_output)
 
         opts = ttk.Frame(body)
@@ -372,8 +372,11 @@ class App:
         status = ttk.Frame(body)
         status.grid(row=5, column=0, sticky="ew", pady=(8, 5))
         status.columnconfigure(0, weight=1)
-        ttk.Label(status, textvariable=self.status, style="Gold.TLabel", width=1).grid(row=0, column=0, sticky="ew")
-        ttk.Label(status, textvariable=self.remaining, style="Muted.TLabel").grid(row=0, column=1, sticky="e")
+        self.status_label = ttk.Label(status, textvariable=self.status, style="Gold.TLabel",
+                                      width=1, anchor="w", justify="left")
+        self.status_label.grid(row=0, column=0, sticky="ew", padx=(0, 12))
+        self.status_label.bind("<Configure>", self.wrap_label)
+        ttk.Label(status, textvariable=self.remaining, style="Muted.TLabel").grid(row=0, column=1, sticky="ne")
         self.bar = ttk.Progressbar(body, mode="determinate", maximum=100)
         self.bar.grid(row=6, column=0, sticky="ew")
 
@@ -620,7 +623,7 @@ class App:
                 self.events.put(("info", value, message, data, local_cancel))
         threading.Thread(target=work, daemon=True).start()
 
-    def wrap_source_info(self, event):
+    def wrap_label(self, event):
         width = max(1, event.width - 4)
         if str(event.widget.cget("wraplength")) != str(width):
             event.widget.configure(wraplength=width)

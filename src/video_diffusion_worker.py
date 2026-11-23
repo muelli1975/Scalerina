@@ -81,7 +81,7 @@ class StreamingVideoWriter:
 
 def main():
     command, method, repository, *args = sys.argv[1:]
-    if method not in ("fastvr", "relayvsr"):
+    if method != "fastvr":
         raise ValueError(f"Unknown video model: {method}")
     sys.path.insert(0, repository)
     if command == "download":
@@ -102,14 +102,7 @@ def main():
                             token=False, tqdm_class=DownloadProgress)
         return
 
-    if method == "relayvsr":
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
-        from relayvsr_inference import load_backend, render
-
-        backend = load_backend(Path(repository))
-        if command == "check":
-            return
-    elif command == "check":
+    if command == "check":
         from importlib import import_module
 
         import_module("fastvr.inference.runner")
@@ -124,11 +117,6 @@ def main():
         raise RuntimeError("A CUDA-capable NVIDIA GPU with native BF16 support is required")
     print("\nscalerina_stage=loading", flush=True)
     encoder = dict(ffmpeg=ffmpeg, fps=fps, width=int(width), height=int(height), quality=quality)
-    if method == "relayvsr":
-        output = Path(folder) / Path(source).name
-        writer = StreamingVideoWriter(output, None, None, **encoder)
-        render(backend, Path(weights), source, int(input_width), int(input_height), writer)
-        return
     from fastvr.infer import main as infer
     from fastvr.inference import streaming
 

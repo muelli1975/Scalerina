@@ -515,15 +515,6 @@ def install_video_model(method, cancel, update):
             with ZipFile(archive) as package:
                 package.extractall(runtime)
             archive.unlink()
-            if config.quantization_source is not None:
-                dependency, revision = config.quantization_source
-                archive = runtime / "quantization-source.zip"
-                receive(f"https://codeload.github.com/{dependency}/zip/{revision}",
-                        archive, None, cancel, update, False)
-                with ZipFile(archive) as package:
-                    package.extractall(runtime)
-                archive.unlink()
-                (runtime / f"{dependency.rsplit('/', 1)[-1]}-{revision}").rename(runtime / "comfy-source")
             if not source.is_dir():
                 raise JobError("Im Upstream-Archiv fehlt der Modellcode.")
             update(None, None, f"{name} · Laufzeit wird geprüft …")
@@ -548,7 +539,7 @@ def pending_downloads(methods, flash_files):
             if not (runtime / "ready").is_file():
                 yield f"{name} · Python- und CUDA-Pakete samt Modellcode", None
             if any(not (weights / filename).is_file() for filename in VIDEO_MODELS[method].files):
-                yield f"{name} · Modellgewichte", VIDEO_MODELS[method].weights_size
+                yield f"{name} · Modellgewichte", None
     if FLASHVSR_TURBO in methods and not flashvsr_runtime_ready():
         yield "FlashVSR+ Turbo · Python- und CUDA-Pakete samt Modellcode", None
     if flash_files:

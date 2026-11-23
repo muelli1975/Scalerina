@@ -73,6 +73,26 @@ def verify_av(path):
     assert abs(len(samples) / 16000 - len(frames) / fps) <= 1 / fps + 0.05
 
 
+def verify_progress_layout(root, app):
+    root.update()
+    window_size = root.winfo_width(), root.winfo_height()
+    label = app.status_label
+    remaining, = label.master.grid_slaves(row=0, column=1)
+    line_height = label.winfo_reqheight()
+    initial_status = app.status.original
+    app.status.set("Video 123 von 456 · 2× NomosUni Compact OTF Medium (TensorRT) · "
+                   "Video wird berechnet und kodiert … · 7542 / 24324 Frames · 23,4 FPS")
+    app.remaining.set("Restzeit ca. 01:23:45")
+    root.update()
+    assert label.winfo_height() >= label.winfo_reqheight() > line_height
+    assert int(label.cget("wraplength")) <= label.winfo_width()
+    assert label.winfo_x() + label.winfo_width() < remaining.winfo_x()
+    assert remaining.winfo_width() == remaining.winfo_reqwidth()
+    assert (root.winfo_width(), root.winfo_height()) == window_size
+    app.status.set(initial_status)
+    app.remaining.set("")
+
+
 def verify_pause_and_restart(folder, example):
     inputs = folder / "Pause inputs"
     inputs.mkdir()
@@ -106,6 +126,7 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
     with patch.object(gui, "SETTINGS", folder / "pause-settings.json"):
         root = tk.Tk()
         app = gui.App(root)
+        verify_progress_layout(root, app)
         app.device.set(CPU_DEVICE)
         app.height.set("2×")
         app.source.set(str(inputs))

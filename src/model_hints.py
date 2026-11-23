@@ -11,9 +11,6 @@ DESCRIPTIONS = {
     "fastvr": (
         "Video-Restaurierung mit zeitlichem Kontext. Wählt den speichersparenden Modus bei weniger als 24 GB Grafikspeicher automatisch. Beim ersten Export werden CUDA-Laufzeit und rund 10,5 GB Gewichte geladen.",
         "Temporal video restoration with low-memory mode selected automatically below 24 GB of VRAM. The first export downloads the CUDA runtime and about 10.5 GB of model weights."),
-    "relayvsr": (
-        "Experimentelles Videomodell mit zeitlichem Kontext und nativer 2×-Vergrößerung. Benötigt eine NVIDIA-GPU. Beim ersten Export werden die Laufzeit und rund 5,3 GB Modellgewichte geladen.",
-        "Experimental model for temporal video restoration with native 2× upscaling. Requires an NVIDIA GPU. The first export downloads the runtime and approximately 5.3 GB of weights."),
     # https://github.com/OpenImagingLab/FlashVSR_Plus
     "flashvsr_turbo": (
         "Experimentelles Videomodell mit zeitlichem Kontext. Benötigt eine NVIDIA-GPU. Beim ersten Export lädt Scalerina die CUDA-Laufzeit und rund 7 GB Modellgewichte.",

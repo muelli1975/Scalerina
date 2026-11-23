@@ -13,10 +13,9 @@ from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, Method, methods_for_devic
 
 def main():
     cancel = Event()
-    methods = ("fastvr", "relayvsr")
+    methods = ("fastvr",)
     # Allow the same export smoke test to run with system FFmpeg on Linux.
-    for name in methods:
-        METHODS.setdefault(name, Method(name, name, 2 if name == "relayvsr" else 4))
+    METHODS.setdefault("fastvr", Method("FastVR", "FastVR", 4))
     assert set(methods) <= set(methods_for_device(GPU_DEVICE))
     assert not set(methods).intersection(methods_for_device(CPU_DEVICE))
     assert "swiftvr" not in METHODS and "swiftvr" not in setup_backend.VIDEO_MODELS
@@ -38,8 +37,8 @@ def main():
         else:
             raise AssertionError("Declining setup must cancel the export")
         install.assert_not_called()
-        assert len(approvals) == 1 and len(approvals[0]) == 4
-        assert approvals[0][-1][1] == 5_291_054_712
+        assert approvals == [(("FastVR · Python- und CUDA-Pakete samt Modellcode", None),
+                              ("FastVR · Modellgewichte", None))]
         assert not any(Path(folder).iterdir())
 
         cancel.clear()

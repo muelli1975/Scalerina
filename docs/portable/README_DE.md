@@ -62,6 +62,3 @@ Unter Windows ist beim ersten Start NVIDIA vorausgewählt. Beim ersten GPU-Expor
 
 Fehlen Laufzeit oder Modellgewichte, fragt Scalerina vor dem Download nach. Die Statusanzeige zeigt, welche Dateien gerade geladen werden und welchen Schritt der Einrichtung Scalerina ausführt. FastVR lädt rund 10,5 GB Gewichte zusätzlich zur Laufzeit. FastVR schaltet den offiziellen Low-Memory-Modus bei weniger als 24 GB Grafikspeicher automatisch ein. FastVR gibt die berechneten Bilder direkt an Scalerinas H.264-Encoder weiter. Die fertige MP4 enthält die Tonspur gemäß der üblichen Scalerina-Exportlogik.
 
-## RelayVSR 2× INT8 unter Windows
-
-**RelayVSR 2× INT8** steht als Testverfahren unter „Generative Videorestaurierung“ im NVIDIA-Modus. Beim ersten Einsatz fragt Scalerina nach und lädt die CUDA-Laufzeit und rund 5,3 GB Modellgewichte in `models/relayvsr`. Das Verfahren benötigt eine BF16-fähige NVIDIA-GPU und einen aktuellen Treiber. Es berechnet eine native 2×-Vergrößerung und passt das Ergebnis beim Kodieren an die gewählte Zielgröße an. Der Export läuft direkt in Scalerina.
