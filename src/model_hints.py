@@ -22,6 +22,10 @@ DESCRIPTIONS = {
     "purephoto": (
         "Für Amateur- und Profifotos, besonders für Haare und Tierfell. Auch kleine Fotos können gelingen. Als Richtwert nennt der Autor je nach Motiv etwa 300 Pixel an der kürzeren Seite.",
         "For amateur and professional photos, especially hair and fur. Small photos can also work. The author suggests roughly 300 pixels on the shorter side, depending on the subject."),
+    # https://openmodeldb.info/models/4x-SPANkendata
+    "spankendata": (
+        "4×-Modell für saubere, niedrig aufgelöste Vorlagen. Der Autor hat es als Ausgangsmodell für weiteres Training entwickelt.",
+        "4× model for clean, low-resolution sources. The author developed it as a starting point for further training."),
     # https://openmodeldb.info/models/4x-Nomos8k-span-otf-medium
     "nomos": (
         "Vor allem für Fotos mit Qualitätsverlusten. Medium ist die mittlere der drei Varianten und korrigiert zurückhaltender als Strong.",

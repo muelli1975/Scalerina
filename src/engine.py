@@ -1,6 +1,7 @@
 """Local video exports with NVEncC or CPU ONNX Runtime and FFmpeg."""
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
+from errno import EACCES, ENOSYS, ENOTSUP, EPERM, EXDEV
 from fractions import Fraction
 from hashlib import sha256
 import json
@@ -66,6 +67,7 @@ class Video:
     matrix: str | None = None
     color_range: str | None = None
     geometry: FrameGeometry | None = None
+    variable_fps: bool = False
 
     @property
     def fps_arg(self):
@@ -129,7 +131,19 @@ def capture(args, cancel):
             raise
 
 
-def probe(path, cancel, count=False):
+def variable_frame_timing(path, stream_index, cancel):
+    # Sort packet PTS to remove the decoding order of B-frames. One tick of
+    # variation is normal when a fixed frame interval is rounded to the time base.
+    data = json.loads(capture([
+        tool("ffprobe"), "-v", "error", "-of", "json", "-select_streams", str(stream_index),
+        "-read_intervals", "%+#150", "-show_packets", "-show_entries", "packet=pts", "-i", str(path),
+    ], cancel))
+    ticks = sorted({int(packet["pts"]) for packet in data.get("packets", ()) if "pts" in packet})
+    intervals = [end - start for start, end in zip(ticks, ticks[1:])]
+    return bool(intervals) and max(intervals) - min(intervals) > 1
+
+
+def probe(path, cancel, count=False, *, check_timing=False):
     cmd = [tool("ffprobe"), "-v", "error", "-of", "json", "-show_streams", "-show_format"]
     if count:
         cmd += ["-count_packets"]
@@ -183,15 +197,17 @@ def probe(path, cancel, count=False):
                 native_frames = native_count
         except (KeyError, TypeError, ValueError, ZeroDivisionError):
             pass
+    variable_fps = check_timing and variable_frame_timing(path, video["index"], cancel)
     video_info = Video(
         even(width), even(height), fps, duration, video["index"],
         any(s.get("codec_type") == "audio" for s in streams),
         video.get("color_transfer") in {"smpte2084", "arib-std-b67"}
         or any("DOVI" in s.get("side_data_type", "") for s in video.get("side_data_list", [])),
         video.get("field_order") in {"tt", "bb", "tb", "bt"},
-        native_frames,
+        None if variable_fps else native_frames,
         video.get("color_space"),
         video.get("color_range"),
+        variable_fps=variable_fps,
     )
     return (video_info, int(video.get("nb_read_packets", 0))) if count else video_info
 
@@ -754,8 +770,22 @@ def commit_result(temp, output, source_stem, method, height, *, passes=1):
             if WINDOWS:
                 temp.rename(target)
             else:
-                os.link(temp, target)
-                temp.unlink()
+                try:
+                    os.link(temp, target)
+                except OSError as exc:
+                    if exc.errno not in {EACCES, ENOSYS, ENOTSUP, EPERM, EXDEV}:
+                        raise
+                    # Reserve the name separately on filesystems without hard links.
+                    # Both paths already live on the output filesystem.
+                    with target.open("xb"):
+                        pass
+                    try:
+                        temp.replace(target)
+                    except BaseException:
+                        target.unlink(missing_ok=True)
+                        raise
+                else:
+                    temp.unlink()
             return target
         except FileExistsError:
             number += 1
@@ -772,8 +802,8 @@ def output_size(video, height):
         height = video.height * scale
         width = even(height * ratio)
         if width > 4096 or height > 4096:
-            raise JobError(f"{choice} ergibt {width} × {height} px. H.264 mit NVENC unterstützt "
-                           "höchstens 4096 × 4096 px. Bitte eine kleinere Zielgröße wählen.")
+            raise JobError(f"{choice} ergibt {width} × {height} px. Scalerina gibt bis zu "
+                           "4096 px je Seite aus. Bitte eine kleinere Zielgröße wählen.")
     else:
         if not isinstance(height, int):
             raise JobError("Bitte eine gültige Zielgröße auswählen.")
@@ -798,9 +828,9 @@ def inspect_export(source, height, start, duration, cancel, *, framing=None):
     if start < 0 or not math.isfinite(start) or (duration is not None and
        (duration <= 0 or not math.isfinite(duration))):
         raise JobError("Startzeit und Länge des Ausschnitts prüfen.")
-    video = probe(source, cancel)
+    video = probe(source, cancel, check_timing=True)
     if video.hdr or video.interlaced:
-        raise JobError("Diese Testversion verarbeitet progressive SDR-Videos. HDR und Halbbildmaterial bitte vorab umwandeln.")
+        raise JobError("Scalerina verarbeitet progressive SDR-Videos. HDR und Halbbildmaterial bitte vorab umwandeln.")
     if video.duration is not None and start >= video.duration:
         raise JobError("Die Startzeit liegt hinter dem Videoende.")
     video = prepare_video(video, framing)
@@ -824,6 +854,8 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
         raise JobError("Bitte ein gültiges Verarbeitungsgerät auswählen.")
     video, size = media or inspect_export(source, height, start, duration, cancel, framing=framing)
     size = output_size(video, height)
+    if video.variable_fps:
+        LOG.info("Variable Eingangsbildrate · konstante Ausgabe mit %s fps", video.fps_arg)
     if video.geometry:
         LOG.info("Seitenverhältnis %s · vorbereitet %d × %d px · Beschnitt %s",
                  video.geometry.ratio, video.width, video.height, video.geometry.crop or "ohne")

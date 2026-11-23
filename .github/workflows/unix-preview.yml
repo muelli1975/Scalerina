@@ -1,8 +1,9 @@
-name: Portable CPU preview for Linux and macOS
+name: Portable CPU builds for Linux and macOS
 on:
   pull_request:
     paths: ['src/**', 'tools/**', 'tests/**', 'docs/portable/**', '.github/workflows/unix-preview.yml']
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -61,16 +62,16 @@ jobs:
           "$py" -I -B tests/portable_guides.py "$root"
           if [[ "$RUNNER_OS" == macOS ]]; then
             "$py" -I -B tests/unix_preview.py "$root"
+            "$py" -I -B tests/release_smoke.py "$root"
           else
             xvfb-run -a "$py" -I -B tests/unix_preview.py "$root"
+            xvfb-run -a "$py" -I -B tests/release_smoke.py "$root"
           fi
           models=$("$py" -B -c 'import sys; sys.path.insert(0,sys.argv[1]); from workflows import METHODS; print(" ".join(METHODS))' "$root/_internal")
           "$py" -I -B tests/windows_cpu_export.py "$root/_internal" --two-pass $models
       - uses: actions/upload-artifact@v7
         with:
-          path: |
-            dist/*.tar.gz
-            dist/*.zip
+          path: dist/Scalerina_*
           archive: false
           if-no-files-found: error
           retention-days: 30

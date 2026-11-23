@@ -1,0 +1,80 @@
+name: Build Scalerina 1.0
+on:
+  push:
+    branches: ['codex/scalerina-1.0']
+  workflow_dispatch:
+
+concurrency:
+  group: scalerina-1-0-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    uses: ./.github/workflows/portable-windows.yml
+    with:
+      flashvsr_turbo: false
+
+  windows-turbo:
+    uses: ./.github/workflows/portable-windows.yml
+    with:
+      flashvsr_turbo: true
+
+  unix:
+    uses: ./.github/workflows/unix-preview.yml
+
+  release-draft:
+    needs: [windows, windows-turbo, unix]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: Scalerina_1.0_*
+          path: packages
+          merge-multiple: true
+      - name: Check all release packages
+        working-directory: packages
+        run: |
+          set -euo pipefail
+          for file in Scalerina_1.0_Windows_x64.zip Scalerina_1.0_Windows_x64_FlashVSR_Turbo.zip             Scalerina_1.0_macOS_AppleSilicon.zip Scalerina_1.0_Linux_x64.tar.gz; do
+            test -s "$file"
+          done
+          sha256sum Scalerina_1.0_* > SHA256SUMS.txt
+          turbo=Scalerina_1.0_Windows_x64_FlashVSR_Turbo.zip
+          if (( $(stat -c '%s' "$turbo") >= 2147483648 )); then
+            split -b 1900M -d --numeric-suffixes=1 -a 3 "$turbo" "$turbo."
+            reconstructed=$(cat "$turbo".??? | sha256sum | cut -d' ' -f1)
+            test "$reconstructed" = "$(sha256sum "$turbo" | cut -d' ' -f1)"
+            sha256sum "$turbo".??? >> SHA256SUMS.txt
+            rm "$turbo"
+          fi
+          cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Attach all verified packages to the release draft
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          tag=v1.0
+          if existing=$(gh release view "$tag" --repo "$repo" --json isDraft,targetCommitish); then
+            jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha' <<<"$existing"
+          else
+            cat > notes.md <<'NOTES'
+          **Scalerina 1.0**
+
+          Portable packages for Windows x64, Ubuntu 24.04 x64 and Apple Silicon macOS 15+. Both German and English guides are in each package.
+
+          Ordnerstapel, Abschlussaktionen, nach Einsatzgebiet gruppierte Modelle und LiveActionV1 SPAN 2× als Vorgabe beim ersten Start.
+          Folder batches, post-export actions, models grouped by use case, and LiveActionV1 SPAN 2× as the first-launch default.
+
+          Windows: the optional FlashVSR+ Turbo edition includes the matching CUDA runtime. If its ZIP is provided in numbered parts, download every part to the same folder. In Windows Command Prompt, reassemble them with `copy /b Scalerina_1.0_Windows_x64_FlashVSR_Turbo.zip.001+Scalerina_1.0_Windows_x64_FlashVSR_Turbo.zip.002 Scalerina_1.0_Windows_x64_FlashVSR_Turbo.zip`, then extract the ZIP. SHA-256 checksums are listed in `SHA256SUMS.txt`.
+          NOTES
+            gh release create "$tag" --repo "$repo" --target "$GITHUB_SHA" --draft --title 'Scalerina 1.0' --notes-file notes.md
+          fi
+          gh release upload "$tag" Scalerina_1.0_* SHA256SUMS.txt --repo "$repo" --clobber
+          gh release view "$tag" --repo "$repo" --json url,assets --jq '{url,files:[.assets[].name]}'

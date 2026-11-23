@@ -1,5 +1,7 @@
 """Build and smoke-test the portable Windows preview."""
 import hashlib
+import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,8 +15,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS, tar_command
+from version import VERSION
 
 UPSTREAM_MODEL_URLS = {
+    "spankendata": (
+        "https://raw.githubusercontent.com/terrainer/AI-Upscaling-Models/"
+        "dfffba6fcf4f36479605e3922435263ef23b2238/4xSPANkendata/4xSPANkendata_fp32.onnx"
+    ),
     "nerve": (
         "https://huggingface.co/Phips/NERVE/resolve/"
         "81bcc4d03fd384682d45896bfc846239bee9df2c/onnx/"
@@ -28,9 +35,9 @@ UPSTREAM_MODEL_URLS = {
 
 INPUTS = ROOT / "build" / "preview-inputs"
 DIST = ROOT / "dist"
-ARCHIVE = "Scalerina_0.1_Windows_x64_Portable_Test"
+ARCHIVE = f"Scalerina_{VERSION}_Windows_x64"
 TURBO_STAGE = ROOT / "build" / "flashvsr-plus"
-TURBO_ARCHIVE = "Scalerina_0.1_Windows_x64_FlashVSR_Turbo_Test"
+TURBO_ARCHIVE = f"Scalerina_{VERSION}_Windows_x64_FlashVSR_Turbo"
 DEPENDENCIES = (
     "numpy==2.4.1",
     "onnxruntime==1.32.0",
@@ -116,7 +123,7 @@ def bundle_python(target):
                     "--target", str(target / "Lib" / "site-packages"), *DEPENDENCIES], check=True)
 
 
-def verify_archive(archive, extracted):
+def verify_archive(archive, extracted, *, includes_turbo):
     with ZipFile(archive) as content:
         invalid = content.testzip()
         if invalid is not None:
@@ -134,8 +141,6 @@ def verify_archive(archive, extracted):
 import sys
 from pathlib import Path
 import tkinter as tk
-from time import monotonic, sleep
-from tkinter import ttk
 
 sys.path.insert(0, str(Path.cwd() / "_internal"))
 from app import App
@@ -147,28 +152,25 @@ try:
     app = App(root)
     assert app.device.get() == GPU_DEVICE, app.device.get()
     assert set(app.method_labels.values()) == set(methods_for_device(GPU_DEVICE)), app.method_labels
-    assert app.method_combo["values"] == tuple(app.method_labels)
-    assert int(app.method_combo["height"]) == len(app.method_labels)
-    assert app.methods() == ("purephoto",), app.methods()
-    assert not app.full.get()
+    assert set(app.method_menu.choices) == set(app.method_labels.values())
+    assert app.methods() == ("liveaction",), app.methods()
+    assert app.full.get()
     assert app.start.get() == "00:00:00", app.start.get()
     assert app.length.get() == "00:00:10", app.length.get()
+    assert str(app.length_entry.cget("state")) == "disabled"
+    app.full.set(False)
+    app.cut_state()
     assert str(app.length_entry.cget("state")) == "normal"
     app.device.set(CPU_DEVICE)
     assert set(app.method_labels.values()) == set(methods_for_device(CPU_DEVICE)), app.method_labels
-    assert app.method_combo["values"] == tuple(app.method_labels)
-    assert int(app.method_combo["height"]) == len(app.method_labels)
-    assert app.methods() == ("purephoto",), app.methods()
-    combo = app.method_combo
-    popup = root.tk.call("ttk::combobox::PopdownWindow", str(combo))
-    root.tk.call("ttk::combobox::ConfigureListbox", str(combo))
-    scrollbar = f"{popup}.f.sb"
-    assert not root.tk.call("winfo", "manager", scrollbar)
+    assert set(app.method_menu.choices) == set(app.method_labels.values())
+    assert app.methods() == ("liveaction",), app.methods()
     from model_hints import DESCRIPTIONS
     from app import load_settings
     from language import translate
     last_method = tuple(app.method_labels.values())[-1]
     assert set(METHODS) <= set(DESCRIPTIONS)
+    assert ("flashvsr_turbo" in METHODS) == (str(sys.argv[1]) == "True")
     app.quality.set("Hoch")
     app.aspect.set("4:3")
     app.adjustment.set("Beschneiden")
@@ -182,25 +184,16 @@ try:
         assert app.choices[0].display.get() == quality
         assert app.crop_rect == (160, 120, 12, 6)
         assert app.current_framing().mode == "Beschneiden"
-        assert app.methods() == ("purephoto",)
-        root.deiconify()
-        root.update()
-        root.tk.call("ttk::combobox::Post", str(combo))
-        listing = f"{popup}.f.l"
-        assert not int(root.tk.call("winfo", "ismapped", scrollbar))
-        root.update()
-        bounds = root.tk.call(listing, "bbox", "end")
-        assert len(bounds) == 4, bounds
-        root.tk.call("event", "generate", listing, "<Motion>", "-x", 5, "-y", int(bounds[1]) + 2)
-        deadline = monotonic() + 3
-        while app.model_hints.window is None and monotonic() < deadline:
-            root.update()
-            sleep(0.03)
-        assert app.model_hints.key == last_method
+        assert app.methods() == ("liveaction",)
+        menu, item = app.method_menu.choices[last_method]
+        menu.activate(item)
+        menu.event_generate("<<MenuSelect>>")
+        app.model_hints.schedule(last_method)
+        root.after_cancel(app.model_hints.timer)
+        app.model_hints.show()
         tip, = app.model_hints.window.winfo_children()
         assert tip.cget("text") == DESCRIPTIONS[last_method][int(code == "en")]
-        root.tk.call("ttk::combobox::Unpost", str(combo))
-        root.update()
+        app.model_hints.hide()
         assert app.model_hints.window is None
     from fractions import Fraction
     from types import SimpleNamespace
@@ -258,11 +251,16 @@ try:
     print("Packaged GUI verified model hints, DE/EN switching, export selections and test clip.")
 finally:
     root.destroy()
-"""], cwd=application, check=True)
-
+""", str(includes_turbo)], cwd=application, check=True)
+    subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "release_smoke.py"),
+                    str(application)], cwd=application, check=True)
 
     turbo = internal / "flashvsr-plus"
-    if turbo.is_dir():
+    assert turbo.is_dir() == includes_turbo
+    manifest = json.loads((internal / "portable_preview.json").read_text(encoding="utf-8"))
+    assert manifest == {"version": VERSION, "revision": os.environ.get("GITHUB_SHA", ""),
+                        "flashvsr_turbo": includes_turbo}
+    if includes_turbo:
         subprocess.run([str(turbo / "runtime" / "python.exe"), "-E", "-s", "-X", "utf8",
                         "-m", "inference.run_stream", "--help"], cwd=turbo, check=True)
         subprocess.run([str(python), "-I", str(ROOT / "tests" / "windows_flashvsr_export.py"),
@@ -299,7 +297,7 @@ print("Packed Turbo runtime, preset and lossless RGB writer verified.")
 
 def main():
     if sys.platform != "win32" or sys.version_info[:2] != (3, 12):
-        raise RuntimeError("The preview is built on Windows with CPython 3.12")
+        raise RuntimeError("Use Windows with CPython 3.12 to build Scalerina")
     DIST.mkdir(exist_ok=True)
     with TemporaryDirectory(prefix="scalerina-stage-", dir=ROOT / "build") as folder:
         stage = Path(folder)
@@ -307,8 +305,10 @@ def main():
         internal = app / "_internal"
         shutil.copytree(ROOT / "src", internal, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         shutil.copytree(ROOT / "licenses", internal / "licenses")
-        (internal / "portable_preview.json").write_text("{}\n", encoding="utf-8")
         includes_turbo = TURBO_STAGE.is_dir()
+        manifest = {"version": VERSION, "revision": os.environ.get("GITHUB_SHA", ""),
+                    "flashvsr_turbo": includes_turbo}
+        (internal / "portable_preview.json").write_text(json.dumps(manifest) + "\n", encoding="utf-8")
         if includes_turbo:
             TURBO_STAGE.replace(internal / "flashvsr-plus")
         bundle_models(internal)
@@ -328,10 +328,6 @@ def main():
         for name in ("README_DE.md", "README_EN.md"):
             shutil.copy2(ROOT / "docs" / "portable" / name, app / name)
         if includes_turbo:
-            subprocess.run([sys.executable, str(ROOT / "tests" / "portable_guides.py"), str(app)], check=True)
-            packaged_python = internal / "runtime" / "python" / "python.exe"
-            subprocess.run([str(packaged_python), "-I", str(ROOT / "tests" / "windows_flashvsr_export.py"),
-                            str(internal)], cwd=app, check=True)
             archive = DIST / (TURBO_ARCHIVE + ".zip")
             with ZipFile(archive, "w", ZIP_DEFLATED, compresslevel=1) as zipped:
                 for path in app.rglob("*"):
@@ -340,7 +336,7 @@ def main():
         else:
             archive = Path(shutil.make_archive(str(DIST / ARCHIVE), "zip", stage, app.name))
     with TemporaryDirectory(prefix="Scalerina ZIP Test ", dir=ROOT / "build") as folder:
-        verify_archive(archive, Path(folder))
+        verify_archive(archive, Path(folder), includes_turbo=includes_turbo)
     print(f"{archive.name} | {archive.stat().st_size} bytes | SHA-256 {sha256(archive)}")
 
 

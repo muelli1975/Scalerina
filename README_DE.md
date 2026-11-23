@@ -1,19 +1,15 @@
-# Scalerina
+# Scalerina 1.0
 
-[English](README.md) · [Entwicklungsstand](docs/development.md)
+[English](README_EN.md) · [Portable Bedienung](docs/portable/README_DE.md)
 
-Scalerina ist eine portable Windows-App zum lokalen Hochskalieren von Videos mit KI. Die App exportiert progressives SDR-Material als H.264-MP4. Zielgröße, Seitenverhältnis, Beschnitt mit Vorschau und kurzer Testausschnitt sind einstellbar.
+Scalerina vergrößert Videos mit KI und exportiert progressives SDR-Material als H.264-MP4. Verarbeite eine Datei oder einen ganzen Ordner und wähle Modell, Zielgröße und Seitenverhältnis. Für Einzelvideos stehen Beschnittvorschau und Testausschnitte zur Verfügung.
 
-## Entwicklungsstand
+| System | Verarbeitung |
+|---|---|
+| Windows x64 | CPU oder NVIDIA mit TensorRT und NVEncC |
+| Ubuntu 24.04 x64 | CPU |
+| macOS ab 15, Apple Silicon | CPU |
 
-Die Testversion bietet zwölf Upscaler auf CPU und NVIDIA an. Auf NVIDIA verwendet Scalerina TensorRT mit NVEncC.
+Bild und Ton bleiben auf deinem Rechner. Die CPU-Verarbeitung mit ONNX Runtime funktioniert offline. Für NVIDIA-Verfahren lädt Scalerina die zusätzlichen Laufzeiten und Gewichte bei Bedarf.
 
-Der CPU-Export nutzt ONNX Runtime. Die [Entwicklungsnotizen](docs/development.md) beschreiben den Prüfumfang.
-
-## Verarbeitung
-
-Bild und Ton werden lokal verarbeitet. Beim ersten NVIDIA-Export richtet die App die TensorRT-Laufzeit ein. GitHub Actions prüft den CPU-Export mit einem automatisch erzeugten Testvideo.
-
-## Modelle und Laufzeiten
-
-Die [Drittanbieterhinweise](licenses/) dokumentieren Herkunft und Lizenzbedingungen der Modelle, Laufzeiten und übernommenen Komponenten.
+[Entwicklungsnotizen](docs/development.md) · [Drittanbieterlizenzen](licenses/)

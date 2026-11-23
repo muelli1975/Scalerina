@@ -1,4 +1,4 @@
-name: Portable Windows preview
+name: Portable Windows build
 
 on:
   pull_request:
@@ -12,6 +12,11 @@ on:
       - 'tools/build_portable_preview.py'
       - 'tools/prepare_flashvsr_turbo.py'
       - 'tests/windows_flashvsr_export.py'
+  workflow_call:
+    inputs:
+      flashvsr_turbo:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       flashvsr_turbo:
@@ -25,7 +30,7 @@ permissions:
 jobs:
   portable-preview:
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 55
     env:
       FLASHVSR_PREVIEW: ${{ github.head_ref == 'codex/flashvsr-turbo-scalerina' || inputs.flashvsr_turbo == true }}
     steps:
@@ -73,7 +78,7 @@ jobs:
           python tools/build_portable_preview.py
       - name: Record the verified ZIP checksum
         run: |
-          $archive = Get-Item dist/Scalerina_0.1_Windows_x64*Test.zip
+          $archive = Get-Item dist/Scalerina_*_Windows_x64*.zip
           if (@($archive).Count -ne 1) { throw 'Expected one ZIP' }
           $sha256 = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           "| Package | Bytes | SHA-256 |" >> $env:GITHUB_STEP_SUMMARY
@@ -81,7 +86,7 @@ jobs:
           "| $($archive.Name) | $($archive.Length) | $sha256 |" >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/Scalerina_0.1_Windows_x64*Test.zip
+          path: dist/Scalerina_*_Windows_x64*.zip
           archive: false
           if-no-files-found: error
           retention-days: 30

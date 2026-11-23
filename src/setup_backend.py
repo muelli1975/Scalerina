@@ -23,7 +23,7 @@ from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, FLASHVSR_RUNTIME, FLASHV
                        NOMOS_MODEL, NOMOS_MULTIJPG_LDL_MODEL, NOMOS_MULTIJPG_MODEL,
                        NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL, PULSE_FAST_MODEL,
-                       PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL)
+                       PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL, SPANKENDATA_MODEL)
 from video_diffusion_config import VIDEO_MODELS, video_model_paths, video_worker_command
 
 DOWNLOADS = APP_DIR / "downloads"
@@ -61,6 +61,8 @@ ONNX_WEIGHTS = {
     # Original ONNX release, including the author's RGB output clamp.
     "purephoto": Weight(PUREPHOTO_MODEL, 1717409,
                        "c682871242f6b95775a824b6d17515ca0edf2768bed3c462e5daf093d91787d1"),
+    "spankendata": Weight(SPANKENDATA_MODEL, 1718947,
+                         "7478c40953a5902efd785ef1fe8e07a8bb7e7ee9b1977273550813ceefae6348"),
     # Use the bundled export of the original FP32 checkpoint. The public
     # "fp32" ONNX variant contains weights rounded to half precision.
     "nomos": Weight(NOMOS_MODEL, 1718944,

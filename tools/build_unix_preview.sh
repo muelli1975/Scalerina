@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+version=$(PYTHONPATH="$PWD/src" python3 -Bc 'from version import VERSION; print(VERSION)')
 root="$PWD/dist/Scalerina"
 case "$(uname -s):$(uname -m)" in
     Linux:x86_64) platform=x86_64-unknown-linux-gnu; checksum=6a9e62dad033790aef722dbd370e0ce76ce17b73627ba3ae679f537049350b39 ;;
@@ -10,7 +11,7 @@ internal="$root/_internal"
 mkdir -p "$internal/tools" "$internal/runtime" "$internal/licenses"
 cp src/*.py "$internal/"
 cp -R src/assets licenses "$internal/"
-printf '{}\n' > "$internal/portable_preview.json"
+printf '{"version":"%s","revision":"%s","flashvsr_turbo":false}\n' "$version" "${GITHUB_SHA:-}" > "$internal/portable_preview.json"
 curl --fail --location --retry 3 "https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.12.16%2B20261110-${platform}-install_only_stripped.tar.gz" -o build/python.tar.gz
 printf '%s  %s\n' "$checksum" build/python.tar.gz | shasum -a 256 -c -
 tar -xzf build/python.tar.gz -C "$internal/runtime"
@@ -33,9 +34,9 @@ if [[ $(uname -s) == Darwin ]]; then
     mkdir -p "$bundle/MacOS" "$bundle/Resources"
     printf '%s\n' '#!/bin/bash' 'exec "$(dirname -- "$0")/../../../Start.sh"' > "$bundle/MacOS/Scalerina"
     chmod +x "$bundle/MacOS/Scalerina"
-    "$py" -I -c 'import plistlib,sys; from pathlib import Path; from PIL import Image; p=Path(sys.argv[1]); (p/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable="Scalerina",CFBundleName="Scalerina",CFBundleIdentifier="com.github.muelli1975.scalerina",CFBundlePackageType="APPL",CFBundleIconFile="Scalerina.icns",CFBundleShortVersionString="0.1",LSMinimumSystemVersion="15.0"))); Image.open("src/assets/scalerina.ico").save(p/"Resources/Scalerina.icns")' "$bundle"
+    "$py" -I -c 'import plistlib,sys; from pathlib import Path; from PIL import Image; p=Path(sys.argv[1]); (p/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable="Scalerina",CFBundleName="Scalerina",CFBundleIdentifier="com.github.muelli1975.scalerina",CFBundlePackageType="APPL",CFBundleIconFile="Scalerina.icns",CFBundleShortVersionString=sys.argv[2],LSMinimumSystemVersion="15.0"))); Image.open("src/assets/scalerina.ico").save(p/"Resources/Scalerina.icns")' "$bundle" "$version"
     codesign --force --sign - "$root/Scalerina.app"
-    ditto -c -k --keepParent "$root" dist/Scalerina_0.1_macOS_AppleSilicon_Test.zip
+    ditto -c -k --keepParent "$root" "dist/Scalerina_${version}_macOS_AppleSilicon.zip"
 else
-    tar -czf dist/Scalerina_0.1_Linux_x64_Test.tar.gz -C dist Scalerina
+    tar -czf "dist/Scalerina_${version}_Linux_x64.tar.gz" -C dist Scalerina
 fi

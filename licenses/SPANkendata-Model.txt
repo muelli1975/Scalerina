@@ -1,0 +1,7 @@
+4× SPANkendata by Crustaceous D (terrainer)
+Licensed under Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Source: https://github.com/terrainer/AI-Upscaling-Models/tree/dfffba6fcf4f36479605e3922435263ef23b2238/4xSPANkendata
+This package redistributes the original FP32 ONNX file without modification.
+SHA-256: 7478c40953a5902efd785ef1fe8e07a8bb7e7ee9b1977273550813ceefae6348

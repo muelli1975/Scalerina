@@ -1,4 +1,5 @@
 """Scalerina desktop application."""
+from dataclasses import replace as replace_result
 from datetime import datetime
 import json
 import logging
@@ -14,19 +15,25 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
+from completion import CHOICES, Completion
 from engine import (APP_DIR, ROOT, Cancelled, DEFAULT_QUALITY, JobError, ModelResult, QUALITY_LEVELS,
-                    inspect_export, output_size, prepare_video, probe, run_job, second_pass_available)
+                    check_cancel, inspect_export, output_size, prepare_video, probe, run_job, second_pass_available)
 from framing import ADJUSTMENTS, ASPECT_CHOICES, Framing, parse_ratio
 from crop_preview import CropPreview
 from language import ChoiceLabels, DisplayText, LANGUAGES, set_language, static_labels, translate
 from model_hints import ModelHints
+from selection_menu import SelectionMenu
 from setup_backend import provision
 from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, MUTED, PANEL_BG, TEXT,
                    apply_theme, checkbox, set_control_state)
 from titlebar import install_tk_titlebars
-from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, methods_for_device, model_name
+from version import VERSION
+from workflows import (CPU_DEVICE, GPU_DEVICE, METHODS, METHOD_GROUPS, NVENC_ONNX_TWO_PASS_MODELS,
+                       methods_for_device, model_name)
 
-VERSION = "0.1"
+DEFAULT_METHOD = "liveaction"
+VIDEO_EXTENSIONS = (".mp4", ".mkv", ".mov", ".m4v", ".avi", ".wmv", ".asf", ".webm",
+                    ".m2ts", ".mts", ".mpg", ".mpeg")
 DEVICES = (GPU_DEVICE, CPU_DEVICE) if os.name == "nt" else (CPU_DEVICE,)
 HEIGHTS = ("2×", "4×", "720", "1080", "1440", "2160")
 SETTINGS = APP_DIR / "settings.json"
@@ -150,17 +157,17 @@ class App:
         self.log_folder = APP_DIR / "logs"
         self.export_log = None
         self.setup_started = None
+        self.batch_progress = None
+        self.completion = Completion(self)
         self.settings = load_settings()
         self.language = set_language(self.settings.get("language"))
         self.source = tk.StringVar()
         self.output = tk.StringVar(value=self.settings.get("output", ""))
-        preview = (ROOT / "portable_preview.json").is_file()
         saved_device = self.settings.get("device", DEVICES[0])
         self.device = tk.StringVar(value=saved_device if saved_device in DEVICES else DEVICES[0])
         self.method_labels = {}
-        self.default_method = "purephoto" if preview else next(iter(METHODS))
-        saved_method = self.settings.get("method", METHODS[self.default_method].name)
-        self.method = tk.StringVar(value=saved_method)
+        self.method = tk.StringVar(value=self.settings.get("method", DEFAULT_METHOD))
+        self.method_display = tk.StringVar()
         self.height = tk.StringVar(value=self.settings.get("height", "1080"))
         if self.height.get() not in HEIGHTS:
             self.height.set("1080")
@@ -171,7 +178,7 @@ class App:
                                              if value == saved_quality), next(iter(QUALITY_LEVELS))))
         self.start = tk.StringVar(value="00:00:00")
         self.length = tk.StringVar(value="00:00:10")
-        self.full = tk.BooleanVar(value=False)
+        self.full = tk.BooleanVar(value=True)
         self.second_pass = tk.BooleanVar(value=False)
         saved_aspect = self.settings.get("aspect", ASPECT_CHOICES[0])
         self.aspect = tk.StringVar(value=saved_aspect if saved_aspect in ASPECT_CHOICES else ASPECT_CHOICES[0])
@@ -182,7 +189,6 @@ class App:
         self.status = DisplayText(value="Bereit")
         self.remaining = DisplayText(value="")
         self.controls = []
-        self.edition = "Portable Testversion" if preview else "Testversion"
         family = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
         tkfont.nametofont("TkDefaultFont", root=root).configure(family=family, size=10)
         style = apply_theme(root)
@@ -191,10 +197,9 @@ class App:
         self.build()
         self.static_labels = static_labels(self.root)
         self.refresh_language()
-        self.update_methods()
         self.source.trace_add("write", self.source_changed)
         self.device.trace_add("write", self.update_methods)
-        self.method.trace_add("write", self.update_second_pass_state)
+        self.method.trace_add("write", self.method_changed)
         self.height.trace_add("write", self.update_second_pass_state)
         self.aspect.trace_add("write", self.aspect_changed)
         self.custom_aspect.trace_add("write", self.aspect_changed)
@@ -251,7 +256,18 @@ class App:
         paths = ttk.Frame(body)
         paths.grid(row=1, column=0, sticky="ew")
         paths.columnconfigure(1, weight=1)
-        self.path_row(paths, 0, "Videodatei", self.source, self.pick_source, self.inspect)
+        ttk.Label(paths, text="Quelle").grid(row=0, column=0, sticky="w", padx=(0, 10))
+        source_entry = ttk.Entry(paths, textvariable=self.source)
+        source_entry.grid(row=0, column=1, sticky="ew", pady=4)
+        source_entry.bind("<Return>", self.inspect)
+        source_entry.bind("<FocusOut>", self.inspect)
+        source_buttons = ttk.Frame(paths)
+        source_buttons.grid(row=0, column=2, padx=(7, 0), sticky="ew")
+        file_button = ttk.Button(source_buttons, text="Datei …", command=self.pick_source)
+        folder_button = ttk.Button(source_buttons, text="Ordner …", command=self.pick_folder)
+        file_button.pack(side="left", fill="x", expand=True)
+        folder_button.pack(side="left", padx=(5, 0), fill="x", expand=True)
+        self.controls += [source_entry, file_button, folder_button]
         ttk.Label(paths, textvariable=self.info, style="Muted.TLabel").grid(row=1, column=1, sticky="w")
         self.path_row(paths, 2, "Ausgabeordner", self.output, self.pick_output)
 
@@ -259,11 +275,13 @@ class App:
         opts.grid(row=2, column=0, sticky="ew", pady=(10, 0))
         opts.columnconfigure(1, weight=1)
         ttk.Label(opts, text="Verfahren").grid(row=0, column=0, sticky="w", padx=(0, 13))
-        self.method_combo = ttk.Combobox(opts, textvariable=self.method, state="readonly")
-        self.model_hints = ModelHints(self.method_combo, lambda: self.method_labels.get(self.method.get()),
-                                      lambda: self.language)
-        self.model_hints.bind_combobox(lambda: tuple(self.method_labels.values()))
-        self.method_combo.grid(row=0, column=1, sticky="ew", padx=(0, 16))
+        self.method_button = ttk.Menubutton(opts, textvariable=self.method_display)
+        self.model_hints = ModelHints(self.method_button, self.method.get, lambda: self.language)
+        self.method_menu = SelectionMenu(self.method_button, self.method, tearoff=False,
+                                         background=PANEL_BG, foreground=TEXT, activeforeground=BG,
+                                         activebackground=LIGHT, disabledforeground=LIGHT)
+        self.method_button.configure(menu=self.method_menu)
+        self.method_button.grid(row=0, column=1, sticky="ew", padx=(0, 16))
         ttk.Label(opts, text="Zielgröße").grid(row=0, column=2, padx=(0, 6))
         height = ttk.Combobox(opts, textvariable=self.height, values=HEIGHTS,
                               state="readonly", width=7)
@@ -272,7 +290,7 @@ class App:
         ttk.Label(opts, textvariable=self.height_unit, width=2).grid(row=0, column=4, padx=(6, 0))
         self.height.trace_add("write", self.update_height_unit)
         self.update_height_unit()
-        self.controls += [self.method_combo, height]
+        self.controls += [self.method_button, height]
         ttk.Label(opts, text="Videoqualität").grid(row=1, column=0, sticky="w", padx=(0, 13), pady=(7, 0))
         quality_row = ttk.Frame(opts)
         quality_row.grid(row=1, column=1, columnspan=4, sticky="ew", pady=(7, 0))
@@ -318,9 +336,9 @@ class App:
         ttk.Label(cut, text="Länge").pack(side="left", padx=(0, 5))
         self.length_entry = ttk.Entry(cut, textvariable=self.length, width=11)
         self.length_entry.pack(side="left", padx=(0, 14))
-        full = checkbox(cut, "Ganzes Video", variable=self.full, command=self.cut_state)
-        full.pack(side="left")
-        self.controls += [self.start_entry, self.length_entry, full]
+        self.full_box = checkbox(cut, "Ganzes Video", variable=self.full, command=self.cut_state)
+        self.full_box.pack(side="left")
+        self.controls += [self.start_entry, self.length_entry, self.full_box]
         ttk.Label(cut, text="MP4 · H.264", style="Muted.TLabel").pack(side="right")
 
         self.results = ttk.Treeview(body, columns=("model", "time", "out"), show="headings", height=3)
@@ -345,6 +363,11 @@ class App:
 
         footer = ttk.Frame(body)
         footer.grid(row=7, column=0, sticky="ew", pady=(10, 0))
+        ttk.Label(footer, text="Nach dem Export").pack(side="left", padx=(0, 8))
+        completion = ttk.Combobox(footer, state="readonly", width=25)
+        completion.pack(side="left")
+        self.choices += (ChoiceLabels(completion, self.completion.choice, CHOICES),)
+        self.controls.append(completion)
         self.export_button = ttk.Button(footer, text="Start", command=self.start_export, style="Primary.TButton")
         self.export_button.pack(side="right")
         self.cancel_button = ttk.Button(footer, text="Abbrechen", command=self.stop, state="disabled")
@@ -357,7 +380,7 @@ class App:
         self.persist()
 
     def refresh_language(self):
-        self.root.title(f"Scalerina {VERSION} · {translate(self.edition)}")
+        self.root.title(f"Scalerina {VERSION}")
         for widget, text in self.static_labels:
             widget.configure(text=translate(text))
         for choices in self.choices:
@@ -368,6 +391,7 @@ class App:
             self.results.set(item, "out", translate(label))
         for field in (self.info, self.status, self.remaining):
             field.refresh()
+        self.update_methods()
         self.model_hints.hide()
         for tip in (self.device_tip, self.second_pass_tip, self.aspect_tip, self.adjust_tip):
             tip.hide()
@@ -385,7 +409,8 @@ class App:
         self.probe_cancel.set()
         self.source_video = self.probed_source = None
         self.crop_rect = None
-        self.info.set("")
+        self.info.set("Ordnerstapel · Alle Videos im Ordner" if self.source_is_folder() else "")
+        self.cut_state()
         self.update_second_pass_state()
 
     def aspect_changed(self, *_):
@@ -449,7 +474,7 @@ class App:
 
     def update_second_pass_state(self, *_):
         self.update_framing_controls()
-        available = False
+        available = (self.source_is_folder() and self.method.get() in NVENC_ONNX_TWO_PASS_MODELS)
         if (self.source_video is not None
                 and self.probed_source == self.source.get().strip().strip('"')):
             video = self.source_video
@@ -467,18 +492,31 @@ class App:
 
     def update_methods(self, *_):
         selected = self.method.get()
-        key = self.method_labels.get(selected, selected)
         device = self.device.get()
-        self.method_labels = {
-            model_name(method, device): method for method in methods_for_device(device)
-        }
-        self.method_combo.configure(values=tuple(self.method_labels), height=len(self.method_labels))
-        labels = {method: name for name, method in self.method_labels.items()}
-        if key not in labels:
-            key = next((method for method, item in METHODS.items()
-                        if selected in (item.name, model_name(method, CPU_DEVICE)) and method in labels),
-                       self.default_method)
-        self.method.set(labels[key])
+        available = set(methods_for_device(device))
+        self.method_labels = {model_name(method, device): method for method in methods_for_device(device)}
+        if selected not in available:
+            selected = next((method for method in available if selected in
+                             (METHODS[method].name, model_name(method, CPU_DEVICE))), DEFAULT_METHOD)
+        self.method_menu.clear_entries()
+        for category, methods in METHOD_GROUPS:
+            keys = [method for method in methods if method in available]
+            if not keys:
+                continue
+            submenu = tk.Menu(self.method_menu, tearoff=False, background=PANEL_BG, foreground=TEXT,
+                              activebackground=LIGHT, activeforeground=BG, disabledforeground=LIGHT)
+            self.method_menu.add_category(translate(category), submenu)
+            for method in keys:
+                self.method_menu.add_choice(model_name(method, device), method, self.method_changed, menu=submenu)
+            self.model_hints.bind_menu(submenu)
+        self.method.set(selected)
+        self.method_display.set(model_name(selected, device))
+        self.method_menu.update_marks()
+
+    def method_changed(self, *_):
+        self.model_hints.hide()
+        self.method_display.set(model_name(self.method.get(), self.device.get()))
+        self.update_second_pass_state()
 
     def persist(self):
         data = {
@@ -495,17 +533,32 @@ class App:
             temp.replace(SETTINGS)
         except OSError:
             self.status.set("Einstellungen konnten nicht gespeichert werden.")
+            return False
+        return True
 
     def pick_source(self):
         value = filedialog.askopenfilename(
             parent=self.root, title=translate("Videodatei öffnen"),
             initialdir=self.settings.get("input_folder") or str(Path.home()),
-            filetypes=[("Videos", "*.mp4 *.mkv *.mov *.m4v *.avi *.wmv *.asf *.webm *.m2ts *.mts *.mpg *.mpeg"), (translate("Alle Dateien"), "*.*")],
+            filetypes=[("Videos", " ".join(f"*{ext}" for ext in VIDEO_EXTENSIONS)), (translate("Alle Dateien"), "*.*")],
         )
         if value:
             self.source.set(value)
             self.settings["input_folder"] = str(Path(value).parent)
             self.inspect()
+
+    def pick_folder(self):
+        value = filedialog.askdirectory(
+            parent=self.root, title=translate("Videoordner wählen"),
+            initialdir=self.settings.get("input_folder") or str(Path.home()), mustexist=True,
+        )
+        if value:
+            self.settings["input_folder"] = value
+            self.source.set(value)
+
+    def source_is_folder(self):
+        value = self.source.get().strip().strip('"')
+        return bool(value) and Path(value).expanduser().is_dir()
 
     def pick_output(self):
         value = filedialog.askdirectory(parent=self.root, title=translate("Ausgabeordner wählen"),
@@ -514,7 +567,7 @@ class App:
             self.output.set(value)
 
     def methods(self):
-        return (self.method_labels[self.method.get()],)
+        return (self.method.get(),)
 
     def clear_selection(self, event):
         event.widget.selection_clear()
@@ -528,7 +581,7 @@ class App:
 
     def inspect(self, _event=None):
         value = self.source.get().strip().strip('"')
-        if self.busy or not value:
+        if self.busy or not value or self.source_is_folder():
             return
         self.probe_cancel.set()
         local_cancel = self.probe_cancel = threading.Event()
@@ -537,7 +590,7 @@ class App:
         def work():
             data = None
             try:
-                data = probe(Path(value), local_cancel)
+                data = probe(Path(value).expanduser(), local_cancel, check_timing=True)
                 message = ""
             except (OSError, ValueError, JobError) as exc:
                 message = str(exc).splitlines()[0][:110]
@@ -554,10 +607,13 @@ class App:
             size += f" · {label} {prepared.width} × {prepared.height}"
         duration = f" · {format_duration(source.duration)}" if source.duration is not None else ""
         flags = " · HDR" if source.hdr else " · Halbbilder" if source.interlaced else ""
-        self.info.set(f"{size} · {float(source.fps):.3f} fps{duration}{flags}")
+        timing = " · Variable Bildrate → Export mit konstanter Bildrate" if source.variable_fps else ""
+        self.info.set(f"{size} · {float(source.fps):.3f} fps{duration}{flags}{timing}")
 
     def cut_state(self):
-        state = "disabled" if self.busy or self.full.get() else "normal"
+        folder = self.source_is_folder()
+        state = "disabled" if self.busy or self.full.get() or folder else "normal"
+        set_control_state(self.full_box, "disabled" if self.busy or folder else "normal")
         self.start_entry.configure(state=state)
         self.length_entry.configure(state=state)
 
@@ -579,10 +635,21 @@ class App:
         value = self.source.get().strip().strip('"')
         source = Path(value).expanduser().resolve()
         try:
-            if not value or not source.is_file():
-                raise JobError("Bitte eine vorhandene Videodatei auswählen.")
-            start = 0.0 if self.full.get() else parse_duration(self.start.get())
-            duration = None if self.full.get() else parse_duration(self.length.get())
+            batch = bool(value) and source.is_dir()
+            if batch:
+                sources = tuple(sorted(
+                    (path for path in source.iterdir() if path.suffix.lower() in VIDEO_EXTENSIONS and path.is_file()),
+                    key=lambda path: (path.name.casefold(), path.name),
+                ))
+                if not sources:
+                    raise JobError("Der Ordner enthält keine unterstützten Videos.")
+            elif value and source.is_file():
+                sources = (source,)
+            else:
+                raise JobError("Bitte eine vorhandene Videodatei oder einen Ordner auswählen.")
+            full = batch or self.full.get()
+            start = 0.0 if full else parse_duration(self.start.get())
+            duration = None if full else parse_duration(self.length.get())
             if duration is not None and duration <= 0:
                 raise ValueError
             height = self.height.get() if self.height.get() in {"2×", "4×"} else int(self.height.get())
@@ -594,7 +661,7 @@ class App:
             second_pass = self.second_pass.get()
             framing = self.current_framing()
             dest = self.output.get().strip().strip('"')
-            output = Path(dest).expanduser().resolve() if dest else source.parent / "output"
+            output = Path(dest).expanduser().resolve() if dest else (source if batch else source.parent) / "output"
             self.log_folder.mkdir(exist_ok=True)
         except (ValueError, OverflowError):
             messagebox.showerror(translate("Testausschnitt"), translate("Bitte Zeiten im Format HH:MM:SS und eine Länge größer als 00:00:00 eingeben."), parent=self.root)
@@ -610,9 +677,7 @@ class App:
         self.results.delete(*self.results.get_children())
         self.result_details.clear()
         self.result_labels.clear()
-        for method in methods:
-            self.results.insert("", "end", iid=method, values=(model_name(method, device), "–", ""))
-            self.result_status(method, "Wartet …")
+        self.batch_progress = None
         self.bar.configure(mode="indeterminate")
         self.bar.start(12)
         name = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -649,15 +714,42 @@ class App:
                 def setup_progress(*args):
                     self.events.put(("setup_progress", *args))
 
-                media = inspect_export(source, height, start, duration, self.cancel, framing=framing)
-                use_second_pass = second_pass and second_pass_available(media[0], media[1], methods[0])
-                provision(methods, self.cancel, setup_progress, approve_downloads=approve_downloads,
-                          second_pass=use_second_pass, device=device)
-                self.events.put(("setup_finished",))
-                run_job(source, output, methods, height, start, duration, self.cancel, update,
-                        lambda method: self.events.put(("running", method)),
-                        lambda result: self.events.put(("result", result)),
-                        media=media, quality=quality, second_pass=use_second_pass, device=device)
+                prepared_passes = set()
+                method, = methods
+                for index, path in enumerate(sources, start=1):
+                    check_cancel(self.cancel)
+                    item_id = str(index)
+                    self.events.put(("running", item_id, model_name(method, device), path.name,
+                                     index if batch else None, len(sources)))
+                    logger.info("Datei %d/%d · %s", index, len(sources), path)
+                    try:
+                        media = inspect_export(path, height, start, duration, self.cancel, framing=framing)
+                    except (JobError, OSError, ValueError) as exc:
+                        if not batch:
+                            raise
+                        logger.exception("Datei konnte nicht vorbereitet werden")
+                        self.events.put(("result", item_id, ModelResult(method, None, 0, str(exc), export_log)))
+                        continue
+                    use_second_pass = second_pass and second_pass_available(*media, method)
+                    # Setup errors stop the job. File-specific export errors are reported and the batch continues.
+                    if use_second_pass not in prepared_passes:
+                        provision(methods, self.cancel, setup_progress, approve_downloads=approve_downloads,
+                                  second_pass=use_second_pass, device=device)
+                        prepared_passes.add(use_second_pass)
+                        self.events.put(("setup_finished",))
+
+                    def result(entry):
+                        self.events.put(("result", item_id, replace_result(entry, log=export_log)))
+
+                    try:
+                        run_job(path, output, methods, height, start, duration, self.cancel, update,
+                                lambda _method: None, result, media=media, quality=quality,
+                                second_pass=use_second_pass, device=device)
+                    except (JobError, OSError, ValueError) as exc:
+                        if not batch:
+                            raise
+                        logger.exception("Datei konnte nicht exportiert werden")
+                        result(ModelResult(method, None, 0, str(exc)))
             except Cancelled:
                 end = "Abgebrochen"
             except Exception as exc:
@@ -716,6 +808,9 @@ class App:
                     if self.cancel.is_set():
                         continue
                     done, total, message, *estimate = data
+                    if self.batch_progress:
+                        index, count = self.batch_progress
+                        message = f"Video {index} von {count} · {message}"
                     self.status.set(message)
                     if kind == "setup_progress":
                         if self.setup_started is None:
@@ -727,37 +822,47 @@ class App:
                             self.result_status(self.running_method, estimate[1])
                     if total:
                         self.bar.stop()
-                        self.bar.configure(mode="determinate", value=min(100, 100 * done / total))
+                        fraction = min(1, done / total)
+                        if kind == "progress" and self.batch_progress:
+                            index, count = self.batch_progress
+                            fraction = (index - 1 + fraction) / count
+                        self.bar.configure(mode="determinate", value=100 * fraction)
                     elif self.bar.cget("mode") != "indeterminate":
                         self.bar.configure(mode="indeterminate")
                         self.bar.start(12)
                 elif kind == "running":
-                    method = data[0]
-                    self.running_method = method
-                    self.result_status(method, "Wird verarbeitet …")
-                    self.results.see(method)
+                    item_id, model, source, index, count = data
+                    self.running_method = item_id
+                    self.batch_progress = (index, count) if index is not None else None
+                    caption = f"{source} · {model}" if self.batch_progress else model
+                    self.results.insert("", "end", iid=item_id, values=(caption, "–", ""))
+                    self.result_status(item_id, "Wird verarbeitet …")
+                    self.results.see(item_id)
                 elif kind == "result":
                     self.running_method = None
-                    item = data[0]
-                    self.result_details[item.method] = item
-                    elapsed = format_duration(item.seconds)
-                    self.results.set(item.method, "time", elapsed)
+                    item_id, item = data
+                    self.result_details[item_id] = item
+                    self.results.set(item_id, "time", format_duration(item.seconds))
                     if item.output:
-                        self.result_labels.pop(item.method, None)
-                        self.results.set(item.method, "out", item.output.name)
+                        self.result_labels.pop(item_id, None)
+                        self.results.set(item_id, "out", item.output.name)
                     else:
-                        self.result_status(item.method, "Fehler · Doppelklick für Details")
+                        self.result_status(item_id, "Fehler · Doppelklick für Details")
+                elif kind == "shutdown_result":
+                    if self.completion.completed_shutdown(data[0]):
+                        return
                 elif kind == "done":
                     self.setup_started = None
                     self.running_method = None
+                    self.batch_progress = None
                     message, protocol = data
                     self.bar.stop()
                     self.remaining.set("")
                     if protocol:
-                        for method in self.results.get_children():
-                            if method not in self.result_details:
-                                self.result_details[method] = ModelResult(method, None, 0, message, protocol)
-                                self.result_status(method, "Fehler · Doppelklick für Details")
+                        for item_id in self.results.get_children():
+                            if item_id not in self.result_details:
+                                self.result_details[item_id] = ModelResult(self.method.get(), None, 0, message, protocol)
+                                self.result_status(item_id, "Fehler · Doppelklick für Details")
                     elif self.cancel.is_set():
                         for method in self.results.get_children():
                             if method not in self.result_details:
@@ -774,6 +879,10 @@ class App:
                         return
                     if success and not failed and not message and not self.cancel.is_set():
                         self.play_ready_sound()
+                        if self.completion.finished():
+                            return
+                    else:
+                        self.completion.choice.set(CHOICES[0])
                     if protocol:
                         self.show_export_error("Export", message, protocol)
         except queue.Empty:
@@ -855,6 +964,7 @@ class App:
                 return
         self.closing = True
         self.probe_cancel.set()
+        self.completion.cancel()
         if self.crop_preview is not None:
             self.crop_preview.close()
         self.persist()

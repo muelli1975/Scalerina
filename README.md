@@ -1,19 +1,15 @@
-# Scalerina
+# Scalerina 1.0
 
-[Deutsch](README_DE.md) · [Development status](docs/development.md)
+[Deutsch](README_DE.md) · [Portable user guide](docs/portable/README_EN.md)
 
-Scalerina is a portable Windows desktop app for local AI video upscaling. It exports progressive SDR footage as H.264 MP4 and provides target size, aspect ratio, crop preview and test segment controls.
+Scalerina upscales videos with AI and exports progressive SDR footage as H.264 MP4. Process a file or an entire folder and choose the model, target size and aspect ratio. Single videos also support crop previews and test clips.
 
-## Development status
+| System | Processing |
+|---|---|
+| Windows x64 | CPU or NVIDIA with TensorRT and NVEncC |
+| Ubuntu 24.04 x64 | CPU |
+| macOS 15 or later, Apple Silicon | CPU |
 
-All twelve upscalers are available on CPU and NVIDIA. On NVIDIA, Scalerina uses TensorRT with NVEncC.
+Video and audio stay on your computer. CPU processing with ONNX Runtime works offline. NVIDIA methods download additional runtimes and weights as needed.
 
-CPU export uses ONNX Runtime. See the [development notes](docs/development.md) for the current validation scope.
-
-## How it works
-
-Video and audio are processed locally. The app sets up the TensorRT runtime on the first NVIDIA export. GitHub Actions verifies CPU export with a generated test video.
-
-## Model and runtime licenses
-
-The [third-party notices](licenses/) document the origins and terms that apply to the models, runtime and borrowed components.
+[Development notes](docs/development.md) · [Third-party licenses](licenses/)

@@ -1,4 +1,4 @@
-# Scalerina · Portable Testversion 0.1
+# Scalerina 1.0
 
 [English](README_EN.md)
 
@@ -12,15 +12,23 @@ Entpacke das gesamte Archiv in einen beschreibbaren Ordner.
 | Ubuntu 24.04 x64 | `./Start.sh` | CPU |
 | macOS ab 15, Apple Silicon | `Scalerina.app` im entpackten Ordner öffnen | CPU |
 
-Die Mac-Testfassung ist ad hoc signiert. Python, FFmpeg, FFprobe und die Gewichte der Upscaler sind enthalten. Der CPU-Export funktioniert offline und kodiert H.264 mit x264.
+Die macOS-App ist ad hoc signiert. Python, FFmpeg, FFprobe und die Gewichte der Upscaler sind enthalten. Der CPU-Export funktioniert offline und kodiert H.264 mit x264.
 
 ## Video vergrößern
 
-Wähle eine Videodatei, einen Ausgabeordner, ein Verfahren und die Zielgröße. Scalerina exportiert progressives SDR-Material als H.264-MP4. Beim ersten Start ist ein Testausschnitt von zehn Sekunden voreingestellt. Für den vollständigen Export wähle **Ganzes Video**. Die Statuszeile zeigt die Verarbeitungsgeschwindigkeit in Bildern pro Sekunde.
+Wähle eine Videodatei, einen Ausgabeordner, ein Verfahren und die Zielgröße. Scalerina exportiert progressives SDR-Material als H.264-MP4. Beim ersten Start sind **2× LiveActionV1 SPAN** und **Ganzes Video** ausgewählt. Für einen kurzen Test deaktiviere **Ganzes Video** und gib Start und Länge ein. Die Statuszeile zeigt die Verarbeitungsgeschwindigkeit in Bildern pro Sekunde.
 
 Unter **Ausschnitt wählen …** kannst du störende Ränder entfernen. Bei **Automatisch (Quelle)** lassen sich die Ränder unabhängig verschieben. Mit festem Seitenverhältnis und **Beschneiden** bleibt das gewählte Verhältnis erhalten. Die Video-Info zeigt auch die Maße des beschnittenen Bildes.
 
 **Zweiter KI-Durchlauf** ist verfügbar, wenn die Zielhöhe über der nativen Ausgabe des Modells liegt. Bei 240 Pixeln Eingangshöhe liefert LiveAction 2× im ersten Durchlauf 480 Pixel. Für eine Zielhöhe von 720 Pixeln kannst du den zweiten Durchlauf wählen.
+
+## Einen Ordner verarbeiten
+
+Klicke auf **Ordner …**, um die Videos direkt in einem Ordner nacheinander zu verarbeiten. Unterordner bleiben außen vor. Ohne ausgewählten Ausgabeordner landen die MP4-Dateien im Unterordner `output`. Die Einstellungen gelten für den gesamten Stapel. Scalerina verarbeitet die Videos in voller Länge und zeigt laufende, fertige und fehlgeschlagene Exporte an. Einen ungültigen Eingabefilm überspringt die App.
+
+Unter **Nach dem Export** kannst du Scalerina schließen oder den Computer herunterfahren lassen. Die Auswahl gilt für den nächsten Export. Die Aktion läuft bei vollständigem Erfolg. Beim Herunterfahren kannst du einen 30-Sekunden-Countdown abbrechen.
+
+Bei erkannter variabler Eingangsbildrate zeigt Scalerina die Umwandlung in eine konstante Ausgangsbildrate an.
 
 ## NERVE OTF GAN 4× testen
 
@@ -36,10 +44,11 @@ Unter Windows ist beim ersten Start NVIDIA vorausgewählt. Beim ersten GPU-Expor
 
 [Quellen und Lizenzhinweise](_internal/licenses/)
 
-## FlashVSR+ Turbo testen
+## FlashVSR+ Turbo unter Windows
 
 Wenn **FlashVSR+ Turbo (CUDA)** in der NVIDIA-Auswahl angeboten wird, wähle das Verfahren und starte den Export. Beim ersten Export lädt Scalerina rund 7 GB geprüfte Modellgewichte nach `models/flashvsr-plus`. Für den ersten Vergleich genügt ein kurzer Ausschnitt mit kleiner Zielauflösung. FlashVSR+ Turbo benötigt eine BF16-fähige NVIDIA-GPU und verwendet einen einzelnen KI-Durchlauf. Die erste Verarbeitung kann durch die Triton-Kompilierung länger dauern.
-## FastVR testen
+
+## FastVR unter Windows
 
 **FastVR (CUDA)** ist ein zusätzliches Testverfahren im NVIDIA-Menü unter Windows. Für einen fairen Vergleich denselben kurzen Ausschnitt und dieselbe Zielgröße wie bei FlashVSR+ Turbo verwenden. Für den ersten Lauf sind 720 Pixel Ausgabehöhe ein sinnvoller Ausgangspunkt.
 

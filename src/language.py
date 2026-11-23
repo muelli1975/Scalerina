@@ -5,6 +5,26 @@ from tkinter import ttk
 
 LANGUAGES = {"de": "Deutsch", "en": "English"}
 ENGLISH = {
+    "Quelle": "Source", "Datei …": "File …", "Ordner …": "Folder …",
+    "Videoordner wählen": "Select a video folder",
+    "Ordnerstapel": "Folder batch", "Alle Videos im Ordner": "All videos in the folder",
+    "Der Ordner enthält keine unterstützten Videos.": "The folder contains no supported videos.",
+    "Bitte eine vorhandene Videodatei oder einen Ordner auswählen.": "Select an existing video or folder.",
+    "Nach dem Export": "After export", "Nichts tun": "Do nothing",
+    "Scalerina schließen": "Close Scalerina", "Computer herunterfahren": "Shut down computer",
+    "Das Betriebssystem hat das Herunterfahren abgelehnt.": "The operating system declined the shutdown.",
+    "Export erfolgreich. Computer wird in {} Sekunden heruntergefahren.":
+        "Export complete. The computer will shut down in {} seconds.",
+    "Herunterfahren angefordert …": "Shutdown requested …",
+    "Herunterfahren nicht möglich: {}": "Could not shut down: {}",
+    "Realfilm und Digitalvideo": "Live action and digital video",
+    "Schnelle Allrounder": "Fast general-purpose models",
+    "Saubere Aufnahmen": "Clean footage",
+    "Kleine und komprimierte Vorlagen": "Low-resolution and compressed sources",
+    "Detailrekonstruktion": "Detail reconstruction", "Zeichnungen und Anime": "Animation and illustrations",
+    "Generative Videorestaurierung": "Generative video restoration",
+    "Variable Bildrate → Export mit konstanter Bildrate": "Variable frame rate → constant frame rate export",
+
     "Dauer unbekannt": "Duration unknown",
     "Portable Testversion": "Portable preview", "Testversion": "Preview",
     "Videodatei": "Video file", "Ausgabeordner": "Output folder", "Auswählen …": "Browse …",
@@ -54,8 +74,8 @@ ENGLISH = {
     "Bitte eine gültige Zielgröße auswählen.": "Select a valid target size.",
     "Die Ausgabegröße liegt außerhalb von 64–4096 px je Seite.": "Each output dimension must be between 64 and 4096 px.",
     "Startzeit und Länge des Ausschnitts prüfen.": "Check the start time and clip length.",
-    "Diese Testversion verarbeitet progressive SDR-Videos. HDR und Halbbildmaterial bitte vorab umwandeln.":
-        "This preview processes progressive SDR video. Convert HDR or interlaced footage first.",
+    "Scalerina verarbeitet progressive SDR-Videos. HDR und Halbbildmaterial bitte vorab umwandeln.":
+        "Scalerina processes progressive SDR video. Convert HDR or interlaced footage first.",
     "Bitte ein Verfahren auswählen.": "Select a method.",
     "Bitte ein gültiges Verarbeitungsgerät auswählen.": "Select a valid processing device.",
     "Bitte das Seitenverhältnis als Breite:Höhe eingeben, z. B. 4:3 oder 2,39:1.": "Enter the aspect ratio as width:height, e.g. 4:3 or 2.39:1.",
@@ -120,6 +140,7 @@ ENGLISH = {
 
 # Worker events carry formatted messages. Only translate complete known templates.
 TEMPLATES = (
+    ("Video {} von {}", "Video {} of {}"),
     ("Einrichtung seit {}", "Setup elapsed {}"), ("Restzeit ca. {}", "About {} left"), ("{} fertig, {} fehlgeschlagen", "{} completed, {} failed"),
     ("{} Exporte fertig", "{} exports completed"), ("{} / ca. {} Frames", "{} / approx. {} frames"),
     ("{} statt {} Frames", "{} instead of {} frames"), ("{} Frames", "{} frames"), ("{} FPS", "{} FPS"),
@@ -130,8 +151,8 @@ TEMPLATES = (
     ("{} fehlt. Bitte die Programm-ZIP vollständig entpacken.", "{} is missing. Extract the entire program ZIP."),
     ("Die Zielhöhe muss über der Eingangshöhe von {} px liegen.", "Target height must exceed the input height of {} px."),
     ("Unbekanntes Verfahren: {}.", "Unknown method: {}."),
-    ("{} ergibt {} × {} px. H.264 mit NVENC unterstützt höchstens 4096 × 4096 px. Bitte eine kleinere Zielgröße wählen.",
-     "{} produces {} × {} px. H.264 with NVENC supports up to 4096 × 4096 px. Select a smaller target."),
+    ("{} ergibt {} × {} px. Scalerina gibt bis zu 4096 px je Seite aus. Bitte eine kleinere Zielgröße wählen.",
+     "{} produces {} × {} px. Scalerina outputs up to 4096 px per side. Select a smaller target."),
     ("NVEncC konnte TensorRT für {} nicht aktivieren. Details stehen im Exportprotokoll.", "NVEncC could not enable TensorRT for {}. See the export log."),
     ("{}-Modell wird geladen …", "Loading {} model …"), ("{} wird geprüft …", "Verifying {} …"),
     ("{} wird geladen …", "Downloading {} …"), ("{} wird eingerichtet …", "Setting up {} …"),

@@ -1,4 +1,4 @@
-# Scalerina · Portable preview 0.1
+# Scalerina 1.0
 
 [Deutsch](README_DE.md)
 
@@ -12,15 +12,23 @@ Extract the entire archive into a writable folder.
 | Ubuntu 24.04 x64 | `./Start.sh` | CPU |
 | macOS 15 or later, Apple Silicon | Open `Scalerina.app` in the extracted folder | CPU |
 
-The Mac preview is ad hoc signed. Python, FFmpeg, FFprobe and the model weights are included. CPU export works offline and encodes H.264 with x264.
+The macOS app is ad hoc signed. Python, FFmpeg, FFprobe and the model weights are included. CPU export works offline and encodes H.264 with x264.
 
 ## Upscaling a video
 
-Choose a video file, an output folder, an upscaler and a target size. Scalerina exports progressive SDR footage as H.264 MP4. On first launch, the test clip defaults to the first ten seconds. Choose **Entire video** for a full export. The status bar shows the processing speed in frames per second.
+Choose a video file, an output folder, an upscaler and a target size. Scalerina exports progressive SDR footage as H.264 MP4. **2× LiveActionV1 SPAN** and **Entire video** are selected on first launch. To export a short test clip, clear **Entire video** and set its start time and length. The status bar shows the processing speed in frames per second.
 
 Use **Choose crop …** to remove unwanted borders. With **Automatic (source)** you can move each edge independently. With a fixed aspect ratio and **Crop**, the selection keeps the chosen proportions. The video information also shows the cropped dimensions.
 
 **Second AI pass** is available when the target height exceeds the model’s native output height. With a 240-pixel input, LiveAction 2× produces 480 pixels on its first pass. For a 720-pixel target, you can select a second pass.
+
+## Processing a folder
+
+Select **Folder …** to process the videos directly inside a folder in sequence. Subfolders are skipped. If the output folder is blank, the MP4 files go into the `output` subfolder. The export settings apply to the entire batch. Scalerina processes each full video and shows active, completed, and failed exports. Invalid input videos are skipped.
+
+Use **After export** to close Scalerina or shut down the computer. The choice applies to the next export. The action runs upon complete success. You can cancel shutdown during its 30-second countdown.
+
+When Scalerina detects a variable input frame rate, it displays that the output will use a constant frame rate.
 
 ## Testing NERVE OTF GAN 4×
 
@@ -35,10 +43,11 @@ On Windows, NVIDIA is selected on first launch. For the first GPU export, Scaler
 
 [Third-party sources and licenses](_internal/licenses/)
 
-## Testing FlashVSR+ Turbo
+## FlashVSR+ Turbo on Windows
 
 When **FlashVSR+ Turbo (CUDA)** is available in the NVIDIA list, select it and start an export. On first export Scalerina downloads about 7 GB of verified model weights to `models/flashvsr-plus`. Start with a short excerpt and a small target size. FlashVSR+ Turbo requires a BF16-capable NVIDIA GPU and uses one AI pass. The initial run may take longer while Triton compiles its kernels.
-## Testing FastVR
+
+## FastVR on Windows
 
 **FastVR (CUDA)** is an additional test method in the NVIDIA menu on Windows. For a fair comparison, use the same short clip and output size as FlashVSR+ Turbo. An output height of 720 pixels is a reasonable starting point.
 
