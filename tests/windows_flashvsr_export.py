@@ -1,6 +1,5 @@
 """Check the FlashVSR export routing on a Windows runner without a GPU."""
 
-import json
 from pathlib import Path
 import shutil
 import sys
@@ -19,16 +18,29 @@ def main():
     progress = lambda *args: None
     key = FLASHVSR_TURBO
     assert key in methods_for_device(GPU_DEVICE) and key not in methods_for_device(CPU_DEVICE)
-    manifest = json.loads((FLASHVSR_RUNTIME / "weights.json").read_text(encoding="utf-8"))
-    with (patch.object(setup_backend, "capture", return_value=b"ready\n"),
+    manifest = setup_backend.flashvsr_weight_manifest()
+    assert not FLASHVSR_RUNTIME.exists(), "A fresh Windows package must defer CUDA setup"
+    with (patch.object(setup_backend, "install_flashvsr_runtime") as install_runtime,
+          patch.object(setup_backend, "capture", return_value=b"ready\n"),
           patch.object(setup_backend, "download") as download,
           patch.object(setup_backend, "install_nvenc") as nvenc,
           patch.object(setup_backend, "install_nvenc_onnx") as tensorrt):
         approvals = []
+        try:
+            setup_backend.provision((key,), cancel, progress, device=GPU_DEVICE,
+                                    approve_downloads=lambda _needs: False)
+        except engine.Cancelled:
+            assert cancel.is_set()
+        else:
+            raise AssertionError("Declining Turbo setup must cancel the export")
+        install_runtime.assert_not_called()
+        download.assert_not_called()
+        cancel.clear()
         setup_backend.provision((key,), cancel, progress, device=GPU_DEVICE,
                                 approve_downloads=lambda needs: approvals.append(needs) or True)
-        assert approvals == [(("FlashVSR+ Turbo · Modellgewichte",
-                               sum(item["size"] for item in manifest["files"])),)]
+        install_runtime.assert_called_once_with(cancel, progress)
+        assert approvals == [(("FlashVSR+ Turbo · Python- und CUDA-Pakete samt Modellcode", None),
+                              ("FlashVSR+ Turbo · Modellgewichte", sum(item["size"] for item in manifest["files"])))]
         assert download.call_count == 3
         for call, item in zip(download.call_args_list, manifest["files"]):
             url, path, digest, token, callback, size = call.args

@@ -8,8 +8,8 @@ DESCRIPTIONS = {
         "Temporal video restoration with low-memory mode selected automatically below 24 GB of VRAM. The first export downloads the CUDA runtime and about 10.5 GB of model weights."),
     # https://github.com/OpenImagingLab/FlashVSR_Plus
     "flashvsr_turbo": (
-        "Experimentelles Videomodell mit zeitlichem Kontext. Benötigt eine NVIDIA-GPU. Beim ersten Export lädt Scalerina rund 7 GB Modellgewichte.",
-        "Experimental video model that uses temporal context. Requires an NVIDIA GPU. Scalerina downloads about 7 GB of model weights on first export."),
+        "Experimentelles Videomodell mit zeitlichem Kontext. Benötigt eine NVIDIA-GPU. Beim ersten Export lädt Scalerina die CUDA-Laufzeit und rund 7 GB Modellgewichte.",
+        "Experimental video model that uses temporal context. Requires an NVIDIA GPU. Scalerina downloads the CUDA runtime and about 7 GB of model weights on first export."),
     # https://openmodeldb.info/models/2x-LiveActionV1-SPAN
     "liveaction": (
         "Für Realfilm und Digitalvideo mit Kompressionsartefakten, Skalierungsunschärfe oder hellen Säumen an Kanten. Erhält Filmkorn. Bei starkem Korn lassen sich feine Details nur begrenzt zurückgewinnen.",

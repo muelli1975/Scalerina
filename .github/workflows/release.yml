@@ -50,16 +50,6 @@ jobs:
       contents: write
     uses: ./.github/workflows/portable-windows.yml
     with:
-      flashvsr_turbo: false
-      release_tag: v1.0
-
-  windows-turbo:
-    needs: prepare
-    permissions:
-      contents: write
-    uses: ./.github/workflows/portable-windows.yml
-    with:
-      flashvsr_turbo: true
       release_tag: v1.0
 
   unix:
@@ -71,7 +61,7 @@ jobs:
       release_tag: v1.0
 
   verified-draft:
-    needs: [windows, windows-turbo, unix]
+    needs: [windows, unix]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -87,7 +77,12 @@ jobs:
           for name in Scalerina_1.0_Windows_x64.zip Scalerina_1.0_macOS_AppleSilicon.zip Scalerina_1.0_Linux_x64.tar.gz; do
             jq -e --arg name "$name" 'any(.assets[]; .name == $name and .state == "uploaded")' release.json
           done
-          jq -e 'any(.assets[]; (.name | startswith("Scalerina_1.0_Windows_x64_FlashVSR_Turbo.zip")) and .state == "uploaded")' release.json
+          # Retire the previous draft's standalone Turbo edition after the
+          # unified Windows package has passed its first-use setup test.
+          for id in $(jq -r '.assets[] | select(.name | test("^Scalerina_1[.]0_Windows_x64_FlashVSR_Turbo[.]zip([.][0-9]{3})?$")) | .id' release.json); do
+            gh api --method DELETE "repos/$repo/releases/assets/$id"
+          done
+          gh api "repos/$repo/releases" --paginate --jq '.[] | select(.tag_name == "v1.0")' > release.json
           jq -r '.assets | sort_by(.name)[] | select(.name | startswith("Scalerina_1.0_")) |
             "\(.digest | sub("^sha256:"; ""))  \(.name)"' release.json > SHA256SUMS.txt
           cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
@@ -103,11 +98,9 @@ jobs:
 
           Folder batches, post-export actions, models grouped by use case, and LiveActionV1 SPAN 2× as the first-launch default.
 
-          **Optionales Windows-Paket mit FlashVSR+ Turbo / Optional Windows package with FlashVSR+ Turbo**
+          Die Windows-Ausgabe richtet die Laufzeiten und Gewichte für FastVR und FlashVSR+ Turbo beim ersten Einsatz ein.
 
-          Falls die ZIP in nummerierten Teilen vorliegt, alle Teile in denselben Ordner laden. Mit 7-Zip die Datei mit der Endung `.001` öffnen und das enthaltene ZIP entpacken. Danach Scalerina aus dem vollständigen ZIP entpacken.
-
-          If the ZIP is provided in numbered parts, download all parts to the same folder. Open the file ending in `.001` in 7-Zip and extract the ZIP. Then extract Scalerina from the complete ZIP.
+          On Windows, FastVR and FlashVSR+ Turbo download their required runtimes and weights on first use.
 
           SHA-256: `SHA256SUMS.txt`
           NOTES

@@ -17,7 +17,12 @@ def main():
 
     if args == ["--check-runtime"]:
         import torch
-        print(f"FlashVSR+ Turbo: Python {sys.version.split()[0]}, torch {torch.__version__}")
+        import triton
+        from flashvsr_attn import stream_block_sparse_attention
+        from inference.output import IncrementalVideoWriter
+
+        assert callable(stream_block_sparse_attention) and IncrementalVideoWriter is not None
+        print(f"FlashVSR+ Turbo: Python {sys.version.split()[0]}, torch {torch.__version__}, Triton {triton.__version__}")
         return
 
     weights, source, output, width, height, ffmpeg = args

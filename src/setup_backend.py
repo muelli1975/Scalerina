@@ -16,6 +16,7 @@ from urllib.request import Request
 from zipfile import ZipFile
 
 from download_https import open_download
+import flashvsr_setup
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
                     Cancelled, JobError, capture, check_cancel, run_logged_process)
 from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE,
@@ -342,8 +343,14 @@ def install_nvenc_onnx(cancel, update):
     archive.unlink(missing_ok=True)
 
 
+def flashvsr_weight_manifest():
+    packaged = ROOT / "flashvsr_weights.json"
+    path = packaged if packaged.is_file() else FLASHVSR_RUNTIME / "weights.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def flashvsr_downloads(cancel, update):
-    manifest = json.loads((FLASHVSR_RUNTIME / "weights.json").read_text(encoding="utf-8"))
+    manifest = flashvsr_weight_manifest()
     base = f"https://huggingface.co/{manifest['repo']}/resolve/{manifest['revision']}/"
     for item in manifest["files"]:
         path = MODELS / "flashvsr-plus" / item["path"]
@@ -354,7 +361,50 @@ def flashvsr_downloads(cancel, update):
         yield base + item["path"], path, item["sha256"], item["size"]
 
 
+def flashvsr_runtime_ready():
+    return ((FLASHVSR_RUNTIME / "runtime" / "python.exe").is_file()
+            and (FLASHVSR_RUNTIME / "inference" / "output.py").is_file())
+
+
+def install_flashvsr_runtime(cancel, update):
+    if flashvsr_runtime_ready():
+        return
+    name = METHODS[FLASHVSR_TURBO].name.removesuffix(" (CUDA)")
+    with tempfile.TemporaryDirectory(prefix=".fv-", dir=FLASHVSR_RUNTIME.parent) as folder:
+        folder = Path(folder)
+        stage = folder / "package"
+        stage.mkdir()
+        python = stage / "runtime" / "python.exe"
+        pip = prepare_video_python(python, name, cancel, update)
+        install_video_packages(pip, "https://download.pytorch.org/whl/cu128", (flashvsr_setup.TORCH,),
+                               name, "PyTorch mit CUDA wird geladen …", cancel, update)
+        install_video_packages(pip, "https://pypi.org/simple", flashvsr_setup.PACKAGES,
+                               name, "Weitere Python-Pakete werden geladen …", cancel, update)
+        archive = folder / "flashvsr-source.zip"
+        update(None, None, f"{name} · Modellcode wird geladen …")
+        download(flashvsr_setup.SOURCE_URL, archive, flashvsr_setup.SOURCE_SHA256, cancel, update,
+                 flashvsr_setup.SOURCE_SIZE)
+        update(None, None, f"{name} · Modellcode wird entpackt …")
+        with ZipFile(archive) as package:
+            package.extractall(folder)
+        flashvsr_setup.arrange_sources(folder, stage)
+        update(None, None, f"{name} · Laufzeit wird geprüft …")
+        worker = ROOT / "flashvsr_inference.py"
+        capture([str(python), "-E", "-s", str(worker), str(stage), "--check-runtime"], cancel)
+        check_cancel(cancel)
+        if FLASHVSR_RUNTIME.exists():
+            FLASHVSR_RUNTIME.rename(folder / "previous")
+        try:
+            stage.rename(FLASHVSR_RUNTIME)
+        except OSError:
+            backup = folder / "previous"
+            if backup.exists():
+                backup.rename(FLASHVSR_RUNTIME)
+            raise
+
+
 def install_flashvsr_turbo(files, cancel, update):
+    install_flashvsr_runtime(cancel, update)
     python = FLASHVSR_RUNTIME / "runtime" / "python.exe"
     update(None, None, "FlashVSR+ Turbo wird eingerichtet …")
     status = capture([str(python), "-I", "-c", """
@@ -427,6 +477,18 @@ def fetch_video_weights(method, name, weights, cancel, update):
                       cancel, on_line)
 
 
+def prepare_video_python(python, name, cancel, update):
+    bundled = ROOT / "runtime" / "python"
+    if not (bundled / "python.exe").is_file():
+        raise JobError("Die mitgelieferte Python-Laufzeit fehlt.")
+    update(None, None, f"{name} · Python-Laufzeit wird vorbereitet …")
+    shutil.copytree(bundled, python.parent, ignore=shutil.ignore_patterns("site-packages", "__pycache__"))
+    update(None, None, f"{name} · Paketinstallation wird vorbereitet …")
+    capture([str(python), "-I", "-m", "ensurepip"], cancel)
+    return [str(python), "-I", "-u", "-X", "utf8", "-m", "pip", "--isolated", "install",
+            "--only-binary=:all:", "--no-cache-dir", "--disable-pip-version-check", "--progress-bar", "raw"]
+
+
 def install_video_model(method, cancel, update):
     config = VIDEO_MODELS[method]
     runtime, source, weights = video_model_paths(APP_DIR, method)
@@ -434,21 +496,11 @@ def install_video_model(method, cancel, update):
     marker = runtime / "ready"
     python = runtime / "python" / "python.exe"
     if not marker.is_file():
-        ready_python = ROOT / "runtime" / "python"
-        if not (ready_python / "python.exe").is_file():
-            raise JobError("Die mitgelieferte Python-Laufzeit fehlt.")
         if runtime.exists():
             shutil.rmtree(runtime)
         runtime.mkdir(parents=True)
         try:
-            update(None, None, f"{name} · Python-Laufzeit wird vorbereitet …")
-            shutil.copytree(ready_python, python.parent,
-                            ignore=shutil.ignore_patterns("site-packages", "__pycache__"))
-            update(None, None, f"{name} · Paketinstallation wird vorbereitet …")
-            capture([str(python), "-I", "-m", "ensurepip"], cancel)
-            pip = [str(python), "-I", "-u", "-X", "utf8", "-m", "pip", "--isolated",
-                   "install", "--only-binary=:all:", "--no-cache-dir", "--disable-pip-version-check",
-                   "--progress-bar", "raw"]
+            pip = prepare_video_python(python, name, cancel, update)
             install_video_packages(pip, "https://download.pytorch.org/whl/cu128",
                                    ("torch==2.10.0", "torchvision==0.25.0"), name,
                                    "PyTorch mit CUDA wird geladen …", cancel, update)
@@ -488,6 +540,8 @@ def pending_downloads(methods, flash_files):
                 yield f"{name} · Python- und CUDA-Pakete samt Modellcode", None
             if any(not (weights / filename).is_file() for filename in VIDEO_MODELS[method].files):
                 yield f"{name} · Modellgewichte", None
+    if FLASHVSR_TURBO in methods and not flashvsr_runtime_ready():
+        yield "FlashVSR+ Turbo · Python- und CUDA-Pakete samt Modellcode", None
     if flash_files:
         yield "FlashVSR+ Turbo · Modellgewichte", sum(size for _, _, _, size in flash_files)
     if any(method in ONNX_WEIGHTS for method in methods):

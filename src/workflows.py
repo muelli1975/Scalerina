@@ -72,7 +72,7 @@ METHODS = {
     "anisd": Method("2× AniSD SPAN (TensorRT)", "AniSD-SPAN-x2", 2),
 }
 
-if (FLASHVSR_RUNTIME / "weights.json").is_file():
+if os.name == "nt":
     METHODS[FLASHVSR_TURBO] = Method("FlashVSR+ Turbo (CUDA)", "FlashVSR-Plus-Turbo", 4)
 
 if os.name == "nt":

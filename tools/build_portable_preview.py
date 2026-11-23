@@ -8,7 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,8 +36,6 @@ UPSTREAM_MODEL_URLS = {
 INPUTS = ROOT / "build" / "preview-inputs"
 DIST = ROOT / "dist"
 ARCHIVE = f"Scalerina_{VERSION}_Windows_x64"
-TURBO_STAGE = ROOT / "build" / "flashvsr-plus"
-TURBO_ARCHIVE = f"Scalerina_{VERSION}_Windows_x64_FlashVSR_Turbo"
 DEPENDENCIES = (
     "numpy==2.4.1",
     "onnxruntime==1.32.0",
@@ -113,7 +111,7 @@ def bundle_python(target):
     base = Path(sys.base_prefix)
     target.mkdir(parents=True)
     exclusions = shutil.ignore_patterns("site-packages", "__pycache__", "*.pyc")
-    for name in ("Lib", "DLLs", "tcl"):
+    for name in ("Lib", "DLLs", "tcl", "include", "libs"):
         shutil.copytree(base / name, target / name, ignore=exclusions)
     for name in ("python.exe", "pythonw.exe", "python3.dll", "python312.dll", "LICENSE.txt"):
         shutil.copy2(base / name, target / name)
@@ -123,7 +121,7 @@ def bundle_python(target):
                     "--target", str(target / "Lib" / "site-packages"), *DEPENDENCIES], check=True)
 
 
-def verify_archive(archive, extracted, *, includes_turbo):
+def verify_archive(archive, extracted):
     with ZipFile(archive) as content:
         # Reading each full ZIP member during extraction also verifies its CRC.
         content.extractall(extracted)
@@ -166,7 +164,10 @@ try:
     from language import translate
     last_method = tuple(app.method_menu.choices)[-1]
     assert set(METHODS) <= set(DESCRIPTIONS)
-    assert ("flashvsr_turbo" in METHODS) == (str(sys.argv[1]) == "True")
+    assert "flashvsr_turbo" in METHODS and "flashvsr_turbo" not in app.method_menu.choices
+    app.device.set(GPU_DEVICE)
+    assert "flashvsr_turbo" in app.method_menu.choices
+    app.device.set(CPU_DEVICE)
     app.quality.set("Hoch")
     app.aspect.set("4:3")
     app.adjustment.set("Beschneiden")
@@ -247,51 +248,20 @@ try:
     print("Packaged GUI verified model hints, DE/EN switching, export selections and test clip.")
 finally:
     root.destroy()
-""", str(includes_turbo)], cwd=application, check=True)
+"""], cwd=application, check=True)
     subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "release_smoke.py"),
                     str(application)], cwd=application, check=True)
 
     subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_video_diffusion_export.py"),
                     str(internal)], cwd=application, check=True)
 
-    turbo = internal / "flashvsr-plus"
-    assert turbo.is_dir() == includes_turbo
     manifest = json.loads((internal / "portable_preview.json").read_text(encoding="utf-8"))
     assert manifest == {"version": VERSION, "revision": os.environ.get("GITHUB_SHA", ""),
-                        "flashvsr_turbo": includes_turbo}
-    if includes_turbo:
-        subprocess.run([str(turbo / "runtime" / "python.exe"), "-E", "-s", "-X", "utf8",
-                        "-m", "inference.run_stream", "--help"], cwd=turbo, check=True)
-        subprocess.run([str(python), "-I", str(ROOT / "tests" / "windows_flashvsr_export.py"),
-                        str(internal)], cwd=application, check=True)
-        turbo_python = turbo / "runtime" / "python.exe"
-        subprocess.run([str(turbo_python), "-E", "-s", "-X", "utf8", "-u",
-                        str(internal / "flashvsr_inference.py"), str(turbo), "--check-runtime"],
-                       cwd=turbo, check=True)
-        subprocess.run([str(turbo_python), "-E", "-s", "-X", "utf8", "-c", """
-import torch
-from flashvsr_attn import stream_block_sparse_attention
-from inference.output import IncrementalVideoWriter
-from inference.request import InferenceResult
-from inference.presets import stream_config_for_mode
-
-assert torch.__version__ == "2.7.1+cu128"
-assert callable(stream_block_sparse_attention)
-assert InferenceResult(None, None, 2, 24).frames == 2
-preset = stream_config_for_mode("turbo", hardware_profile="generic")
-assert preset.is_hybrid_sliding and preset.decoder.kind == "tiny"
-writer = IncrementalVideoWriter("rgb-test.mp4", 24)
-try:
-    pixels = torch.zeros((1, 3, 2, 128, 128))
-    pixels[:, 0] = 1.0
-    pixels[:, 2] = -1.0
-    writer.append(pixels)
-finally:
-    writer.close()
-result = writer.verify()
-assert result["frames"] == 2 and result["first_frame_color_mae"] <= 1, result
-print("Packed Turbo runtime, preset and lossless RGB writer verified.")
-"""], cwd=turbo, check=True)
+                        "flashvsr_turbo": True}
+    subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_flashvsr_export.py"),
+                    str(internal)], cwd=application, check=True)
+    subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_flashvsr_runtime.py"),
+                    str(internal)], cwd=application, check=True)
 
 
 def main():
@@ -304,12 +274,9 @@ def main():
         internal = app / "_internal"
         shutil.copytree(ROOT / "src", internal, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         shutil.copytree(ROOT / "licenses", app / "licenses")
-        includes_turbo = TURBO_STAGE.is_dir()
         manifest = {"version": VERSION, "revision": os.environ.get("GITHUB_SHA", ""),
-                    "flashvsr_turbo": includes_turbo}
+                    "flashvsr_turbo": True}
         (internal / "portable_preview.json").write_text(json.dumps(manifest) + "\n", encoding="utf-8")
-        if includes_turbo:
-            TURBO_STAGE.replace(internal / "flashvsr-plus")
         bundle_models(app)
         bundle_ffmpeg(app)
         bundle_python(internal / "runtime" / "python")
@@ -326,16 +293,9 @@ def main():
         shutil.copy2(dist.locate_file(license_file), app / "licenses/PyInstaller-COPYING.txt")
         for name in ("README_DE.md", "README_EN.md"):
             shutil.copy2(ROOT / "docs" / "portable" / name, app / name)
-        if includes_turbo:
-            archive = DIST / (TURBO_ARCHIVE + ".zip")
-            with ZipFile(archive, "w", ZIP_DEFLATED, compresslevel=1) as zipped:
-                for path in app.rglob("*"):
-                    if path.is_file():
-                        zipped.write(path, path.relative_to(stage))
-        else:
-            archive = Path(shutil.make_archive(str(DIST / ARCHIVE), "zip", stage, app.name))
+        archive = Path(shutil.make_archive(str(DIST / ARCHIVE), "zip", stage, app.name))
     with TemporaryDirectory(prefix="Scalerina ZIP Test ", dir=ROOT / "build") as folder:
-        verify_archive(archive, Path(folder), includes_turbo=includes_turbo)
+        verify_archive(archive, Path(folder))
     print(f"{archive.name} | {archive.stat().st_size} bytes | SHA-256 {sha256(archive)}")
 
 

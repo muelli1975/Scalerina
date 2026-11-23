@@ -45,7 +45,7 @@ On Windows, NVIDIA is selected on first launch. For the first GPU export, Scaler
 
 ## FlashVSR+ Turbo on Windows
 
-When **FlashVSR+ Turbo (CUDA)** is available in the NVIDIA list, select it and start an export. On first export Scalerina downloads about 7 GB of verified model weights to `models/flashvsr-plus`. Start with a short excerpt and a small target size. FlashVSR+ Turbo requires a BF16-capable NVIDIA GPU and uses one AI pass. The initial run may take longer while Triton compiles its kernels.
+**FlashVSR+ Turbo (CUDA)** is available in the Windows NVIDIA menu. On first use, Scalerina asks before downloading the CUDA runtime and about 7 GB of verified model weights. The weights go to `models/flashvsr-plus`. Start with a short excerpt and a small target size. FlashVSR+ Turbo requires a BF16-capable NVIDIA GPU and uses one AI pass. The initial run may take longer while Triton compiles its kernels.
 
 ## FastVR on Windows
 
