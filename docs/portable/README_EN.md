@@ -20,9 +20,15 @@ Choose a video file, an output folder, an upscaler and a target size. Scalerina 
 
 Choose **Lanczos** for traditional scaling to the selected output size. This method requires no model download.
 
-Use **Choose crop …** to remove unwanted borders. With **Automatic (source)** you can move each edge independently. With a fixed aspect ratio and **Crop**, the selection keeps the chosen proportions. The video information also shows the cropped dimensions.
+Use **Choose crop …** to remove unwanted borders. With **Automatic (source)** you can move each edge independently. With a fixed aspect ratio and **Crop**, the selection keeps the chosen proportions. The video information also shows the cropped dimensions. Opening a new source resets the aspect ratio and crop.
 
 **Second AI pass** is available when the target height exceeds the model’s native output height. With a 240-pixel input, 2× LiveActionV1 SPAN produces 480 pixels on its first pass. For a 720-pixel target, you can select a second pass.
+
+## Pause and resume
+
+Select **Pause** during an export. Select **Resume** to continue at the same point in the same Scalerina session. Video memory stays allocated during the pause.
+
+If you close Scalerina while paused, you can save the export. Select **Resume** after reopening Scalerina to reuse that export's settings. Completed videos in a batch are skipped. The interrupted video starts again from the beginning.
 
 ## Processing a folder
 
@@ -53,4 +59,4 @@ On Windows, NVIDIA is selected on first launch. For the first GPU export, Scaler
 
 **FastVR (CUDA)** is an additional test method in the NVIDIA menu on Windows. For a fair comparison, use the same short clip and output size as FlashVSR+ Turbo. An output height of 720 pixels is a reasonable starting point.
 
-If the runtime or model weights are missing, Scalerina asks for confirmation before downloading. The status bar shows the current file or setup step. FastVR needs about 10.5 GB of weights in addition to the runtime. FastVR automatically enables its official low-memory mode below 24 GB of VRAM. Temporary RGB frames in the output folder are removed after export. The resulting MP4 uses Scalerina's usual audio export path.
+If the runtime or model weights are missing, Scalerina asks for confirmation before downloading. The status bar shows the current file or setup step. FastVR needs about 10.5 GB of weights in addition to the runtime. FastVR automatically enables its official low-memory mode below 24 GB of VRAM. FastVR sends the processed frames directly to Scalerina's H.264 encoder. The resulting MP4 uses Scalerina's usual audio export path.

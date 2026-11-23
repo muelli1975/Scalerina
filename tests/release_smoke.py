@@ -14,7 +14,7 @@ application = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(application / "_internal"))
 import app as gui
 from completion import CLOSE, NOTHING, SHUTDOWN
-from engine import Cancelled, commit_result, probe, tool
+from engine import Cancelled, ModelResult, capture, commit_result, probe, tool
 from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS
 from workflows import CPU_DEVICE, LANCZOS
 
@@ -73,6 +73,80 @@ def verify_av(path):
     assert abs(len(samples) / 16000 - len(frames) / fps) <= 1 / fps + 0.05
 
 
+def verify_pause_and_restart(folder, example):
+    inputs = folder / "Pause inputs"
+    inputs.mkdir()
+    first, second = (inputs / name for name in ("first.mp4", "second.mp4"))
+    for path in (first, second):
+        shutil.copyfile(example, path)
+    output = folder / "Pause outputs"
+    output.mkdir()
+    counter = folder / "frame-progress.txt"
+    seen = []
+
+    def simulate(path, _output, methods, _height, _start, _duration, cancel, _update,
+                 _on_start, on_result, **_options):
+        seen.append(path)
+        if path == second:
+            capture([sys.executable, "-c",
+                     "import subprocess,sys; subprocess.run(sys.argv[1:],check=True)",
+                     sys.executable, "-c", """
+import sys, time
+with open(sys.argv[1], 'ab', buffering=0) as file:
+    while True:
+        file.write(b'1')
+        time.sleep(0.03)
+""", str(counter)], cancel)
+        result = output / path.name
+        shutil.copyfile(path, result)
+        on_result(ModelResult(methods[0], result, 1))
+
+    with patch.object(gui, "SETTINGS", folder / "pause-settings.json"):
+        root = tk.Tk()
+        app = gui.App(root)
+        app.device.set(CPU_DEVICE)
+        app.height.set("2×")
+        app.source.set(str(inputs))
+        app.output.set(str(output))
+        with patch.object(gui, "run_job", side_effect=simulate):
+            app.start_export()
+            wait(root, lambda: counter.is_file() and counter.stat().st_size >= 3 and app.pause_ready)
+            app.pause_button.invoke()
+            wait(root, lambda: app.paused)
+            frozen = counter.stat().st_size
+            time.sleep(0.2)
+            assert counter.stat().st_size == frozen
+            assert app.pause_button.cget("text") == "Fortsetzen"
+            app.pause_button.invoke()
+            wait(root, lambda: not app.paused and counter.stat().st_size > frozen)
+            app.pause_button.invoke()
+            wait(root, lambda: app.paused)
+            with patch("app.messagebox.askyesno", return_value=True):
+                app.close()
+            wait(root, lambda: not app.busy)
+        assert (output / first.name).is_file() and not (output / second.name).exists()
+        assert app.resume_file.is_file() and seen == [first, second]
+
+        def finish(path, _output, methods, _height, _start, _duration, _cancel, _update,
+                   _on_start, on_result, **_options):
+            seen.append(path)
+            result = output / path.name
+            shutil.copyfile(path, result)
+            on_result(ModelResult(methods[0], result, 1))
+
+        root = tk.Tk()
+        try:
+            app = gui.App(root)
+            with patch.object(gui, "run_job", side_effect=finish):
+                assert app.pause_button.cget("text") == "Fortsetzen"
+                app.pause_button.invoke()
+                wait(root, lambda: not app.busy)
+            assert list(app.result_details) == ["1", "2"]
+            assert seen == [first, second, second] and not app.resume_file.exists()
+        finally:
+            root.destroy()
+
+
 with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
     folder = Path(temp).resolve()
     source = folder / "Mixed videos"
@@ -85,6 +159,7 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
     assert not timing.variable_fps and timing.native_frames == 200, timing
     assert probe(source / "A variable.mp4", Event(), check_timing=True).variable_fps
     assert not probe(source / "C normal.mp4", Event(), check_timing=True).variable_fps
+    verify_pause_and_restart(folder, source / "C normal.mp4")
 
     if sys.platform != "win32":
         target = folder / "fallback"
@@ -135,7 +210,13 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
 
             assert list(app.method_menu.choices)[-1] == LANCZOS
             app.method.set(LANCZOS)
+            app.aspect.set(gui.ASPECT_CHOICES[-1])
+            app.custom_aspect.set("4:3")
+            app.adjustment.set("Beschneiden")
+            app.crop_rect = (48, 48, 8, 8)
             app.source.set(str(source / "A variable.mp4"))
+            assert app.current_framing() == gui.Framing()
+            assert app.adjustment.get() == gui.ADJUSTMENTS[0] and not app.custom_aspect.get()
             app.full.set(True)
             app.output.set(str(folder / "Lanczos"))
             app.method_changed()

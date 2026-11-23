@@ -40,6 +40,7 @@ DEPENDENCIES = (
     "numpy==2.4.1",
     "onnxruntime==1.32.0",
     "truststore==0.10.5",
+    "psutil==7.2.2",
     "Pillow==13.0.0",
     "customtkinter==5.2.2",
     "darkdetect==0.8.0",

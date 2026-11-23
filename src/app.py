@@ -18,6 +18,8 @@ from tkinter import filedialog, messagebox, ttk
 from completion import CHOICES, Completion
 from engine import (APP_DIR, ROOT, Cancelled, DEFAULT_QUALITY, JobError, ModelResult, QUALITY_LEVELS,
                     check_cancel, inspect_export, output_size, prepare_video, probe, run_job, second_pass_available)
+from export_control import ExportControl
+from export_job import ExportJob, load_paused_job, save_paused_job
 from framing import ADJUSTMENTS, ASPECT_CHOICES, Framing, parse_ratio
 from crop_preview import CropPreview
 from language import ChoiceLabels, DisplayText, LANGUAGES, set_language, static_labels, translate
@@ -111,6 +113,12 @@ def format_duration(seconds):
     return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 
 
+def format_exact_duration(seconds):
+    milliseconds = round(seconds * 1000)
+    whole, fraction = divmod(milliseconds, 1000)
+    return f"{format_duration(whole)}.{fraction:03d}" if fraction else format_duration(whole)
+
+
 def prune_run_logs(folder, active_run):
     grouped = {}
     for path in folder.iterdir():
@@ -140,7 +148,18 @@ class App:
         if os.name == "nt":
             root.iconbitmap(default=str(ROOT / "assets" / "scalerina.ico"))
         self.events = queue.Queue()
-        self.cancel = threading.Event()
+        self.cancel = ExportControl(lambda state: self.events.put((state,)))
+        self.job = None
+        self.paused = False
+        self.pause_ready = False
+        self.pause_pending = False
+        self.keep_saved_job = False
+        self.resume_file = SETTINGS.with_name("paused-export.json")
+        try:
+            self.saved_job = load_paused_job(self.resume_file)
+        except (OSError, ValueError, KeyError, TypeError, ArithmeticError) as exc:
+            logging.getLogger("scalerina").warning("Saved export could not be read: %s", exc)
+            self.saved_job = None
         self.probe_cancel = threading.Event()
         self.source_video = None
         self.probed_source = None
@@ -174,13 +193,11 @@ class App:
         self.length = tk.StringVar(value="00:00:10")
         self.full = tk.BooleanVar(value=True)
         self.second_pass = tk.BooleanVar(value=False)
-        saved_aspect = self.settings.get("aspect", ASPECT_CHOICES[0])
-        self.aspect = tk.StringVar(value=saved_aspect if saved_aspect in ASPECT_CHOICES else ASPECT_CHOICES[0])
-        self.custom_aspect = tk.StringVar(value=self.settings.get("custom_aspect", ""))
-        saved_adjustment = self.settings.get("adjustment", ADJUSTMENTS[0])
-        self.adjustment = tk.StringVar(value=saved_adjustment if saved_adjustment in ADJUSTMENTS else ADJUSTMENTS[0])
+        self.aspect = tk.StringVar(value=ASPECT_CHOICES[0])
+        self.custom_aspect = tk.StringVar(value="")
+        self.adjustment = tk.StringVar(value=ADJUSTMENTS[0])
         self.info = DisplayText(value="")
-        self.status = DisplayText(value="Bereit")
+        self.status = DisplayText(value="Ein gespeicherter Auftrag kann fortgesetzt werden." if self.saved_job else "Bereit")
         self.remaining = DisplayText(value="")
         self.controls = []
         family = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
@@ -212,6 +229,7 @@ class App:
         root.geometry(f"750x{max(453, root.winfo_reqheight())}")
         install_tk_titlebars(root)
         root.protocol("WM_DELETE_WINDOW", self.close)
+        self.update_pause_button()
         root.after(100, self.poll)
 
     def button(self, parent, label, command, column, row, **kwargs):
@@ -370,6 +388,8 @@ class App:
         self.export_button.pack(side="right")
         self.cancel_button = ttk.Button(footer, text="Abbrechen", command=self.stop, state="disabled")
         self.cancel_button.pack(side="right", padx=(0, 7))
+        self.pause_button = ttk.Button(footer, text="Pausieren", command=self.toggle_pause, state="disabled")
+        self.pause_button.pack(side="right", padx=(0, 7))
 
     def change_language(self, _event=None):
         code = next(code for code, label in LANGUAGES.items() if label == self.language_name.get())
@@ -395,6 +415,7 @@ class App:
             tip.hide()
         if self.crop_preview is not None:
             self.crop_preview.refresh_language()
+        self.update_pause_button()
 
     def result_status(self, item, text):
         self.result_labels[item] = text
@@ -406,7 +427,12 @@ class App:
     def source_changed(self, *_):
         self.probe_cancel.set()
         self.source_video = self.probed_source = None
+        if self.crop_preview is not None:
+            self.crop_preview.close()
         self.crop_rect = None
+        self.aspect.set(ASPECT_CHOICES[0])
+        self.custom_aspect.set("")
+        self.adjustment.set(ADJUSTMENTS[0])
         self.info.set("Ordnerstapel · Alle Videos im Ordner" if self.source_is_folder() else "")
         self.cut_state()
         self.update_second_pass_state()
@@ -520,8 +546,6 @@ class App:
             "device": self.device.get(), "language": self.language,
             "quality": QUALITY_LEVELS[self.quality.get()],
             "input_folder": self.settings.get("input_folder", ""),
-            "aspect": self.aspect.get(), "custom_aspect": self.custom_aspect.get(),
-            "adjustment": self.adjustment.get(),
         }
         temp = SETTINGS.with_suffix(".tmp")
         try:
@@ -629,6 +653,59 @@ class App:
         self.update_second_pass_state()
         self.export_button.configure(state="disabled" if active else "normal")
         self.cancel_button.configure(state="normal" if active else "disabled")
+        self.update_pause_button()
+
+    def update_pause_button(self):
+        resume = self.paused if self.busy else bool(self.saved_job)
+        available = ((self.pause_ready or self.paused) and not self.pause_pending and not self.cancel.is_set()
+                     if self.busy else resume)
+        self.pause_button.configure(text=translate("Fortsetzen" if resume else "Pausieren"),
+                                    state="normal" if available else "disabled")
+
+    def toggle_pause(self):
+        if not self.busy:
+            if self.saved_job:
+                self.resume_export()
+        elif (self.pause_ready or self.paused) and not self.pause_pending and not self.cancel.is_set():
+            self.pause_pending = True
+            if self.paused:
+                self.cancel.resume()
+            else:
+                self.cancel.pause()
+                self.status.set("Pausieren wird vorbereitet …")
+            self.update_pause_button()
+
+    def forget_paused_job(self):
+        self.resume_file.unlink(missing_ok=True)
+        self.saved_job = None
+
+    def resume_export(self):
+        job, previous_results = self.saved_job
+        if (job.device not in DEVICES or job.method not in methods_for_device(job.device)
+                or job.quality not in QUALITY_LEVELS.values() or str(job.height) not in HEIGHTS):
+            messagebox.showerror("Scalerina", translate("Das gespeicherte Verfahren ist nicht verfügbar."),
+                                 parent=self.root)
+            return
+        self.source.set(str(job.source))
+        self.output.set(str(job.output))
+        self.device.set(job.device)
+        self.method.set(job.method)
+        self.height.set(str(job.height))
+        self.quality.set(next(label for label, quality in QUALITY_LEVELS.items() if quality == job.quality))
+        self.full.set(job.duration is None)
+        self.start.set(format_exact_duration(job.start))
+        if job.duration is not None:
+            self.length.set(format_exact_duration(job.duration))
+        self.adjustment.set(job.framing.mode)
+        if job.framing.ratio is not None:
+            ratio = job.framing.ratio
+            standard = f"{ratio.numerator}:{ratio.denominator}"
+            self.aspect.set(standard if standard in ASPECT_CHOICES else ASPECT_CHOICES[-1])
+            if self.aspect.get() == ASPECT_CHOICES[-1]:
+                self.custom_aspect.set(standard)
+        self.crop_rect = job.framing.crop
+        self.second_pass.set(job.second_pass)
+        self.start_job(job, previous_results)
 
     def start_export(self):
         if self.busy:
@@ -663,18 +740,35 @@ class App:
             framing = self.current_framing()
             dest = self.output.get().strip().strip('"')
             output = Path(dest).expanduser().resolve() if dest else (source if batch else source.parent) / "output"
-            self.log_folder.mkdir(exist_ok=True)
         except (ValueError, OverflowError):
             messagebox.showerror(translate("Testausschnitt"), translate("Bitte Zeiten im Format HH:MM:SS und eine Länge größer als 00:00:00 eingeben."), parent=self.root)
             return
         except (JobError, OSError) as exc:
             messagebox.showerror("Export", translate(str(exc)), parent=self.root)
             return
+        if self.saved_job:
+            if not messagebox.askyesno("Scalerina", translate("Gespeicherten Auftrag verwerfen und neu starten?"),
+                                       parent=self.root, default=messagebox.NO):
+                return
+            try:
+                self.forget_paused_job()
+            except OSError as exc:
+                messagebox.showerror("Scalerina", str(exc), parent=self.root)
+                return
+        job = ExportJob(source, sources, batch, output, height, start, duration, methods[0], device,
+                        quality, second_pass, framing)
+        self.start_job(job, {})
+
+    def start_job(self, job, previous_results):
+        self.job = job
+        self.keep_saved_job = False
+        self.cancel.clear()
+        self.cancel.resume()
+        self.paused = self.pause_ready = self.pause_pending = False
         self.persist()
         self.set_busy(True)
         self.status.set("Export wird vorbereitet …")
         self.remaining.set("")
-        self.cancel.clear()
         self.results.delete(*self.results.get_children())
         self.result_details.clear()
         self.result_labels.clear()
@@ -683,6 +777,12 @@ class App:
         self.bar.start(12)
         name = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         export_log = self.export_log = self.log_folder / f"Export-{name}.log"
+        methods = (job.method,)
+        for item_id, entry in previous_results.items():
+            self.events.put(("running", item_id, model_name(job.method, job.device),
+                             job.sources[int(item_id) - 1].name, int(item_id) if job.batch else None,
+                             len(job.sources)))
+            self.events.put(("result", item_id, entry))
 
         def work():
             logger = logging.getLogger("scalerina")
@@ -691,6 +791,7 @@ class App:
             end = ""
             protocol = None
             try:
+                self.log_folder.mkdir(exist_ok=True)
                 handler = logging.FileHandler(export_log, encoding="utf-8")
                 handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
                 logger.addHandler(handler)
@@ -717,37 +818,42 @@ class App:
 
                 prepared_passes = set()
                 method, = methods
-                for index, path in enumerate(sources, start=1):
+                for index, path in enumerate(job.sources, start=1):
                     check_cancel(self.cancel)
                     item_id = str(index)
-                    self.events.put(("running", item_id, model_name(method, device), path.name,
-                                     index if batch else None, len(sources)))
-                    logger.info("Datei %d/%d · %s", index, len(sources), path)
+                    if item_id in previous_results:
+                        continue
+                    self.events.put(("running", item_id, model_name(method, job.device), path.name,
+                                     index if job.batch else None, len(job.sources)))
+                    logger.info("Datei %d/%d · %s", index, len(job.sources), path)
                     try:
-                        media = inspect_export(path, height, start, duration, self.cancel, framing=framing)
+                        media = inspect_export(path, job.height, job.start, job.duration, self.cancel, framing=job.framing)
                     except (JobError, OSError, ValueError) as exc:
-                        if not batch:
+                        if not job.batch:
                             raise
                         logger.exception("Datei konnte nicht vorbereitet werden")
                         self.events.put(("result", item_id, ModelResult(method, None, 0, str(exc), export_log)))
                         continue
-                    use_second_pass = second_pass and second_pass_available(*media, method)
+                    use_second_pass = job.second_pass and second_pass_available(*media, method)
                     # Setup errors stop the job. File-specific export errors are reported and the batch continues.
                     if use_second_pass not in prepared_passes:
+                        self.events.put(("pause_ready", False))
+                        check_cancel(self.cancel)
                         provision(methods, self.cancel, setup_progress, approve_downloads=approve_downloads,
-                                  second_pass=use_second_pass, device=device)
+                                  second_pass=use_second_pass, device=job.device)
                         prepared_passes.add(use_second_pass)
                         self.events.put(("setup_finished",))
+                    self.events.put(("pause_ready", True))
 
                     def result(entry):
                         self.events.put(("result", item_id, replace_result(entry, log=export_log)))
 
                     try:
-                        run_job(path, output, methods, height, start, duration, self.cancel, update,
-                                lambda _method: None, result, media=media, quality=quality,
-                                second_pass=use_second_pass, device=device)
+                        run_job(path, job.output, methods, job.height, job.start, job.duration,
+                                self.cancel, update, lambda _method: None, result, media=media,
+                                quality=job.quality, second_pass=use_second_pass, device=job.device)
                     except (JobError, OSError, ValueError) as exc:
-                        if not batch:
+                        if not job.batch:
                             raise
                         logger.exception("Datei konnte nicht exportiert werden")
                         result(ModelResult(method, None, 0, str(exc)))
@@ -805,8 +911,26 @@ class App:
                 elif kind == "setup_finished":
                     self.setup_started = None
                     self.remaining.set("")
-                elif kind in ("progress", "setup_progress"):
+                elif kind == "pause_ready":
+                    self.pause_ready = data[0]
+                    self.update_pause_button()
+                elif kind in ("paused", "resumed", "pause_failed"):
                     if self.cancel.is_set():
+                        continue
+                    self.paused, self.pause_pending = kind == "paused", False
+                    if self.paused:
+                        self.bar.stop()
+                        self.status.set("Export pausiert")
+                    elif kind == "pause_failed":
+                        self.status.set("Der Export konnte nicht pausiert werden.")
+                    else:
+                        self.status.set("Export wird fortgesetzt …")
+                    if not self.paused and self.bar.cget("mode") == "indeterminate":
+                        self.bar.start(12)
+                    self.remaining.set("")
+                    self.update_pause_button()
+                elif kind in ("progress", "setup_progress"):
+                    if self.cancel.is_set() or self.paused:
                         continue
                     done, total, message, *estimate = data
                     if self.batch_progress:
@@ -874,6 +998,12 @@ class App:
                     note = f"{success} fertig, {failed} fehlgeschlagen" if failed else (
                         "Export fertig" if success == 1 else f"{success} Exporte fertig")
                     self.status.set(message.splitlines()[0][:150] if message else note)
+                    self.paused = self.pause_ready = self.pause_pending = False
+                    if self.saved_job and not self.keep_saved_job:
+                        try:
+                            self.forget_paused_job()
+                        except OSError as exc:
+                            self.status.set(f"Gespeicherter Auftrag konnte nicht entfernt werden. · {exc}")
                     self.set_busy(False)
                     if self.closing:
                         self.root.destroy()
@@ -955,11 +1085,26 @@ class App:
         self.status.set("Wird abgebrochen …")
         self.remaining.set("")
         self.cancel_button.configure(state="disabled")
+        self.update_pause_button()
 
     def close(self):
         if self.closing:
             return
-        if self.busy and not self.cancel.is_set():
+        if self.busy and self.paused and not self.cancel.is_set():
+            if not messagebox.askyesno(
+                "Scalerina",
+                translate("Auftrag speichern und Scalerina schließen? Das aktuelle Video beginnt beim Fortsetzen erneut."),
+                parent=self.root,
+            ):
+                return
+            try:
+                save_paused_job(self.resume_file, self.job, self.result_details)
+            except OSError as exc:
+                messagebox.showerror("Scalerina", str(exc), parent=self.root)
+                return
+            self.saved_job = self.job, dict(self.result_details)
+            self.keep_saved_job = True
+        elif self.busy and not self.cancel.is_set():
             if not messagebox.askyesno("Scalerina", translate("Laufenden Auftrag abbrechen und Scalerina schließen?"),
                                        parent=self.root):
                 return

@@ -20,9 +20,15 @@ Wähle eine Videodatei, einen Ausgabeordner, ein Verfahren und die Zielgröße. 
 
 Wähle **Lanczos** für eine klassische Skalierung auf die gewählte Ausgabegröße. Das Verfahren benötigt keinen Modelldownload.
 
-Unter **Ausschnitt wählen …** kannst du störende Ränder entfernen. Bei **Automatisch (Quelle)** lassen sich die Ränder unabhängig verschieben. Mit festem Seitenverhältnis und **Beschneiden** bleibt das gewählte Verhältnis erhalten. Die Video-Info zeigt auch die Maße des beschnittenen Bildes.
+Unter **Ausschnitt wählen …** kannst du störende Ränder entfernen. Bei **Automatisch (Quelle)** lassen sich die Ränder unabhängig verschieben. Mit festem Seitenverhältnis und **Beschneiden** bleibt das gewählte Verhältnis erhalten. Die Video-Info zeigt auch die Maße des beschnittenen Bildes. Beim Öffnen einer neuen Quelle setzt Scalerina Seitenverhältnis und Bildausschnitt zurück.
 
 **Zweiter KI-Durchlauf** ist verfügbar, wenn die Zielhöhe über der nativen Ausgabe des Modells liegt. Bei 240 Pixeln Eingangshöhe liefert 2× LiveActionV1 SPAN im ersten Durchlauf 480 Pixel. Für eine Zielhöhe von 720 Pixeln kannst du den zweiten Durchlauf wählen.
+
+## Pausieren und fortsetzen
+
+Klicke während eines Exports auf **Pausieren**. **Fortsetzen** rechnet im selben Programmfenster an derselben Stelle weiter. Grafikspeicher bleibt während der Pause belegt.
+
+Wenn du Scalerina während der Pause schließt, kannst du den Auftrag speichern. Nach dem nächsten Start öffnet **Fortsetzen** den Auftrag mit seinen bisherigen Einstellungen. Fertige Videos eines Stapels werden übersprungen. Das unterbrochene Video beginnt von vorn.
 
 ## Einen Ordner verarbeiten
 
@@ -54,4 +60,4 @@ Unter Windows ist beim ersten Start NVIDIA vorausgewählt. Beim ersten GPU-Expor
 
 **FastVR (CUDA)** ist ein zusätzliches Testverfahren im NVIDIA-Menü unter Windows. Für einen fairen Vergleich denselben kurzen Ausschnitt und dieselbe Zielgröße wie bei FlashVSR+ Turbo verwenden. Für den ersten Lauf sind 720 Pixel Ausgabehöhe ein sinnvoller Ausgangspunkt.
 
-Fehlen Laufzeit oder Modellgewichte, fragt Scalerina vor dem Download nach. Die Statusanzeige zeigt, welche Dateien gerade geladen werden und welchen Schritt der Einrichtung Scalerina ausführt. FastVR lädt rund 10,5 GB Gewichte zusätzlich zur Laufzeit. FastVR schaltet den offiziellen Low-Memory-Modus bei weniger als 24 GB Grafikspeicher automatisch ein. Die temporären RGB-Einzelbilder im Ausgabeordner werden nach dem Export entfernt. Die fertige MP4 enthält die Tonspur gemäß der üblichen Scalerina-Exportlogik.
+Fehlen Laufzeit oder Modellgewichte, fragt Scalerina vor dem Download nach. Die Statusanzeige zeigt, welche Dateien gerade geladen werden und welchen Schritt der Einrichtung Scalerina ausführt. FastVR lädt rund 10,5 GB Gewichte zusätzlich zur Laufzeit. FastVR schaltet den offiziellen Low-Memory-Modus bei weniger als 24 GB Grafikspeicher automatisch ein. FastVR gibt die berechneten Bilder direkt an Scalerinas H.264-Encoder weiter. Die fertige MP4 enthält die Tonspur gemäß der üblichen Scalerina-Exportlogik.

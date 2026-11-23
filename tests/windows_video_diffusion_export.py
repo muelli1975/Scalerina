@@ -75,12 +75,38 @@ def main():
     assert setup_updates[-1] == (None, None, "FastVR · Pakete werden installiert …")
 
     def mock_worker(app, root, method, command, weights, prepped,
-                    output, input_height, width, height, ffmpeg):
+                    output, input_height, width, height, ffmpeg, fps, quality):
         assert command == "render" and (width, height) == (320, 240)
         assert method == "fastvr"
-        output = output.parent / "render_frames" / "input"
-        output.mkdir(parents=True)
-        return engine.ffmpeg("-i", prepped, "-start_number", 1, output / "%06d.png")
+        # Replace only GPU inference. The real worker writer still passes RGB
+        # frames directly to FFmpeg and reports its actual frame count.
+        return [sys.executable, "-c", """
+import subprocess
+import sys
+from pathlib import Path
+from PIL import Image
+source, output, ffmpeg, fps, quality = sys.argv[1:6]
+sys.path.insert(0, sys.argv[6])
+from video_diffusion_worker import StreamingVideoWriter
+source, output = Path(source), Path(output)
+pixels = subprocess.check_output(
+    [ffmpeg, '-v', 'error', '-i', str(source), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
+)
+writer = StreamingVideoWriter(output / source.name, 25, None, ffmpeg=ffmpeg, fps=fps,
+                              width=320, height=240, quality=quality)
+frame_size = 160 * 120 * 3
+assert len(pixels) % frame_size == 0
+try:
+    for offset in range(0, len(pixels), frame_size):
+        writer.append([Image.frombytes('RGB', (160, 120), pixels[offset:offset + frame_size])])
+except BaseException:
+    writer.close(commit=False)
+    raise
+else:
+    writer.close()
+assert not list(output.parent.rglob('*.png'))
+""", str(prepped), str(output), ffmpeg,
+                fps, str(quality), str(root)]
 
     with TemporaryDirectory(prefix="scalerina video models ") as temp:
         work = Path(temp)

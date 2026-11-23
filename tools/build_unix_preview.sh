@@ -17,7 +17,7 @@ curl --fail --location --retry 3 "https://github.com/astral-sh/python-build-stan
 printf '%s  %s\n' "$checksum" build/python.tar.gz | shasum -a 256 -c -
 tar -xzf build/python.tar.gz -C "$internal/runtime"
 py="$internal/runtime/python/bin/python3.12"
-"$py" -I -m pip --isolated install --only-binary=:all: --no-cache-dir numpy==2.4.1 Pillow==13.0.0 customtkinter==5.2.2 onnxruntime==1.23.2
+"$py" -I -m pip --isolated install --only-binary=:all: --no-cache-dir numpy==2.4.1 Pillow==13.0.0 customtkinter==5.2.2 onnxruntime==1.23.2 psutil==7.2.2
 PYTHONPATH="$PWD/src:$PWD/tools" "$py" -B -c 'from pathlib import Path; import sys; from build_portable_preview import bundle_models; bundle_models(Path(sys.argv[1]))' "$root"
 cp build/native-media/bin/ffmpeg build/native-media/bin/ffprobe "$root/tools/"
 cp build/native-media/sources.tar.gz "$root/licenses/FFmpeg-x264-sources.tar.gz"
