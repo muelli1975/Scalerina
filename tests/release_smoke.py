@@ -16,7 +16,7 @@ import app as gui
 from completion import CLOSE, NOTHING, SHUTDOWN
 from engine import Cancelled, commit_result, probe, tool
 from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS
-from workflows import CPU_DEVICE
+from workflows import CPU_DEVICE, LANCZOS
 
 models = application / "models" / "onnx"
 expected = {weight.path for weights in (ONNX_WEIGHTS, ONNX_TWO_PASS_WEIGHTS) for weight in weights.values()}
@@ -122,6 +122,21 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
             assert items[0].output.parent == source / "output"
             assert list((source / "output").glob(".scalerina-*")) == []
             verify_av(items[0].output)
+
+            assert list(app.method_menu.choices)[-1] == LANCZOS
+            app.method.set(LANCZOS)
+            app.source.set(str(source / "A variable.mp4"))
+            app.full.set(True)
+            app.output.set(str(folder / "Lanczos"))
+            app.method_changed()
+            assert app.method_display.get() == "Lanczos"
+            app.start_export()
+            wait(root, lambda: not app.busy)
+            item, = app.result_details.values()
+            assert item.output and "Lanczos" in item.output.name, item
+            verify_av(item.output)
+            app.method.set("liveaction")
+            app.method_changed()
 
             app.completion.choice.set(CLOSE)
             with patch("app.inspect_export", side_effect=Cancelled):

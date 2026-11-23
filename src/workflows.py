@@ -6,6 +6,7 @@ import os
 from video_diffusion_config import VIDEO_MODELS
 
 GPU_DEVICE = "NVIDIA"
+LANCZOS = "lanczos"
 CPU_DEVICE = "CPU"
 FLASHVSR_TURBO = "flashvsr_turbo"
 FLASHVSR_RUNTIME = Path(__file__).resolve().parent / "flashvsr-plus"
@@ -43,7 +44,12 @@ ONNX_RESIZE = {method: "lanczos4" for method in NVENC_ONNX_MODELS}
 
 def model_name(method, device):
     name = METHODS[method].name
-    return name.removesuffix(" (TensorRT)") if device == CPU_DEVICE else name
+    if device == GPU_DEVICE:
+        if method in NVENC_ONNX_MODELS:
+            return f"{name} (TensorRT)"
+        if method == FLASHVSR_TURBO or method in VIDEO_MODELS:
+            return f"{name} (CUDA)"
+    return name
 
 
 @dataclass(frozen=True)
@@ -54,29 +60,32 @@ class Method:
 
 
 METHODS = {
-    "liveaction": Method("2× LiveActionV1 SPAN (TensorRT)", "LiveActionV1-SPAN-x2", 2),
-    "pulse_fast": Method("2× PULSE Fast (TensorRT)", "PULSE-Fast-x2", 2),
-    "openproteus": Method("2× OpenProteus Compact (TensorRT)", "OpenProteus-Compact-x2", 2),
-    "clearreality": Method("4× ClearRealityV1 SPAN (TensorRT)", "ClearRealityV1-SPAN-x4", 4),
-    "purephoto": Method("4× PurePhoto SPAN (TensorRT)", "PurePhoto-SPAN-x4", 4),
-    "spankendata": Method("4× SPANkendata (TensorRT)", "SPANkendata-x4", 4),
-    "nomos": Method("4× Nomos8k SPAN OTF Medium (TensorRT)", "Nomos8k-SPAN-OTF-Medium-x4", 4),
-    "nomos_strong": Method("4× Nomos8k SPAN OTF Strong (TensorRT)", "Nomos8k-SPAN-OTF-Strong-x4", 4),
-    "nerve": Method("4× NERVE OTF GAN (TensorRT)", "NERVE-OTF-GAN-x4", 4),
-    "nomos_multijpg": Method("4× NomosUni SPAN MultiJPG (TensorRT)", "NomosUni-SPAN-MultiJPG-x4", 4),
-    "nomos_multijpg_ldl": Method("2× NomosUni SPAN MultiJPG LDL (TensorRT)", "NomosUni-SPAN-MultiJPG-LDL-x2", 2),
-    "nomos_uni": Method("2× NomosUni Compact OTF Medium (TensorRT)", "NomosUni-Compact-OTF-Medium-x2", 2),
-    "lsdir_c3": Method("4× LSDIR Compact C3 (TensorRT)", "LSDIR-Compact-C3-x4", 4),
-    "real_general": Method("4× RealESR General v3 (TensorRT)", "RealESR-General-v3-x4", 4),
-    "real_wdn": Method("4× RealESR General WDN v3 (TensorRT)", "RealESR-General-WDN-v3-x4", 4),
-    "anisd": Method("2× AniSD SPAN (TensorRT)", "AniSD-SPAN-x2", 2),
+    "liveaction": Method("2× LiveActionV1 SPAN", "LiveActionV1-SPAN-x2", 2),
+    "pulse_fast": Method("2× PULSE Fast", "PULSE-Fast-x2", 2),
+    "openproteus": Method("2× OpenProteus Compact i2", "OpenProteus-Compact-x2", 2),
+    "clearreality": Method("4× ClearRealityV1", "ClearRealityV1-SPAN-x4", 4),
+    "purephoto": Method("4× PurePhoto-SPAN", "PurePhoto-SPAN-x4", 4),
+    "spankendata": Method("4× SPANkendata", "SPANkendata-x4", 4),
+    "nomos": Method("4× Nomos8k SPAN OTF Medium", "Nomos8k-SPAN-OTF-Medium-x4", 4),
+    "nomos_strong": Method("4× Nomos8k SPAN OTF Strong", "Nomos8k-SPAN-OTF-Strong-x4", 4),
+    "nerve": Method("4× NERVE OTF GAN", "NERVE-OTF-GAN-x4", 4),
+    "nomos_multijpg": Method("4× NomosUni SPAN MultiJPG", "NomosUni-SPAN-MultiJPG-x4", 4),
+    "nomos_multijpg_ldl": Method("2× NomosUni SPAN MultiJPG LDL", "NomosUni-SPAN-MultiJPG-LDL-x2", 2),
+    "nomos_uni": Method("2× NomosUni Compact OTF Medium", "NomosUni-Compact-OTF-Medium-x2", 2),
+    "lsdir_c3": Method("4× LSDIR Compact C3", "LSDIR-Compact-C3-x4", 4),
+    "real_general": Method("RealESR General 4× v3", "RealESR-General-v3-x4", 4),
+    "real_wdn": Method("RealESR General WDN 4× v3", "RealESR-General-WDN-v3-x4", 4),
+    "anisd": Method("2× AniSD G6i1 SPAN", "AniSD-SPAN-x2", 2),
 }
 
 if os.name == "nt":
-    METHODS[FLASHVSR_TURBO] = Method("FlashVSR+ Turbo (CUDA)", "FlashVSR-Plus-Turbo", 4)
+    METHODS[FLASHVSR_TURBO] = Method("FlashVSR+ Turbo", "FlashVSR-Plus-Turbo", 4)
 
 if os.name == "nt":
-    METHODS["fastvr"] = Method("FastVR (CUDA)", "FastVR", 4)
+    METHODS["fastvr"] = Method("FastVR", "FastVR", 4)
+
+
+METHODS[LANCZOS] = Method("Lanczos", "Lanczos", 1)
 
 
 METHOD_GROUPS = (

@@ -19,7 +19,7 @@ from download_https import open_download
 import flashvsr_setup
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
                     Cancelled, JobError, capture, check_cancel, run_logged_process)
-from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE,
+from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS,
                        LIVEACTION_MODEL, LSDIR_COMPACT_MODEL, METHODS, NERVE_MODEL,
                        NOMOS_MODEL, NOMOS_MULTIJPG_LDL_MODEL, NOMOS_MULTIJPG_MODEL,
                        NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
@@ -566,6 +566,8 @@ def provision(methods, cancel, update, *, approve_downloads, second_pass=False, 
     check_cancel(cancel)
 
     for method in methods:
+        if method == LANCZOS:
+            continue
         if method == FLASHVSR_TURBO:
             install_flashvsr_turbo(flash_files, cancel, update)
             continue

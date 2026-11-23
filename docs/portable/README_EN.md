@@ -18,6 +18,8 @@ The macOS app is ad hoc signed. Python, FFmpeg, FFprobe and the model weights ar
 
 Choose a video file, an output folder, an upscaler and a target size. Scalerina exports progressive SDR footage as H.264 MP4. **2× LiveActionV1 SPAN** and **Entire video** are selected on first launch. To export a short test clip, clear **Entire video** and set its start time and length. The status bar shows the processing speed in frames per second.
 
+Choose **Lanczos** for traditional scaling to the selected output size. This method requires no model download.
+
 Use **Choose crop …** to remove unwanted borders. With **Automatic (source)** you can move each edge independently. With a fixed aspect ratio and **Crop**, the selection keeps the chosen proportions. The video information also shows the cropped dimensions.
 
 **Second AI pass** is available when the target height exceeds the model’s native output height. With a 240-pixel input, LiveAction 2× produces 480 pixels on its first pass. For a 720-pixel target, you can select a second pass.

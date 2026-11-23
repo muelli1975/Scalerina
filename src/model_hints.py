@@ -1,8 +1,13 @@
 """Bilingual descriptions keyed by model identity, shared with RestoRenate."""
 import tkinter as tk
 
+from workflows import LANCZOS
+
 # Keep descriptions for shared models identical in both portable apps.
 DESCRIPTIONS = {
+    LANCZOS: (
+        "Klassische Skalierung auf die gewählte Ausgabegröße.",
+        "Traditional scaling to the selected output size."),
     "fastvr": (
         "Video-Restaurierung mit zeitlichem Kontext. Wählt den speichersparenden Modus bei weniger als 24 GB Grafikspeicher automatisch. Beim ersten Export werden CUDA-Laufzeit und rund 10,5 GB Gewichte geladen.",
         "Temporal video restoration with low-memory mode selected automatically below 24 GB of VRAM. The first export downloads the CUDA runtime and about 10.5 GB of model weights."),

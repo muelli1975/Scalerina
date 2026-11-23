@@ -16,7 +16,7 @@ import sys
 import tempfile
 import time
 
-from workflows import (CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, METHODS,
+from workflows import (CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS, METHODS,
                        NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, model_name)
 from framing import FrameGeometry, frame_geometry
 from video_diffusion_config import VIDEO_MODELS, video_model_paths, video_worker_command
@@ -667,6 +667,35 @@ def export_video_model(source, video, start, duration, size, target, work, cance
         return frames
 
 
+def export_lanczos(source, video, start, duration, size, target, work, cancel, update, *, quality):
+    encoded = work / "lanczos.mp4"
+    limit = ["-t", f"{duration:.9f}"] if duration is not None else []
+    resize = f"scale={size[0]}:{size[1]}:flags=lanczos+accurate_rnd"
+    args = ffmpeg("-xerror", "-progress", "pipe:1", "-ss", f"{start:.9f}", "-i", source, *limit,
+                  "-map", f"0:{video.stream_index}", "-an", "-vf", f"{decode_filters(video)},{resize}",
+                  "-c:v", "libx264", "-preset", "medium", "-crf", quality, "-profile:v", "high",
+                  "-colorspace", "bt709", "-color_range", "tv", "-color_primaries", "bt709",
+                  "-color_trc", "bt709", encoded)
+    total = estimated_frames(video, start, duration)
+    started = time.monotonic()
+
+    def on_line(line):
+        match = FFMPEG_FRAMES.fullmatch(line)
+        if match:
+            done = int(match[1])
+            count = max(done, total) if total is not None else None
+            report_frames(update, LANCZOS, done, count, started, approximate=True)
+
+    report_frames(update, LANCZOS, 0, total, started, approximate=True)
+    output = run_logged_process(args, cancel, work / "lanczos.log", on_line)
+    counts = FFMPEG_FRAMES.findall(output)
+    if not counts or int(counts[-1]) == 0:
+        raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
+    frames = int(counts[-1])
+    finish_export(encoded, source, video, start, frames, size, target, cancel, update, LANCZOS, started)
+    return frames
+
+
 def export_cpu(source, video, start, duration, size, target, work, cancel, update, *,
                method, quality=DEFAULT_QUALITY, passes=1):
     weights = NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS
@@ -878,7 +907,9 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
                 passes = 2 if second_pass and second_pass_available(video, size, method) else 1
                 scale = METHODS[method].scale ** passes
                 pass_label = "2 KI-Durchläufe" if passes == 2 else "1 KI-Durchlauf"
-                if method == FLASHVSR_TURBO or method in VIDEO_MODELS:
+                if method == LANCZOS:
+                    LOG.info("Lanczos · %d × %d → %d × %d px", video.width, video.height, *size)
+                elif method == FLASHVSR_TURBO or method in VIDEO_MODELS:
                     LOG.info("%s · %s · %d × %d → %d × %d px",
                              model_name(method, device), pass_label, video.width, video.height, *size)
                 else:
@@ -889,7 +920,10 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
                 if passes == 2:
                     def job_update(done, total, message, *estimate):
                         update(done, total, message + " · 2 KI-Durchläufe", *estimate)
-                if method == FLASHVSR_TURBO:
+                if method == LANCZOS:
+                    frames = export_lanczos(source, video, start, duration, size, result, work,
+                                            cancel, job_update, quality=quality)
+                elif method == FLASHVSR_TURBO:
                     frames = export_flashvsr_turbo(source, video, start, duration, size, result, work,
                                                   cancel, job_update, quality=quality)
                 elif method in VIDEO_MODELS:

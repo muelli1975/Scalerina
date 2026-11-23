@@ -28,7 +28,7 @@ from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, MUTED, PANEL_BG, T
                    apply_theme, checkbox, set_control_state)
 from titlebar import install_tk_titlebars
 from version import VERSION
-from workflows import (CPU_DEVICE, GPU_DEVICE, METHODS, METHOD_GROUPS, NVENC_ONNX_TWO_PASS_MODELS,
+from workflows import (CPU_DEVICE, GPU_DEVICE, LANCZOS, METHODS, METHOD_GROUPS, NVENC_ONNX_TWO_PASS_MODELS,
                        methods_for_device, model_name)
 
 DEFAULT_METHOD = "liveaction"
@@ -491,7 +491,7 @@ class App:
         available = set(methods_for_device(device))
         if selected not in available:
             selected = next((method for method in available if selected in
-                             (METHODS[method].name, model_name(method, CPU_DEVICE))), DEFAULT_METHOD)
+                             (METHODS[method].name, model_name(method, GPU_DEVICE))), DEFAULT_METHOD)
         self.method_menu.clear_entries()
         for category, methods in METHOD_GROUPS:
             keys = [method for method in methods if method in available]
@@ -499,14 +499,16 @@ class App:
                 continue
             self.method_menu.add_heading(translate(category))
             for method in keys:
-                self.method_menu.add_choice(model_name(method, device), method, self.method_changed)
+                self.method_menu.add_choice(METHODS[method].name, method, self.method_changed)
+        self.method_menu.add_separator()
+        self.method_menu.add_choice(METHODS[LANCZOS].name, LANCZOS, self.method_changed)
         self.method.set(selected)
-        self.method_display.set(model_name(selected, device))
+        self.method_display.set(METHODS[selected].name)
         self.method_menu.update_marks()
 
     def method_changed(self, *_):
         self.model_hints.hide()
-        self.method_display.set(model_name(self.method.get(), self.device.get()))
+        self.method_display.set(METHODS[self.method.get()].name)
         self.update_second_pass_state()
 
     def persist(self):
