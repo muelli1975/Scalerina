@@ -76,6 +76,31 @@ def verify_resized_crop(source, root, cancel):
     print("Resized crop verified for decoded pixels, export dimensions, audio and second pass.")
 
 
+def verify_precise_source_rate(root, cancel):
+    source_fps = Fraction(391486725, 13065917)
+    export_fps = Fraction(872656, 29125)
+    source = root / "large-rate-fraction.mp4"
+    count = 15
+    # Mux with a finer clock to reproduce the source fraction. FFmpeg rounds
+    # each timestamp back to the precise source period for this short clip.
+    capture(ffmpeg(
+        "-f", "lavfi", "-i", f"testsrc2=size=96x64:rate={export_fps}",
+        "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=48000:duration=1",
+        "-frames:v", str(count), "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        "-video_track_timescale", source_fps.numerator, "-c:a", "aac", "-shortest", source,
+    ), cancel)
+    video, input_count = probe(source, cancel, count=True)
+    assert (video.fps, input_count, video.audio) == (source_fps, count, True)
+    results = []
+    run_job(source, root / "precise-rate-output", ("pulse_fast",), "2×", 0, None, cancel,
+            print, print, results.append, device=CPU_DEVICE)
+    assert results[0].output is not None, results
+    exported, actual_count = probe(results[0].output, cancel, count=True)
+    assert (exported.fps, actual_count, exported.audio) == (export_fps, count, True), exported
+    assert (exported.width, exported.height) == (192, 128), exported
+    print(f"CPU PULSE export verified for {source_fps} fps source: {actual_count} frames at {exported.fps} fps with audio.")
+
+
 def verify_cpu_exports(root, methods, cancel, *, width, height, count, second_pass=False):
     fps = Fraction(30000, 1001)
     source = root / ("moving-two-pass.mp4" if second_pass else "moving-single-pass.mp4")
@@ -123,6 +148,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="scalerina-ci-") as folder:
         root = Path(folder)
         verify_cpu_exports(root, methods, cancel, width=96, height=64, count=15)
+        if "pulse_fast" in methods:
+            verify_precise_source_rate(root, cancel)
         if two_pass:
             supported = tuple(method for method in methods if method in NVENC_ONNX_TWO_PASS_MODELS)
             if supported:

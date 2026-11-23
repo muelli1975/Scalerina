@@ -228,6 +228,16 @@ def ffmpeg(*args):
     return [tool("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *map(str, args)]
 
 
+def ffmpeg_frame_rate(fps):
+    # av_parse_video_rate limits both terms to 1_001_000. Limit the larger
+    # term up front so filters, encoders and verification use the same rate.
+    limit = 1_001_000
+    if fps > 1:
+        return 1 / (1 / fps).limit_denominator(limit)
+    # FFmpeg retries with a larger limit for rates this small.
+    return fps.limit_denominator(limit) or fps
+
+
 def prepare_video(video, framing=None):
     if framing is None or (framing.ratio is None and framing.crop is None):
         return video
@@ -897,6 +907,10 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
         raise JobError("Bitte ein gültiges Verarbeitungsgerät auswählen.")
     video, size = media or inspect_export(source, height, start, duration, cancel, framing=framing)
     size = output_size(video, height)
+    export_fps = ffmpeg_frame_rate(video.fps)
+    if export_fps != video.fps:
+        LOG.info("Eingangsbildrate %s fps · Exportbildrate %s fps", video.fps_arg, export_fps)
+        video = replace(video, fps=export_fps, native_frames=None)
     if video.variable_fps:
         LOG.info("Variable Eingangsbildrate · konstante Ausgabe mit %s fps", video.fps_arg)
     if video.geometry:
