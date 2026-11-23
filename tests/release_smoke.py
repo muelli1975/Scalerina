@@ -79,7 +79,7 @@ def verify_pause_and_restart(folder, example):
     first, second = (inputs / name for name in ("first.mp4", "second.mp4"))
     for path in (first, second):
         shutil.copyfile(example, path)
-    output = folder / "Pause outputs"
+    output = inputs / "output"
     output.mkdir()
     counter = folder / "frame-progress.txt"
     seen = []
@@ -107,7 +107,7 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
         app.device.set(CPU_DEVICE)
         app.height.set("2×")
         app.source.set(str(inputs))
-        app.output.set(str(output))
+        app.aspect.set("4:3")
         with patch.object(gui, "run_job", side_effect=simulate):
             app.start_export()
             wait(root, lambda: counter.is_file() and counter.stat().st_size >= 3 and app.pause_ready)
@@ -143,6 +143,7 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
                 wait(root, lambda: not app.busy)
             assert list(app.result_details) == ["1", "2"]
             assert seen == [first, second, second] and not app.resume_file.exists()
+            assert app.output.get() == "" and app.current_framing().ratio == gui.parse_ratio("4:3")
         finally:
             root.destroy()
 

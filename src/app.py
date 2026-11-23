@@ -687,7 +687,7 @@ class App:
                                  parent=self.root)
             return
         self.source.set(str(job.source))
-        self.output.set(str(job.output))
+        self.output.set(job.output_setting)
         self.device.set(job.device)
         self.method.set(job.method)
         self.height.set(str(job.height))
@@ -705,6 +705,7 @@ class App:
                 self.custom_aspect.set(standard)
         self.crop_rect = job.framing.crop
         self.second_pass.set(job.second_pass)
+        self.inspect()
         self.start_job(job, previous_results)
 
     def start_export(self):
@@ -756,7 +757,7 @@ class App:
                 messagebox.showerror("Scalerina", str(exc), parent=self.root)
                 return
         job = ExportJob(source, sources, batch, output, height, start, duration, methods[0], device,
-                        quality, second_pass, framing)
+                        quality, second_pass, framing, dest)
         self.start_job(job, {})
 
     def start_job(self, job, previous_results):

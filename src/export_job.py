@@ -24,6 +24,7 @@ class ExportJob:
     quality: int
     second_pass: bool
     framing: Framing
+    output_setting: str
 
 
 def save_paused_job(path, job, results):
