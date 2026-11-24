@@ -1,6 +1,5 @@
 """Automatic, app-local preparation for the selected video processing methods."""
 from dataclasses import dataclass
-import hashlib
 import http.client
 import json
 import os
@@ -19,7 +18,7 @@ from download_https import open_download
 import flashvsr_setup
 import recavsr_setup
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
-                    Cancelled, JobError, capture, check_cancel, run_logged_process)
+                    Cancelled, JobError, capture, check_cancel, file_sha256, run_logged_process)
 from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS,
                        LIVEACTION_MODEL, LSDIR_COMPACT_MODEL, METHODS, NERVE_MODEL,
                        NOMOS_MODEL, NOMOS_MULTIJPG_LDL_MODEL, NOMOS_MULTIJPG_MODEL,
@@ -129,12 +128,7 @@ def valid_size(path, size):
 
 
 def hash_matches(path, expected, cancel):
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        while block := stream.read(4 * 2**20):
-            check_cancel(cancel)
-            digest.update(block)
-    return digest.hexdigest() == expected
+    return file_sha256(path, cancel) == expected
 
 
 def download_progress(name, written, total, update):

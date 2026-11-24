@@ -28,7 +28,9 @@ Unter **Ausschnitt wählen …** kannst du störende Ränder entfernen. Bei **Au
 
 Klicke während eines Exports auf **Pausieren**. **Fortsetzen** rechnet im selben Programmfenster an derselben Stelle weiter. Grafikspeicher bleibt während der Pause belegt.
 
-Wenn du Scalerina während der Pause schließt, kannst du den Auftrag speichern. Nach dem nächsten Start öffnet **Fortsetzen** den Auftrag mit seinen bisherigen Einstellungen. Fertige Videos eines Stapels werden übersprungen. Das unterbrochene Video beginnt von vorn.
+Wenn du Scalerina während der Pause schließt, kannst du den Auftrag speichern. Nach dem nächsten Start öffnet **Fortsetzen** den Auftrag mit seinen bisherigen Einstellungen. Fertige Videos eines Stapels werden übersprungen. Auch das aktuelle Video setzt am letzten gesicherten Abschnitt fort. Jeder Abschnitt umfasst bis zu 240 Ausgabebilder. Beim Schließen geht nur die Arbeit im noch offenen Abschnitt verloren. Scalerina speichert die Abschnitte im Ausgabeordner und entfernt sie nach erfolgreichem Export oder beim Verwerfen des Auftrags. Quelle und Ausgabeordner müssen beim Fortsetzen verfügbar sein.
+
+Die generativen Verfahren laden das Modell für jeden Abschnitt und verarbeiten bis zu 16 vorherige Bilder als Kontext. Im fertigen Video erscheint jedes Ausgabebild einmal. Abschnittsgrenzen können das Ergebnis gegenüber einem einzigen durchgehenden Modelllauf verändern.
 
 ## Einen Ordner verarbeiten
 
@@ -38,17 +40,9 @@ Unter **Nach dem Export** kannst du **Scalerina beenden** oder **Computer herunt
 
 Bei erkannter variabler Eingangsbildrate zeigt Scalerina die Umwandlung in eine konstante Ausgangsbildrate an.
 
-## NERVE OTF GAN 4× testen
-
-Wähle für einen Vergleich denselben kurzen Ausschnitt, dieselbe Zielgröße und
-dieselbe Exportqualität für **NERVE OTF GAN** und **Nomos8k SPAN OTF Strong**.
-Verwende für beide einen KI-Durchlauf. Achte im laufenden Video auf feine
-Texturen, Gesichter und mögliches Flimmern. Die Statuszeile zeigt die
-Verarbeitungsgeschwindigkeit beim Export.
-
 ## NVIDIA unter Windows
 
-Unter Windows ist beim ersten Start NVIDIA vorausgewählt. Beim ersten GPU-Export lädt Scalerina NVEncC und die ONNX-/TensorRT-Laufzeit in den Ordner `downloads`. Nach erfolgreicher Prüfung und Einrichtung in `backend` löscht sie die Archive. Eine verbliebene Datei mit der Endung `.download` dient zum Fortsetzen eines unterbrochenen Downloads. Einen leeren `downloads`-Ordner kannst du löschen.
+Unter Windows ist beim ersten Start NVIDIA vorausgewählt. Beim ersten NVIDIA-Export mit einem ONNX-Modell lädt Scalerina NVEncC und die ONNX-/TensorRT-Laufzeit in den Ordner `downloads`. Nach erfolgreicher Prüfung und Einrichtung in `backend` löscht sie die Archive. Eine verbliebene Datei mit der Endung `.download` dient zum Fortsetzen eines unterbrochenen Downloads. Einen leeren `downloads`-Ordner kannst du löschen.
 
 [Quellen und Lizenzhinweise](licenses/)
 
@@ -58,14 +52,14 @@ Unter Windows ist beim ersten Start NVIDIA vorausgewählt. Beim ersten GPU-Expor
 
 ## FastVR unter Windows
 
-**FastVR (CUDA)** ist ein zusätzliches Testverfahren im NVIDIA-Menü unter Windows. Für einen fairen Vergleich denselben kurzen Ausschnitt und dieselbe Zielgröße wie bei FlashVSR+ Turbo verwenden. Für den ersten Lauf sind 720 Pixel Ausgabehöhe ein sinnvoller Ausgangspunkt.
+**FastVR (CUDA)** restauriert Videos mit zeitlichem Kontext.
 
 Fehlen Laufzeit oder Modellgewichte, fragt Scalerina vor dem Download nach. Die Statusanzeige zeigt, welche Dateien gerade geladen werden und welchen Schritt der Einrichtung Scalerina ausführt. FastVR lädt rund 10,5 GB Gewichte zusätzlich zur Laufzeit. FastVR schaltet den offiziellen Low-Memory-Modus bei weniger als 24 GB Grafikspeicher automatisch ein. FastVR gibt die berechneten Bilder direkt an Scalerinas H.264-Encoder weiter. Die fertige MP4 enthält die Tonspur gemäß der üblichen Scalerina-Exportlogik.
 
 ## ReCaVSR INT8 unter Windows
 
-**ReCaVSR INT8 (CUDA)** ist in dieser Vorschau unter „Generative Videorestaurierung“ verfügbar. Es benötigt eine NVIDIA-GPU ab der RTX-30-Serie und einen CUDA-13.2-fähigen Treiber. Scalerina prüft die CUDA- und Triton-Kernels vor dem Download der rund 6,5 GB Modellgewichte. Beim ersten Lauf kann die Kompilierung zusätzlicher Kernels Zeit kosten.
+**ReCaVSR INT8 (CUDA)** ist unter „Generative Videorestaurierung“ verfügbar. Es benötigt eine NVIDIA-GPU ab der RTX-30-Serie und einen CUDA-13.2-fähigen Treiber. Scalerina prüft die CUDA- und Triton-Kernels vor dem Download der rund 6,5 GB Modellgewichte. Beim ersten Lauf kann die Kompilierung zusätzlicher Kernels Zeit kosten.
 
-Das Modell verarbeitet das Video mit dem FlashDecoder blockweise in der gewählten Zielgröße. Erkennt Scalerina einen harten Schnitt, starten Modell und Decoder für die neue Einstellung mit leerem Verlauf. Für den Vergleich mit FastVR und FlashVSR+ Turbo eignen sich identische Ausschnitte, Ausgabegrößen und Qualitätseinstellungen.
+Das Modell verarbeitet das Video mit dem FlashDecoder blockweise in der gewählten Zielgröße. Erkennt Scalerina einen harten Schnitt, starten Modell und Decoder für die neue Einstellung mit leerem Verlauf. Es eignet sich besonders für weitgehend sauberes Material. Bei starkem Rauschen und sichtbaren Kompressionsblöcken können Muster entstehen.
 
 [ReCaVSR-Quellcode und Modellgewichte](https://github.com/kopperx/ReCaVSR) · [INT8-Laufzeit und Lizenzhinweise](https://github.com/AmesianX/comfyui-recavsr)

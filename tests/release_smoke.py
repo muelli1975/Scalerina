@@ -82,7 +82,7 @@ def verify_progress_layout(root, app):
     initial_status = app.status.original
     app.status.set("Video 123 von 456 · 2× NomosUni Compact OTF Medium (TensorRT) · "
                    "Video wird berechnet und kodiert … · 7542 / 24324 Frames · 23,4 FPS")
-    app.remaining.set("Restzeit ca. 01:23:45")
+    app.remaining.set("Schritt noch ca. 01:23:45")
     root.update()
     assert label.winfo_height() >= label.winfo_reqheight() > line_height
     assert int(label.cget("wraplength")) <= label.winfo_width()

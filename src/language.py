@@ -5,6 +5,11 @@ from tkinter import ttk
 
 LANGUAGES = {"de": "Deutsch", "en": "English"}
 ENGLISH = {
+    "Bildfolge wird geprüft …": "Checking frame sequence …",
+    "Videoabschnitt gesichert": "Video section saved",
+    "Videoabschnitte werden zusammengefügt …": "Joining video sections …",
+    "Auftragsstand konnte nicht aktualisiert werden.": "Could not update saved progress.",
+    "Quelle oder Einstellungen des gespeicherten Auftrags haben sich geändert.": "The saved source or settings have changed.",
     "Quelle": "Source", "Datei …": "File …", "Ordner …": "Folder …",
     "Videoordner wählen": "Select a video folder",
     "Ordnerstapel": "Folder batch", "Alle Videos im Ordner": "All videos in the folder",
@@ -41,8 +46,8 @@ ENGLISH = {
     "Ein gespeicherter Auftrag kann fortgesetzt werden.": "A saved export can be resumed.",
     "Das gespeicherte Verfahren ist nicht verfügbar.": "The saved export settings are unavailable.",
     "Gespeicherten Auftrag verwerfen und neu starten?": "Discard the saved export and start a new one?",
-    "Auftrag speichern und Scalerina schließen? Das aktuelle Video beginnt beim Fortsetzen erneut.":
-        "Save the export and close Scalerina? The current video will restart when you resume.",
+    "Auftrag speichern und Scalerina schließen? Fertige Videoabschnitte bleiben erhalten.":
+        "Save the export and close Scalerina? Completed video sections will be kept.",
     "Gespeicherter Auftrag konnte nicht entfernt werden.": "The saved export could not be removed.",
     "Abbrechen": "Cancel", "Sehr hoch": "Very high", "Hoch": "High", "Ausgewogen": "Balanced",
     "Kompakt": "Compact", "Automatisch (Quelle)": "Automatic (source)", "Benutzerdefiniert …": "Custom …",
@@ -155,8 +160,9 @@ ENGLISH = {
 
 # Worker events carry formatted messages. Only translate complete known templates.
 TEMPLATES = (
+    ("Abschnitt {} von {}", "Section {} of {}"),
     ("Video {} von {}", "Video {} of {}"),
-    ("Einrichtung seit {}", "Setup elapsed {}"), ("Restzeit ca. {}", "About {} left"), ("{} fertig, {} fehlgeschlagen", "{} completed, {} failed"),
+    ("Einrichtung seit {}", "Setup elapsed {}"), ("Schritt noch ca. {}", "Step: about {} left"), ("{} fertig, {} fehlgeschlagen", "{} completed, {} failed"),
     ("{} Exporte fertig", "{} exports completed"), ("{} / ca. {} Frames", "{} / approx. {} frames"),
     ("{} statt {} Frames", "{} instead of {} frames"), ("{} Frames", "{} frames"), ("{} FPS", "{} FPS"),
     ("Ausschnitt: {} × {} px · Griffe ziehen, um die Größe zu ändern. Innen ziehen, um den Rahmen zu verschieben.",

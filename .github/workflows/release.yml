@@ -6,13 +6,14 @@ on:
 
 concurrency:
   group: scalerina-1-0-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
   prepare:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build 1.0]')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -92,15 +93,15 @@ jobs:
 
           Portable Pakete für Windows x64, Ubuntu 24.04 x64 und macOS 15+ auf Apple Silicon. Jedes Paket enthält die deutsche und die englische Anleitung.
 
-          Ordnerstapel, Abschlussaktionen, nach Einsatzgebiet gruppierte Modelle, Lanczos und 2× LiveActionV1 SPAN als Vorgabe beim ersten Start.
+          Fortsetzen nach einem Neustart auch innerhalb eines Videos, Ordnerstapel, Abschlussaktionen, nach Einsatzgebiet gruppierte Modelle, Lanczos und 2× LiveActionV1 SPAN als Vorgabe beim ersten Start.
 
           Portable packages for Windows x64, Ubuntu 24.04 x64 and Apple Silicon macOS 15+. Both German and English guides are in each package.
 
-          Folder batches, post-export actions, models grouped by use case, Lanczos, and 2× LiveActionV1 SPAN as the first-launch default.
+          Resume within a video after restarting, folder batches, post-export actions, models grouped by use case, Lanczos, and 2× LiveActionV1 SPAN as the first-launch default.
 
-          Die Windows-Ausgabe richtet die Laufzeiten und Gewichte für FastVR und FlashVSR+ Turbo beim ersten Einsatz ein.
+          Die Windows-Ausgabe richtet die Laufzeiten und Gewichte für FastVR, FlashVSR+ Turbo und ReCaVSR INT8 beim ersten Einsatz ein.
 
-          On Windows, FastVR and FlashVSR+ Turbo download their required runtimes and weights on first use.
+          On Windows, FastVR, FlashVSR+ Turbo and ReCaVSR INT8 download their required runtimes and weights on first use.
 
           SHA-256: `SHA256SUMS.txt`
           NOTES

@@ -265,6 +265,8 @@ finally:
     subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "release_smoke.py"),
                     str(application)], cwd=application, check=True)
 
+    subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "resume_export.py"),
+                    str(internal)], cwd=application, check=True)
     subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_video_diffusion_export.py"),
                     str(internal)], cwd=application, check=True)
 

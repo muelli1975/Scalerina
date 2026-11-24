@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -172,6 +173,7 @@ class App:
         self.export_log = None
         self.setup_started = None
         self.batch_progress = None
+        self.export_fraction = 0.0
         self.completion = Completion(self)
         self.settings = load_settings()
         self.language = set_language(self.settings.get("language"))
@@ -679,6 +681,8 @@ class App:
             self.update_pause_button()
 
     def forget_paused_job(self):
+        if self.saved_job:
+            self.saved_job[0].remove_parts()
         self.resume_file.unlink(missing_ok=True)
         self.saved_job = None
 
@@ -777,6 +781,7 @@ class App:
         self.result_details.clear()
         self.result_labels.clear()
         self.batch_progress = None
+        self.export_fraction = 0.0
         self.bar.configure(mode="indeterminate")
         self.bar.start(12)
         name = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -820,6 +825,8 @@ class App:
                 def setup_progress(*args):
                     self.events.put(("setup_progress", *args))
 
+                completed = dict(previous_results)
+                save_paused_job(self.resume_file, job, completed)
                 prepared_passes = set()
                 method, = methods
                 for index, path in enumerate(job.sources, start=1):
@@ -851,12 +858,26 @@ class App:
                     self.events.put(("pause_ready", True))
 
                     def result(entry):
-                        self.events.put(("result", item_id, replace_result(entry, log=export_log)))
+                        entry = replace_result(entry, log=export_log)
+                        self.events.put(("result", item_id, entry))
+                        if entry.output:
+                            completed[item_id] = entry
+                            try:
+                                save_paused_job(self.resume_file, job, completed)
+                            except OSError as exc:
+                                raise RuntimeError("Auftragsstand konnte nicht aktualisiert werden.") from exc
+                            parts = job.checkpoint_dir / item_id
+                            try:
+                                if parts.is_dir():
+                                    shutil.rmtree(parts)
+                            except OSError:
+                                logger.warning("Videoabschnitte konnten nicht entfernt werden: %s", parts, exc_info=True)
 
                     try:
                         run_job(path, job.output, methods, job.height, job.start, job.duration,
                                 self.cancel, update, lambda _method: None, result, media=media,
-                                quality=job.quality, second_pass=use_second_pass, device=job.device)
+                                quality=job.quality, second_pass=use_second_pass, device=job.device,
+                                checkpoint=job.checkpoint_dir / item_id)
                     except (JobError, OSError, ValueError) as exc:
                         if not job.batch:
                             raise
@@ -953,7 +974,7 @@ class App:
                             self.result_status(self.running_method, "Einrichtung läuft …")
                     else:
                         seconds = estimate[0] if estimate else None
-                        self.remaining.set(f"Restzeit ca. {format_duration(seconds)}" if seconds is not None else "")
+                        self.remaining.set(f"Schritt noch ca. {format_duration(seconds)}" if seconds is not None else "")
                         if self.running_method is not None:
                             self.result_status(self.running_method,
                                                estimate[1] if len(estimate) > 1 else "Wird verarbeitet …")
@@ -963,6 +984,9 @@ class App:
                         if kind == "progress" and self.batch_progress:
                             index, count = self.batch_progress
                             fraction = (index - 1 + fraction) / count
+                        if kind == "progress":
+                            self.export_fraction = max(self.export_fraction, fraction)
+                            fraction = self.export_fraction
                         self.bar.configure(mode="determinate", value=100 * fraction)
                     elif self.bar.cget("mode") != "indeterminate":
                         self.bar.configure(mode="indeterminate")
@@ -1005,17 +1029,29 @@ class App:
                             if method not in self.result_details:
                                 self.result_status(method, "Abgebrochen")
                     success = sum(item.output is not None for item in self.result_details.values())
-                    self.bar.configure(mode="determinate", value=100 if success else 0)
+                    finished = not message and not self.cancel.is_set()
+                    self.bar.configure(mode="determinate", value=(100 if success else 0) if finished
+                                       else 100 * self.export_fraction)
                     failed = len(self.result_details) - success
                     note = f"{success} fertig, {failed} fehlgeschlagen" if failed else (
                         "Export fertig" if success == 1 else f"{success} Exporte fertig")
                     self.status.set(message.splitlines()[0][:150] if message else note)
                     self.paused = self.pause_ready = self.pause_pending = False
-                    if self.saved_job and not self.keep_saved_job:
+                    if self.job is not None and not self.keep_saved_job:
                         try:
-                            self.forget_paused_job()
+                            parts = self.job.checkpoint_dir
+                            pending_parts = parts.is_dir() and any(parts.iterdir())
+                            retryable = protocol or (failed and pending_parts)
+                            if retryable or (self.saved_job and (failed or self.cancel.is_set())):
+                                completed = {key: item for key, item in self.result_details.items() if item.output}
+                                save_paused_job(self.resume_file, self.job, completed)
+                                self.saved_job = self.job, completed
+                            else:
+                                self.job.remove_parts()
+                                self.resume_file.unlink(missing_ok=True)
+                                self.saved_job = None
                         except OSError as exc:
-                            self.status.set(f"Gespeicherter Auftrag konnte nicht entfernt werden. · {exc}")
+                            self.status.set(f"Auftragsstand konnte nicht aktualisiert werden. · {exc}")
                     self.set_busy(False)
                     if self.closing:
                         self.root.destroy()
@@ -1105,7 +1141,7 @@ class App:
         if self.busy and self.paused and not self.cancel.is_set():
             if not messagebox.askyesno(
                 "Scalerina",
-                translate("Auftrag speichern und Scalerina schließen? Das aktuelle Video beginnt beim Fortsetzen erneut."),
+                translate("Auftrag speichern und Scalerina schließen? Fertige Videoabschnitte bleiben erhalten."),
                 parent=self.root,
             ):
                 return
@@ -1150,6 +1186,16 @@ def main():
             windll.user32.MessageBoxW(None, "Scalerina ist bereits geöffnet.\nScalerina is already open.", "Scalerina", 64)
             return
     try:
+        if os.name != "nt":
+            import fcntl
+            folder = APP_DIR / "logs"
+            folder.mkdir(exist_ok=True)
+            lock = (folder / "application.lock").open("a+b")
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                messagebox.showinfo("Scalerina", "Scalerina ist bereits geöffnet.\nScalerina is already open.")
+                return
         tk_root = tk.Tk()
         App(tk_root)
         tk_root.mainloop()

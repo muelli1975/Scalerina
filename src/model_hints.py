@@ -13,8 +13,8 @@ DESCRIPTIONS = {
         "Video-Restaurierung mit zeitlichem Kontext. Wählt den speichersparenden Modus bei weniger als 24 GB Grafikspeicher automatisch. Beim ersten Export werden CUDA-Laufzeit und rund 10,5 GB Gewichte geladen.",
         "Temporal video restoration with low-memory mode selected automatically below 24 GB of VRAM. The first export downloads the CUDA runtime and about 10.5 GB of model weights."),
     RECAVSR: (
-        "Experimentelle Videorestaurierung mit zeitlichem Kontext. Benötigt eine NVIDIA-GPU ab der RTX-30-Serie. Beim ersten Einsatz lädt Scalerina die Laufzeit und rund 6,5 GB Modellgewichte.",
-        "Experimental video restoration with temporal context. Requires an NVIDIA RTX 30-series GPU or newer. Scalerina downloads the runtime and about 6.5 GB of weights on first use."),
+        "Für weitgehend saubere Videos. Bei starkem Rauschen oder Kompressionsblöcken können störende Muster entstehen. Benötigt eine NVIDIA-GPU ab der RTX-30-Serie. Beim ersten Einsatz lädt Scalerina die Laufzeit und rund 6,5 GB Modellgewichte.",
+        "For fairly clean footage. Heavy noise or compression blocks can produce distracting patterns. Requires an NVIDIA RTX 30-series GPU or newer. Scalerina downloads the runtime and about 6.5 GB of weights on first use."),
     # https://github.com/OpenImagingLab/FlashVSR_Plus
     "flashvsr_turbo": (
         "Experimentelles Videomodell mit zeitlichem Kontext. Benötigt eine NVIDIA-GPU. Beim ersten Export lädt Scalerina die CUDA-Laufzeit und rund 7 GB Modellgewichte.",
@@ -49,8 +49,8 @@ DESCRIPTIONS = {
         "Lightweight 2× model for clean or slightly soft footage. Designed for fast processing on the CPU."),
     # https://huggingface.co/Phips/NERVE
     "nerve": (
-        "Für unscharfe, verrauschte und komprimierte Aufnahmen. Rekonstruiert plausible Texturen pro Einzelbild. In dieser Testfassung mit einem KI-Durchlauf.",
-        "For blurry, noisy and compressed footage. Reconstructs plausible textures per frame. This preview uses one AI pass."),
+        "Für unscharfe, verrauschte und komprimierte Aufnahmen. Rekonstruiert plausible Texturen pro Einzelbild.",
+        "For blurry, noisy and compressed footage. Reconstructs plausible textures per frame."),
     # https://openmodeldb.info/models/4x-NomosUni-span-multijpg
     "nomos_multijpg": (
         "Schneller 4×-Allrounder für JPEG-komprimiertes und bereits skaliertes Bildmaterial. Trainiert mit JPEG-Qualitäten bis hinunter zu 40 und mehreren Verfahren zum Verkleinern und Vergrößern.",

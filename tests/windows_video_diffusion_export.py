@@ -182,14 +182,17 @@ def main():
     assert setup_updates[-1] == (None, None, "FastVR · Pakete werden installiert …")
 
     def mock_worker(app, root, method, command, weights, prepped,
-                    output, input_width, input_height, width, height, ffmpeg, fps, quality, *extra):
+                    output, input_width, input_height, width, height, ffmpeg, fps, quality, skip_context, *extra):
         assert command == "render" and (width, height) == (320, 240)
         assert (input_width, input_height) == (160, 120)
         assert method in methods
         if method == RECAVSR:
             frame_count, cuts_path = extra
-            assert frame_count == 12
-            assert json.loads(cuts_path.read_text(encoding="utf-8")) == [6]
+            cuts = json.loads(cuts_path.read_text(encoding="utf-8"))
+            if frame_count == 12:
+                assert cuts == [6]
+            else:
+                assert all(0 < frame < frame_count for frame in cuts)
         else:
             assert extra == ()
         # Replace only GPU inference. The real worker writer still passes RGB
@@ -207,7 +210,7 @@ pixels = subprocess.check_output(
     [ffmpeg, '-v', 'error', '-i', str(source), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
 )
 writer = StreamingVideoWriter(output / source.name, 25, None, ffmpeg=ffmpeg, fps=fps,
-                              width=320, height=240, quality=quality)
+                              width=320, height=240, quality=quality, skip_context=int(sys.argv[7]))
 frame_size = 160 * 120 * 3
 assert len(pixels) % frame_size == 0
 try:
@@ -220,7 +223,7 @@ else:
     writer.close()
 assert not list(output.parent.rglob('*.png'))
 """, str(prepped), str(output), ffmpeg,
-                fps, str(quality), str(root)]
+                fps, str(quality), str(root), str(skip_context)]
 
     with TemporaryDirectory(prefix="scalerina video models ") as temp:
         work = Path(temp)
@@ -248,6 +251,15 @@ assert not list(output.parent.rglob('*.png'))
                 assert abs(float(tracks["video"][key]) - float(tracks["audio"][key])) <= 1 / 25, tracks
         assert any(done == total == 12 for done, total, *_ in updates)
         assert not list((work / "output").glob(".scalerina-*"))
+        # Exercise overlap removal on both worker routes using the real encoder.
+        with (patch.object(engine, "video_worker_command", side_effect=mock_worker),
+              patch.object(engine, "PART_FRAMES", 7), patch.object(engine, "CONTEXT_FRAMES", 3)):
+            for method in methods:
+                checked = []
+                engine.run_job(source, work / "parts-output", (method,), "2×", .2, .48, cancel, lambda *event: None,
+                               lambda name: None, checked.append, checkpoint=work / method)
+                assert checked[0].output, checked[0].error
+                assert engine.probe(checked[0].output, cancel, count=True)[1] == 12
     print("FastVR and ReCaVSR first-use setup and streaming output routes verified with simulated inference.")
 
 

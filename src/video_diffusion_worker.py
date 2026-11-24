@@ -9,13 +9,14 @@ import sys
 class StreamingVideoWriter:
     """Send RGB frames directly to Scalerina's final encoder."""
 
-    def __init__(self, target_path, _fps, _audio_source, *, ffmpeg, fps, width, height, quality):
+    def __init__(self, target_path, _fps, _audio_source, *, ffmpeg, fps, width, height, quality, skip_context=0):
         self.target = Path(target_path)
         self.ffmpeg = ffmpeg
         self.fps = fps
         self.width, self.height = width, height
         self.quality = quality
         self.frame_count = 0
+        self.skip_context = skip_context
         self.process = None
         self.size = None
 
@@ -40,6 +41,9 @@ class StreamingVideoWriter:
         self.report()
 
     def write(self, size, data):
+        if self.frame_count < self.skip_context:
+            self.frame_count += 1
+            return
         if self.process is None:
             self.process = self.start_encoder(size)
         elif size != self.size:
@@ -113,10 +117,11 @@ def main():
             import_module("fastvr.inference.runner")
         return
 
-    weights, source, folder, input_width, input_height, width, height, ffmpeg, fps, quality, *extra = args
+    weights, source, folder, input_width, input_height, width, height, ffmpeg, fps, quality, skip_context, *extra = args
     os.environ["IMAGEIO_FFMPEG_EXE"] = ffmpeg
     os.environ["FFMPEG_PATH"] = ffmpeg
-    encoder = dict(ffmpeg=ffmpeg, fps=fps, width=int(width), height=int(height), quality=quality)
+    encoder = dict(ffmpeg=ffmpeg, fps=fps, width=int(width), height=int(height), quality=quality,
+                   skip_context=int(skip_context))
     if method == RECAVSR:
         from recavsr_inference import render
 

@@ -28,7 +28,9 @@ Use **Choose crop …** to remove unwanted borders. With **Automatic (source)** 
 
 Select **Pause** during an export. Select **Resume** to continue at the same point in the same Scalerina session. Video memory stays allocated during the pause.
 
-If you close Scalerina while paused, you can save the export. Select **Resume** after reopening Scalerina to reuse that export's settings. Completed videos in a batch are skipped. The interrupted video starts again from the beginning.
+If you close Scalerina while paused, you can save the export. Select **Resume** after reopening Scalerina to reuse that export's settings. Completed videos in a batch are skipped. The current video resumes from its last saved section. Each section contains up to 240 output frames. Closing only discards work in the unfinished section. Scalerina keeps the sections in the output folder and removes them after export or when you discard the job. Keep the source and output folder available when resuming.
+
+Generative methods reload the model per section and use up to 16 preceding frames for context. Each output frame is included once. Section boundaries may affect the result compared with a single continuous model run.
 
 ## Processing a folder
 
@@ -38,16 +40,9 @@ Use **After export** to close Scalerina or shut down the computer. The choice ap
 
 When Scalerina detects a variable input frame rate, it displays that the output will use a constant frame rate.
 
-## Testing NERVE OTF GAN 4×
-
-Compare **NERVE OTF GAN** and **Nomos8k SPAN OTF Strong** using the same short
-clip, target size and export quality. Use one AI pass for each model. Watch
-fine textures, faces and any flicker during playback. The status bar shows
-the export processing speed.
-
 ## NVIDIA on Windows
 
-On Windows, NVIDIA is selected on first launch. For the first GPU export, Scalerina downloads NVEncC and the ONNX/TensorRT runtime to the `downloads` folder. Once it has verified the archives and installed the runtime in `backend`, it removes the archives. A remaining `.download` file lets the app resume an interrupted download. You can delete an empty `downloads` folder.
+On Windows, NVIDIA is selected on first launch. For the first NVIDIA export using an ONNX model, Scalerina downloads NVEncC and the ONNX/TensorRT runtime to the `downloads` folder. Once it has verified the archives and installed the runtime in `backend`, it removes the archives. A remaining `.download` file lets the app resume an interrupted download. You can delete an empty `downloads` folder.
 
 [Third-party sources and licenses](licenses/)
 
@@ -57,14 +52,14 @@ On Windows, NVIDIA is selected on first launch. For the first GPU export, Scaler
 
 ## FastVR on Windows
 
-**FastVR (CUDA)** is an additional test method in the NVIDIA menu on Windows. For a fair comparison, use the same short clip and output size as FlashVSR+ Turbo. An output height of 720 pixels is a reasonable starting point.
+**FastVR (CUDA)** restores video using temporal context.
 
 If the runtime or model weights are missing, Scalerina asks for confirmation before downloading. The status bar shows the current file or setup step. FastVR needs about 10.5 GB of weights in addition to the runtime. FastVR automatically enables its official low-memory mode below 24 GB of VRAM. FastVR sends the processed frames directly to Scalerina's H.264 encoder. The resulting MP4 uses Scalerina's usual audio export path.
 
 ## ReCaVSR INT8 on Windows
 
-**ReCaVSR INT8 (CUDA)** is available in this preview under “Generative video restoration”. It requires an NVIDIA RTX 30-series GPU or newer and a driver compatible with CUDA 13.2. Scalerina checks the CUDA and Triton kernels before downloading about 6.5 GB of weights. Additional kernels can take time to compile on the first export.
+**ReCaVSR INT8 (CUDA)** is available under “Generative video restoration”. It requires an NVIDIA RTX 30-series GPU or newer and a driver compatible with CUDA 13.2. Scalerina checks the CUDA and Triton kernels before downloading about 6.5 GB of weights. Additional kernels can take time to compile on the first export.
 
-ReCaVSR processes the video in blocks at the selected output size and uses the FlashDecoder. When Scalerina detects a hard cut, it starts the model and decoder with a fresh history for the new shot. Use the same excerpt, output size and quality settings to compare it with FastVR and FlashVSR+ Turbo.
+ReCaVSR processes the video in blocks at the selected output size and uses the FlashDecoder. When Scalerina detects a hard cut, it starts the model and decoder with a fresh history for the new shot. It is best suited to fairly clean footage. Heavy noise and visible compression blocks can produce patterns.
 
 [ReCaVSR source and weights](https://github.com/kopperx/ReCaVSR) · [INT8 runtime and license notices](https://github.com/AmesianX/comfyui-recavsr)
