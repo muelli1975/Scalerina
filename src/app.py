@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import sys
 import threading
-import time
 import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import filedialog, messagebox, ttk
@@ -172,7 +171,6 @@ class App:
         self.closing = False
         self.log_folder = APP_DIR / "logs"
         self.export_log = None
-        self.setup_started = None
         self.batch_progress = None
         self.export_fraction = 0.0
         self.completion = Completion(self)
@@ -857,7 +855,6 @@ class App:
                         provision(methods, self.cancel, setup_progress, approve_downloads=approve_downloads,
                                   second_pass=use_second_pass, device=job.device)
                         prepared_passes.add(use_second_pass)
-                        self.events.put(("setup_finished",))
                     self.events.put(("pause_ready", True))
 
                     def result(entry):
@@ -934,12 +931,8 @@ class App:
                         self.update_second_pass_state()
                 elif kind == "approve_downloads":
                     downloads, reply = data
-                    self.setup_started = None
                     self.remaining.set("")
                     reply.put(not self.cancel.is_set() and not self.closing and self.confirm_downloads(downloads))
-                elif kind == "setup_finished":
-                    self.setup_started = None
-                    self.remaining.set("")
                 elif kind == "pause_ready":
                     self.pause_ready = data[0]
                     self.update_pause_button()
@@ -971,13 +964,11 @@ class App:
                         message = f"Video {index} von {count} · {message}"
                     self.status.set(message)
                     if kind == "setup_progress":
-                        if self.setup_started is None:
-                            self.setup_started = time.monotonic()
                         if self.running_method is not None:
                             self.result_status(self.running_method, "Einrichtung läuft …")
                     else:
                         seconds = estimate[0] if estimate else None
-                        self.remaining.set(f"Schritt noch ca. {format_duration(seconds)}" if seconds is not None else "")
+                        self.remaining.set(f"Noch ca. {format_duration(max(1, seconds))}" if seconds is not None else "")
                         if self.running_method is not None:
                             self.result_status(self.running_method,
                                                estimate[1] if len(estimate) > 1 else "Wird verarbeitet …")
@@ -1004,6 +995,7 @@ class App:
                     self.results.see(item_id)
                 elif kind == "result":
                     self.running_method = None
+                    self.remaining.set("")
                     item_id, item = data
                     self.result_details[item_id] = item
                     self.results.set(item_id, "time", format_duration(item.seconds))
@@ -1016,7 +1008,6 @@ class App:
                     if self.completion.completed_shutdown(data[0]):
                         return
                 elif kind == "done":
-                    self.setup_started = None
                     self.running_method = None
                     self.batch_progress = None
                     message, protocol = data
@@ -1073,10 +1064,6 @@ class App:
                         self.show_export_error("Export", message, protocol)
         except queue.Empty:
             pass
-        if self.setup_started is not None and not self.cancel.is_set():
-            elapsed = f"Einrichtung seit {format_duration(time.monotonic() - self.setup_started)}"
-            if self.remaining.original != elapsed:
-                self.remaining.set(elapsed)
         self.root.after(100, self.poll)
 
     def play_ready_sound(self):

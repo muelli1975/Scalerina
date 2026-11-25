@@ -1044,6 +1044,14 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
     total = state["frames"]
     parts = state["parts"]
     temporal = method == FLASHVSR_TURBO or method in VIDEO_MODELS
+
+    def report_progress(done, fps, stage="Wird verarbeitet …"):
+        label = f"{stage} · {done} / {total} Frames"
+        if fps:
+            label += f" · {format_fps(fps)}"
+        remaining = (total - done) / fps if fps and done < total else None
+        update(done, total, label, remaining, stage)
+
     previous_seconds = 0.0
     processed_seconds = 0.0
     concat = []
@@ -1064,7 +1072,7 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
             visible = first
             fps = first / processed_seconds if processed_seconds > 0 else 0
 
-            def progress(done, count, _message, seconds=None, stage="Wird verarbeitet …"):
+            def progress(done, count, _message, _seconds=None, stage="Wird verarbeitet …"):
                 nonlocal visible, fps
                 if done and count and (stage in ("Video wird berechnet …", "Video wird berechnet und kodiert …")
                                        or method == LANCZOS and stage == "MP4 wird kodiert …"):
@@ -1077,10 +1085,7 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
                 if first and stage in ("Ausschnitt wird vorbereitet …", "Vorbereiteter Ausschnitt wird geprüft …",
                                        "CUDA wird gestartet …", "FFmpeg-Eingabe", "NVDEC"):
                     stage = "Wird verarbeitet …"
-                label = f"{stage} · {visible} / {total} Frames"
-                if fps:
-                    label += f" · {format_fps(fps)}"
-                update(visible, total, label, seconds, stage)
+                report_progress(visible, fps, stage)
 
             pending = work / "part.mp4"
             written = render_video(source, section, start, None, size, pending, work, cancel,
@@ -1096,10 +1101,7 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
         # Use cumulative boundaries to avoid rounding drift over long exports.
         length_us = round(stop * 1_000_000 / video.fps) - round(first * 1_000_000 / video.fps)
         concat.extend((f"file {name}", f"duration {length_us / 1_000_000:.6f}"))
-        label = f"Wird verarbeitet … · {stop} / {total} Frames"
-        if processed_seconds > 0:
-            label += f" · {format_fps(stop / processed_seconds)}"
-        update(stop, total, label, None, "Wird verarbeitet …")
+        report_progress(stop, stop / processed_seconds if processed_seconds > 0 else 0)
 
     if len(parts) == 1:
         finish_export(part, source, video, start, total, size, target, cancel, update, method)

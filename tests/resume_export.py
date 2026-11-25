@@ -29,13 +29,14 @@ def run_phase(root, phase):
     first_frames = []
     render = engine.render_video
 
-    def render_part(source, video, *args):
+    def render_part(source, video, start, duration, size, target, work, cancel, update, *options):
         first_frames.append(video.window.first)
         if phase == "pause" and video.window.first == 7:
             save_paused_job(saved, job, {})
             cancel.set()
             raise engine.Cancelled()
-        return render(source, video, *args)
+        update(0, video.window.stop - video.window.first, "", 1234, "CPU-Modell wird geladen …")
+        return render(source, video, start, duration, size, target, work, cancel, update, *options)
 
     results = []
     updates = []
@@ -55,6 +56,12 @@ def run_phase(root, phase):
     assert [done for done, _ in progress] == sorted(done for done, _ in progress)
     assert any(done == 7 and "/ 15 Frames" in label and "FPS" in label for done, label in progress)
     assert any(done == 15 and "/ 15 Frames" in label and "FPS" in label for done, label in progress)
+    estimates = {done: remaining for done, _, _, remaining, stage in updates if stage == "Wird verarbeitet …"}
+    assert estimates[7] > 0 and estimates[14] > 0 and estimates[15] is None
+    for done, _, _, remaining, stage in updates:
+        if stage == "CPU-Modell wird geladen …":
+            assert remaining == estimates.get(done), (done, remaining, estimates)
+    assert all(remaining is None for done, _, _, remaining, _ in updates if done == 15)
     assert first_frames == ([7, 14] if phase == "resume" else [0, 7, 14]), first_frames
 
 

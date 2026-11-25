@@ -160,7 +160,7 @@ ENGLISH = {
 # Worker events carry formatted messages. Only translate complete known templates.
 TEMPLATES = (
     ("Video {} von {}", "Video {} of {}"),
-    ("Einrichtung seit {}", "Setup elapsed {}"), ("Schritt noch ca. {}", "Step: about {} left"), ("{} fertig, {} fehlgeschlagen", "{} completed, {} failed"),
+    ("Noch ca. {}", "About {} left"), ("{} fertig, {} fehlgeschlagen", "{} completed, {} failed"),
     ("{} Exporte fertig", "{} exports completed"), ("{} / ca. {} Frames", "{} / approx. {} frames"),
     ("{} statt {} Frames", "{} instead of {} frames"), ("{} Frames", "{} frames"), ("{} FPS", "{} FPS"),
     ("Ausschnitt: {} × {} px · Griffe ziehen, um die Größe zu ändern. Innen ziehen, um den Rahmen zu verschieben.",

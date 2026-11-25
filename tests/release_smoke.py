@@ -82,7 +82,7 @@ def verify_progress_layout(root, app):
     initial_status = app.status.original
     app.status.set("Video 123 von 456 · 2× NomosUni Compact OTF Medium (TensorRT) · "
                    "Video wird berechnet und kodiert … · 7542 / 24324 Frames · 23,4 FPS")
-    app.remaining.set("Schritt noch ca. 01:23:45")
+    app.remaining.set("Noch ca. 01:23:45")
     root.update()
     assert label.winfo_height() >= label.winfo_reqheight() > line_height
     assert int(label.cget("wraplength")) <= label.winfo_width()
@@ -109,7 +109,7 @@ def verify_pause_and_restart(folder, example):
         seen.append(path)
         if path == second:
             update(None, None, "Vorbereiteter Ausschnitt wird geprüft …", None, "Vorbereiteter Ausschnitt wird geprüft …")
-            update(1, 4, "MP4 wird kodiert …", None, "MP4 wird kodiert …")
+            update(1, 4, "MP4 wird kodiert …", 15, "MP4 wird kodiert …")
             capture([sys.executable, "-c",
                      "import subprocess,sys; subprocess.run(sys.argv[1:],check=True)",
                      sys.executable, "-c", """
@@ -136,9 +136,11 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
             wait(root, lambda: counter.is_file() and counter.stat().st_size >= 3 and app.pause_ready
                  and app.result_labels.get("2") == "MP4 wird kodiert …")
             assert app.results.set("2", "out") == "MP4 wird kodiert …"
+            assert app.remaining.original == "Noch ca. 00:00:15"
             app.pause_button.invoke()
             wait(root, lambda: app.paused)
             assert app.results.set("2", "out") == "Export pausiert"
+            assert app.remaining.original == ""
             frozen = counter.stat().st_size
             time.sleep(0.2)
             assert counter.stat().st_size == frozen
