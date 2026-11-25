@@ -9,6 +9,12 @@ DESCRIPTIONS = {
     LANCZOS: (
         "Klassische Skalierung auf die gewählte Ausgabegröße.",
         "Traditional scaling to the selected output size."),
+    "remaster_drunet": (
+        "Leichtes 1×-Modell gegen Kompressionsblöcke, Farbstufen in Verläufen und Störungen an Kanten. Verarbeitet jedes Bild einzeln.",
+        "Lightweight 1× model for blocking, banding and compression noise around edges. Processes each frame individually."),
+    "denoise_realplksr": (
+        "1×-Modell gegen Bildrauschen und leichte Kompressionsartefakte. Verarbeitet jedes Bild einzeln.",
+        "1× model for image noise and mild compression artifacts. Processes each frame individually."),
     "fastvr": (
         "Video-Restaurierung mit zeitlichem Kontext. Wählt den speichersparenden Modus bei weniger als 24 GB Grafikspeicher automatisch. Beim ersten Export werden CUDA-Laufzeit und rund 10,5 GB Gewichte geladen.",
         "Temporal video restoration with low-memory mode selected automatically below 24 GB of VRAM. The first export downloads the CUDA runtime and about 10.5 GB of model weights."),

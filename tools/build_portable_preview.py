@@ -18,6 +18,14 @@ from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS, tar_command
 from version import VERSION
 
 UPSTREAM_MODEL_URLS = {
+    "remaster_drunet": (
+        "https://huggingface.co/seantempesta/remaster-drunet/resolve/"
+        "018e7815aa8ef6e3eb6433d2572433d4f36e180e/drunet_student.onnx"
+    ),
+    "denoise_realplksr": (
+        "https://github.com/Phhofm/models/releases/download/1xDeNoise_realplksr_otf/"
+        "1xDeNoise_realplksr_otf_fp32.onnx"
+    ),
     "spankendata": (
         "https://raw.githubusercontent.com/terrainer/AI-Upscaling-Models/"
         "dfffba6fcf4f36479605e3922435263ef23b2238/4xSPANkendata/4xSPANkendata_fp32.onnx"
@@ -31,6 +39,11 @@ UPSTREAM_MODEL_URLS = {
         "https://huggingface.co/Phips/PULSE/resolve/"
         "88198f08a21166c9b934cdca4760eaf1a250cb9d/onnx/2x_pulse_fast.onnx"
     ),
+}
+
+RESTORATION_SOURCE_HASHES = {
+    "remaster_drunet": "b366ac68ed8e30a5d5a4db7776219ea3bd72929a81a53ef3b6f7e8fd0703206a",
+    "denoise_realplksr": "fa7a85412634b30e078299aafc9a9d4074358f1a5abcd8f17a8355715a258c51",
 }
 
 INPUTS = ROOT / "build" / "preview-inputs"
@@ -68,13 +81,20 @@ def bundle_ffmpeg(application):
             shutil.move(str(Path(folder) / member / name), target / name)
 
 
-def bundle_upstream_model(method, directory):
+def bundle_upstream_model(method, directory, build_dependencies):
     weight = ONNX_WEIGHTS[method]
     directory.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=directory) as folder:
         model = Path(folder) / weight.path
-        with urlopen(UPSTREAM_MODEL_URLS[method], timeout=60) as source, model.open("wb") as output:
+        source_hash = RESTORATION_SOURCE_HASHES.get(method)
+        downloaded = Path(folder) / "source.onnx" if source_hash else model
+        with urlopen(UPSTREAM_MODEL_URLS[method], timeout=60) as source, downloaded.open("wb") as output:
             shutil.copyfileobj(source, output)
+        if source_hash:
+            if sha256(downloaded) != source_hash:
+                raise ValueError(f"Unexpected SHA-256 for the original model: {weight.path}")
+            subprocess.run([sys.executable, str(ROOT / "tools" / "prepare_restoration_model.py"),
+                            method, str(downloaded), str(model), build_dependencies], check=True)
         if model.stat().st_size != weight.size or sha256(model) != weight.sha256:
             raise ValueError(f"Unexpected model size or SHA-256: {weight.path}")
         model.replace(directory / weight.path)
@@ -99,11 +119,14 @@ def bundle_models(application):
     assets = ROOT / "build" / "model-assets"
     with (ZipFile(assets / "scalerina-models.zip") as original,
           ZipFile(assets / "multijpg-models.zip") as multijpg,
-          ZipFile(assets / "multijpg-ldl-models.zip") as multijpg_ldl):
+          ZipFile(assets / "multijpg-ldl-models.zip") as multijpg_ldl,
+          TemporaryDirectory(prefix="scalerina-onnx-build-") as build_dependencies):
+        subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:",
+                        "--target", build_dependencies, "onnx==1.19.1"], check=True)
         special_archives = {"nomos_multijpg": multijpg, "nomos_multijpg_ldl": multijpg_ldl}
         for method in ONNX_WEIGHTS:
             if method in UPSTREAM_MODEL_URLS:
-                bundle_upstream_model(method, models)
+                bundle_upstream_model(method, models, build_dependencies)
             else:
                 bundle_archive_model(method, special_archives.get(method, original), models)
 

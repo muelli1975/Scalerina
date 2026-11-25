@@ -32,13 +32,13 @@ from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, MUTED, PANEL_BG, T
 from titlebar import install_tk_titlebars
 from version import VERSION
 from workflows import (CPU_DEVICE, GPU_DEVICE, LANCZOS, METHODS, METHOD_GROUPS, NVENC_ONNX_TWO_PASS_MODELS,
-                       methods_for_device, model_name)
+                       RELATIVE_TARGETS, methods_for_device, model_name)
 
 DEFAULT_METHOD = "liveaction"
 VIDEO_EXTENSIONS = (".mp4", ".mkv", ".mov", ".m4v", ".avi", ".wmv", ".asf", ".webm",
                     ".m2ts", ".mts", ".mpg", ".mpeg")
 DEVICES = (GPU_DEVICE, CPU_DEVICE) if os.name == "nt" else (CPU_DEVICE,)
-HEIGHTS = ("2×", "4×", "720", "1080", "1440", "2160")
+HEIGHTS = (*RELATIVE_TARGETS, "720", "1080", "1440", "2160")
 SETTINGS = APP_DIR / "settings.json"
 RUN_LOG_NAME = re.compile(r"(?:Export|ComfyUI)-(\d{8}-\d{6}-\d{6})\.log")
 SECOND_PASS_TIP = (
@@ -427,7 +427,7 @@ class App:
         self.results.set(item, "out", translate(text))
 
     def update_height_unit(self, *_):
-        self.height_unit.set("" if self.height.get() in {"2×", "4×"} else "px")
+        self.height_unit.set("" if self.height.get() in RELATIVE_TARGETS else "px")
 
     def source_changed(self, *_):
         self.probe_cancel.set()
@@ -508,9 +508,9 @@ class App:
                 and self.probed_source == self.source.get().strip().strip('"')):
             video = self.source_video
             try:
-                height = self.height.get() if self.height.get() in {"2×", "4×"} else int(self.height.get())
+                height = self.height.get()
                 video = prepare_video(self.source_video, self.current_framing())
-                size = output_size(video, height)
+                size = output_size(video, height if height in RELATIVE_TARGETS else int(height))
                 available = second_pass_available(video, size, self.methods()[0])
             except (ValueError, KeyError, JobError):
                 pass
@@ -738,7 +738,9 @@ class App:
             duration = None if full else parse_duration(self.length.get())
             if duration is not None and duration <= 0:
                 raise ValueError
-            height = self.height.get() if self.height.get() in {"2×", "4×"} else int(self.height.get())
+            height = self.height.get()
+            if height not in RELATIVE_TARGETS:
+                height = int(height)
             quality = QUALITY_LEVELS.get(self.quality.get())
             if quality is None:
                 raise JobError("Bitte eine gültige Videoqualität auswählen.")

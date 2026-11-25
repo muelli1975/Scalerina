@@ -17,7 +17,7 @@ import tempfile
 import time
 
 from workflows import (CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS, METHODS,
-                       NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, model_name)
+                       NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, RELATIVE_TARGETS, model_name)
 from export_control import ExportControl, kill_children, paused_time, track_process
 from framing import FrameGeometry, frame_geometry
 from video_diffusion_config import RECAVSR, VIDEO_MODELS, video_model_paths, video_worker_command
@@ -923,10 +923,11 @@ def commit_result(temp, output, source_stem, method, height, *, passes=1):
 
 def output_size(video, height):
     ratio = video.geometry.ratio if video.geometry else Fraction(video.width, video.height)
-    if height in {"2×", "4×"}:
+    if height == "1×":
+        width, height = video.width, video.height
+    elif height in RELATIVE_TARGETS:
         choice = height
-        scale = 2 if height == "2×" else 4
-        height = video.height * scale
+        height = video.height * RELATIVE_TARGETS[choice]
         width = even(height * ratio)
         if width > 4096 or height > 4096:
             raise JobError(f"{choice} ergibt {width} × {height} px. Scalerina gibt bis zu "

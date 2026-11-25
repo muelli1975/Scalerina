@@ -19,12 +19,13 @@ import flashvsr_setup
 import recavsr_setup
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
                     Cancelled, JobError, capture, check_cancel, file_sha256, run_logged_process)
-from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS,
+from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, DENOISE_REALPLKSR_MODEL,
+                       FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS,
                        LIVEACTION_MODEL, LSDIR_COMPACT_MODEL, METHODS, NERVE_MODEL,
                        NOMOS_MODEL, NOMOS_MULTIJPG_LDL_MODEL, NOMOS_MULTIJPG_MODEL,
                        NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL, PULSE_FAST_MODEL,
-                       PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL, SPANKENDATA_MODEL)
+                       PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL, REMASTER_DRUNET_MODEL, SPANKENDATA_MODEL)
 from video_diffusion_config import FASTVR_FILES, RECAVSR, VIDEO_MODELS, video_model_paths, video_worker_command
 
 DOWNLOADS = APP_DIR / "downloads"
@@ -90,6 +91,10 @@ ONNX_WEIGHTS = {
                     "cb2513d504cdec4694d82c8a226609f75b684963d5f44b1a482987fa987fcdb2"),
     "openproteus": Weight(OPENPROTEUS_MODEL, 2411181,
                  "4728bb514e68e1df0837542001d8af2c7adc9a3c147f319d98ebeacbbf102dd4"),
+    "remaster_drunet": Weight(REMASTER_DRUNET_MODEL, 4269420,
+                            "3f637f5c964a2b91ce7ec538d2a0274dc05a11093d4e035ba3c8df642b2f81d8"),
+    "denoise_realplksr": Weight(DENOISE_REALPLKSR_MODEL, 29641906,
+                              "7e2cfe68438b224eb2c3f66a807d8d16f9761f7eed6e0eb1803dfe8365ead230"),
 }
 
 

@@ -147,7 +147,14 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="scalerina-ci-") as folder:
         root = Path(folder)
-        verify_cpu_exports(root, methods, cancel, width=96, height=64, count=15)
+        restoration = tuple(method for method in methods if method != LANCZOS and METHODS[method].scale == 1)
+        upscaling = tuple(method for method in methods if method not in restoration)
+        if upscaling:
+            verify_cpu_exports(root, upscaling, cancel, width=96, height=64, count=15)
+        if restoration:
+            # DRUNet must return the exact frame size even when its internal
+            # dimensions need padding to a multiple of eight.
+            verify_cpu_exports(root, restoration, cancel, width=98, height=66, count=5)
         if "pulse_fast" in methods:
             verify_precise_source_rate(root, cancel)
         if two_pass:
