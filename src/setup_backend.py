@@ -17,6 +17,7 @@ from zipfile import ZipFile
 from download_https import open_download
 import flashvsr_setup
 import recavsr_setup
+import sparkvsr_setup
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
                     Cancelled, JobError, capture, check_cancel, file_sha256, run_logged_process)
 from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, DENOISE_REALPLKSR_MODEL,
@@ -26,7 +27,7 @@ from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, DENOISE_REALPLKSR_MODEL,
                        NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL, PULSE_FAST_MODEL,
                        PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL, REMASTER_DRUNET_MODEL, SPANKENDATA_MODEL)
-from video_diffusion_config import FASTVR_FILES, RECAVSR, VIDEO_MODELS, video_model_paths, video_worker_command
+from video_diffusion_config import FASTVR_FILES, RECAVSR, SPARKVSR, VIDEO_MODELS, video_model_paths, video_worker_command
 
 DOWNLOADS = APP_DIR / "downloads"
 NVENC_ARCHIVE = "NVEncC_9.41_x64.7z"
@@ -145,7 +146,7 @@ def download_progress(name, written, total, update):
     update(written, total, f"{name} · {amount.replace('.', ',')} MiB geladen{percentage}")
 
 
-def receive(url, partial, size, cancel, update, use_asset_api):
+def receive(url, partial, size, cancel, update, use_asset_api, *, allow_text=False):
     offset = partial.stat().st_size if size and partial.is_file() else 0
     headers = {"User-Agent": "Scalerina/0.1", "Accept-Encoding": "identity"}
     if offset:
@@ -157,7 +158,7 @@ def receive(url, partial, size, cancel, update, use_asset_api):
     with open_download(Request(url, headers=headers), timeout=30) as response:
         status = response.getcode()
         content_type = response.headers.get_content_type()
-        if content_type.startswith("text/") or content_type == "application/json":
+        if not allow_text and (content_type.startswith("text/") or content_type == "application/json"):
             raise OSError(f"Der Server liefert {content_type} anstelle der erwarteten Datei.")
         declared = response.headers.get("Content-Length")
         if status == 206:
@@ -202,7 +203,7 @@ def receive(url, partial, size, cancel, update, use_asset_api):
     return written, total
 
 
-def download(url, dest, expected, cancel, update, size=None):
+def download(url, dest, expected, cancel, update, size=None, *, allow_text=False):
     check_cancel(cancel)
     if dest.is_file() and (size is None or valid_size(dest, size)):
         update(None, None, f"{dest.name} wird geprüft …")
@@ -221,7 +222,8 @@ def download(url, dest, expected, cancel, update, size=None):
         try:
             while True:
                 check_cancel(cancel)
-                written, size = receive(url, partial, size, cancel, update, url in RELEASE_API and attempt == 1)
+                written, size = receive(url, partial, size, cancel, update, url in RELEASE_API and attempt == 1,
+                                        allow_text=allow_text)
                 if size is None or written == size:
                     break
             update(None, None, f"{dest.name} wird geprüft …")
@@ -480,6 +482,8 @@ def fetch_video_weights(method, name, weights, cancel, update):
 def prepare_video_python(python, name, cancel, update):
     bundled = ROOT / "runtime" / "python"
     if not (bundled / "python.exe").is_file():
+        bundled = APP_DIR / "_internal" / "runtime" / "python"
+    if not (bundled / "python.exe").is_file():
         raise JobError("Die mitgelieferte Python-Laufzeit fehlt.")
     update(None, None, f"{name} · Python-Laufzeit wird vorbereitet …")
     shutil.copytree(bundled, python.parent, ignore=shutil.ignore_patterns("site-packages", "__pycache__"))
@@ -505,6 +509,11 @@ def missing_recavsr_weights(weights):
                  if not valid_size(weights / filename, size))
 
 
+def missing_sparkvsr_weights(weights):
+    return tuple((filename, size, digest) for filename, size, digest in sparkvsr_setup.WEIGHTS
+                 if not valid_size(weights / filename, size))
+
+
 def install_video_model(method, cancel, update):
     config = VIDEO_MODELS[method]
     runtime, source, weights = video_model_paths(APP_DIR, method)
@@ -521,12 +530,18 @@ def install_video_model(method, cancel, update):
             install_video_packages(pip, f"https://download.pytorch.org/whl/{config.cuda}",
                                    torch_packages, name,
                                    "PyTorch mit CUDA wird geladen …", cancel, update)
-            packages = config.requirements if method == RECAVSR else ("huggingface_hub", *config.requirements)
+            packages = config.requirements if method in (RECAVSR, SPARKVSR) else ("huggingface_hub", *config.requirements)
             install_video_packages(pip, "https://pypi.org/simple",
                                    packages, name,
                                    "Weitere Python-Pakete werden geladen …", cancel, update)
             if method == RECAVSR:
                 install_recavsr_sources(source, cancel, update)
+            elif method == SPARKVSR:
+                for filename, size, digest in sparkvsr_setup.SOURCES:
+                    download(f"{sparkvsr_setup.SOURCE_ROOT}/{filename}", source / "sparkvsr_wrapper" / filename,
+                             digest, cancel, update, size, allow_text=True)
+                update(None, None, f"{name} · Laufzeit wird geprüft …")
+                capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
             else:
                 archive = runtime / f"{name}-source.zip"
                 url = f"https://codeload.github.com/{config.source}/zip/{config.commit}"
@@ -553,6 +568,15 @@ def install_video_model(method, cancel, update):
             capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
             for destination, remote, size, digest in files:
                 download(f"https://huggingface.co/{remote}", destination, digest, cancel, update, size)
+    elif method == SPARKVSR:
+        install_onnx_model(ONNX_WEIGHTS["clearreality"], cancel, update)
+        files = missing_sparkvsr_weights(weights)
+        if files:
+            update(None, None, f"{name} · Laufzeit wird geprüft …")
+            capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
+            for filename, size, digest in files:
+                download(f"{sparkvsr_setup.WEIGHT_ROOT}/{filename}", weights / filename,
+                         digest, cancel, update, size, allow_text=True)
     elif any(not (weights / name).is_file() for name in config.files):
         fetch_video_weights(method, name, weights, cancel, update)
         if any(not (weights / name).is_file() for name in config.files):
@@ -570,6 +594,10 @@ def pending_downloads(methods, flash_files):
                 files = missing_recavsr_weights(weights)
                 if files:
                     yield f"{name} · Modellgewichte", sum(size for _, _, size, _ in files)
+            elif method == SPARKVSR:
+                files = missing_sparkvsr_weights(weights)
+                if files:
+                    yield f"{name} · Modellgewichte", sum(size for _, size, _ in files)
             else:
                 size = sum(size for filename, size in FASTVR_FILES if not (weights / filename).is_file())
                 if size:

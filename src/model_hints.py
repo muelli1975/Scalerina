@@ -2,7 +2,7 @@
 import tkinter as tk
 
 from workflows import LANCZOS
-from video_diffusion_config import RECAVSR
+from video_diffusion_config import RECAVSR, SPARKVSR
 
 # Keep descriptions for shared models identical in both portable apps.
 DESCRIPTIONS = {
@@ -21,6 +21,9 @@ DESCRIPTIONS = {
     RECAVSR: (
         "Für weitgehend saubere Videos. Bei starkem Rauschen oder Kompressionsblöcken können störende Muster entstehen. Benötigt eine NVIDIA-GPU ab der RTX-30-Serie. Beim ersten Einsatz lädt Scalerina die Laufzeit und rund 6,5 GB Modellgewichte.",
         "For fairly clean footage. Heavy noise or compression blocks can produce distracting patterns. Requires an NVIDIA RTX 30-series GPU or newer. Scalerina downloads the runtime and about 6.5 GB of weights on first use."),
+    SPARKVSR: (
+        "Experimentelle Videorestaurierung mit lokal berechneten Schlüsselbildern. Benötigt eine NVIDIA-GPU mit BF16. Beim ersten Einsatz lädt Scalerina die Laufzeit und rund 21,5 GB Modellgewichte.",
+        "Experimental video restoration guided by locally enhanced keyframes. Requires an NVIDIA GPU with BF16 support. Scalerina downloads the runtime and about 21.5 GB of model weights on first use."),
     # https://github.com/OpenImagingLab/FlashVSR_Plus
     "flashvsr_turbo": (
         "Experimentelles Videomodell mit zeitlichem Kontext. Benötigt eine NVIDIA-GPU. Beim ersten Export lädt Scalerina die CUDA-Laufzeit und rund 7 GB Modellgewichte.",

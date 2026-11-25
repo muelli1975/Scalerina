@@ -65,3 +65,11 @@ If the runtime or model weights are missing, Scalerina asks for confirmation bef
 ReCaVSR processes the video in blocks at the selected output size and uses the FlashDecoder. When Scalerina detects a hard cut, it starts the model and decoder with a fresh history for the new shot. It is best suited to fairly clean footage. Heavy noise and visible compression blocks can produce patterns.
 
 [ReCaVSR source and weights](https://github.com/kopperx/ReCaVSR) · [INT8 runtime and license notices](https://github.com/AmesianX/comfyui-recavsr)
+
+## SparkVSR on Windows
+
+**SparkVSR (CUDA)** is an experimental model under “Generative video restoration”. Scalerina restores selected keyframes with ClearRealityV1 and uses them as references for SparkVSR Stage 2. The model reconstructs the video at the selected target size. Detected scene cuts reset the temporal context.
+
+SparkVSR requires an NVIDIA GPU with native BF16 support. On the first export, Scalerina asks before downloading the CUDA runtime and about 21.5 GB of verified BF16 weights. Parts of the model stay in system memory and move to the GPU during processing. Start with a short clip at a low target resolution. The export log includes processing speed and peak GPU memory reserved.
+
+[SparkVSR source code and model](https://github.com/taco-group/SparkVSR)

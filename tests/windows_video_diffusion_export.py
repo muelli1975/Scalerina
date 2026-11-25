@@ -1,5 +1,6 @@
 """Exercise optional video model setup and export without loading their weights."""
 from contextlib import nullcontext
+from io import BytesIO
 import json
 from pathlib import Path, PureWindowsPath
 import sys
@@ -13,7 +14,9 @@ import engine
 import recavsr_inference
 import recavsr_setup
 import setup_backend
-from video_diffusion_config import RECAVSR
+from sparkvsr_inference import video_windows
+import sparkvsr_setup
+from video_diffusion_config import RECAVSR, SPARKVSR
 from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, Method, methods_for_device
 
 
@@ -113,12 +116,41 @@ def verify_recavsr_scene_reset():
     assert writer.close.call_count == 2
 
 
+def verify_sparkvsr_setup(root, cancel):
+    runtime, _, weights = setup_backend.video_model_paths(root, SPARKVSR)
+    runtime.mkdir(parents=True)
+    (runtime / "ready").touch()
+    expected = sum(size for _, size, _ in sparkvsr_setup.WEIGHTS)
+    with (patch.object(setup_backend, "APP_DIR", root),
+          patch.object(setup_backend, "install_onnx_model") as reference,
+          patch.object(setup_backend, "capture") as preflight,
+          patch.object(setup_backend, "download") as download):
+        assert tuple(setup_backend.pending_downloads((SPARKVSR,), ())) == (
+            ("SparkVSR · Modellgewichte", expected),
+        )
+        setup_backend.install_video_model(SPARKVSR, cancel, Mock())
+    reference.assert_called_once()
+    assert reference.call_args.args[0] == setup_backend.ONNX_WEIGHTS["clearreality"]
+    preflight.assert_called_once()
+    assert "check" in preflight.call_args.args[0]
+    assert [(call.args[1].relative_to(weights).as_posix(), call.args[5], call.args[2])
+            for call in download.call_args_list] == list(sparkvsr_setup.WEIGHTS)
+
+
+def verify_sparkvsr_windows():
+    windows = tuple(video_windows(BytesIO(bytes(range(63))), 63, 1, [31, 33], 17, 4))
+    assert tuple(skip for _, skip in windows) == (0, 4, 4, 0, 0, 4)
+    assert b"".join(values[skip:] for values, skip in windows) == bytes(range(63))
+    assert windows[3] == (bytes([31, 32]), 0)
+
+
 def main():
     cancel = Event()
-    methods = ("fastvr", RECAVSR)
+    methods = ("fastvr", RECAVSR, SPARKVSR)
     # Allow the same export smoke test to run with system FFmpeg on Linux.
     METHODS.setdefault("fastvr", Method("FastVR", "FastVR", 4))
     METHODS.setdefault(RECAVSR, Method("ReCaVSR INT8", "ReCaVSR-INT8", 4))
+    METHODS.setdefault(SPARKVSR, Method("SparkVSR", "SparkVSR", 4))
     assert set(methods) <= set(methods_for_device(GPU_DEVICE))
     assert not set(methods).intersection(methods_for_device(CPU_DEVICE))
     assert "swiftvr" not in METHODS and "swiftvr" not in setup_backend.VIDEO_MODELS
@@ -162,6 +194,9 @@ def main():
         assert not cancel.is_set()
     with TemporaryDirectory(prefix="scalerina ReCaVSR setup ") as folder:
         verify_recavsr_setup(Path(folder), cancel)
+    with TemporaryDirectory(prefix="scalerina SparkVSR setup ") as folder:
+        verify_sparkvsr_setup(Path(folder), cancel)
+    verify_sparkvsr_windows()
     verify_recavsr_loader_paths()
     verify_recavsr_scene_reset()
 
@@ -186,8 +221,12 @@ def main():
         assert command == "render" and (width, height) == (320, 240)
         assert (input_width, input_height) == (160, 120)
         assert method in methods
-        if method == RECAVSR:
-            frame_count, cuts_path = extra
+        if method in (RECAVSR, SPARKVSR):
+            frame_count, cuts_path, *model_args = extra
+            if method == SPARKVSR:
+                assert model_args == [engine.MODELS / "onnx" / engine.CLEARREALITY_MODEL]
+            else:
+                assert not model_args
             cuts = json.loads(cuts_path.read_text(encoding="utf-8"))
             if frame_count == 12:
                 assert cuts == [6]
@@ -260,7 +299,7 @@ assert not list(output.parent.rglob('*.png'))
                                lambda name: None, checked.append, checkpoint=work / method)
                 assert checked[0].output, checked[0].error
                 assert engine.probe(checked[0].output, cancel, count=True)[1] == 12
-    print("FastVR and ReCaVSR first-use setup and streaming output routes verified with simulated inference.")
+    print("FastVR, ReCaVSR and SparkVSR setup and streaming exports verified with simulated inference.")
 
 
 if __name__ == "__main__":
