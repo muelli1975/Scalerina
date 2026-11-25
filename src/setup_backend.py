@@ -15,6 +15,7 @@ from urllib.request import Request
 from zipfile import ZipFile
 
 from download_https import open_download
+from cuda_runtime import INDEX, TORCH, model_environment_ready, model_python, shared_python
 import flashvsr_setup
 import recavsr_setup
 import sparkvsr_setup
@@ -364,7 +365,7 @@ def flashvsr_downloads(cancel, update):
 
 
 def flashvsr_runtime_ready():
-    return ((FLASHVSR_RUNTIME / "runtime" / "python.exe").is_file()
+    return (model_environment_ready(FLASHVSR_RUNTIME / "runtime", shared_python(APP_DIR))
             and (FLASHVSR_RUNTIME / "inference" / "output.py").is_file())
 
 
@@ -376,12 +377,7 @@ def install_flashvsr_runtime(cancel, update):
         folder = Path(folder)
         stage = folder / "package"
         stage.mkdir()
-        python = stage / "runtime" / "python.exe"
-        pip = prepare_video_python(python, name, cancel, update)
-        install_video_packages(pip, "https://download.pytorch.org/whl/cu128", (flashvsr_setup.TORCH,),
-                               name, "PyTorch mit CUDA wird geladen …", cancel, update)
-        install_video_packages(pip, "https://pypi.org/simple", flashvsr_setup.PACKAGES,
-                               name, "Weitere Python-Pakete werden geladen …", cancel, update)
+        install_model_packages(stage / "runtime", flashvsr_setup.PACKAGES, name, cancel, update)
         archive = folder / "flashvsr-source.zip"
         update(None, None, f"{name} · Modellcode wird geladen …")
         download(flashvsr_setup.SOURCE_URL, archive, flashvsr_setup.SOURCE_SHA256, cancel, update,
@@ -392,7 +388,8 @@ def install_flashvsr_runtime(cancel, update):
         flashvsr_setup.arrange_sources(folder, stage)
         update(None, None, f"{name} · Laufzeit wird geprüft …")
         worker = ROOT / "flashvsr_inference.py"
-        capture([str(python), "-E", "-s", str(worker), str(stage), "--check-runtime"], cancel)
+        capture([str(model_python(stage / "runtime")), "-I", str(worker), str(stage), "--check-runtime"], cancel)
+        (stage / "runtime" / "ready").touch()
         check_cancel(cancel)
         if FLASHVSR_RUNTIME.exists():
             FLASHVSR_RUNTIME.rename(folder / "previous")
@@ -407,7 +404,7 @@ def install_flashvsr_runtime(cancel, update):
 
 def install_flashvsr_turbo(files, cancel, update):
     install_flashvsr_runtime(cancel, update)
-    python = FLASHVSR_RUNTIME / "runtime" / "python.exe"
+    python = model_python(FLASHVSR_RUNTIME / "runtime")
     update(None, None, "FlashVSR+ Turbo wird eingerichtet …")
     status = capture([str(python), "-I", "-c", """
 import torch
@@ -423,6 +420,9 @@ else:
         raise JobError("FlashVSR+ Turbo benötigt eine CUDA-fähige NVIDIA-GPU und einen aktuellen NVIDIA-Treiber.")
     if status != "ready":
         raise JobError("FlashVSR+ Turbo benötigt eine GPU mit BF16-Unterstützung.")
+    result = capture([str(python), "-I", str(ROOT / "flashvsr_inference.py"), str(FLASHVSR_RUNTIME),
+                      "--check-kernel"], cancel)
+    LOG.info("%s", result.decode("utf-8").strip())
     for url, path, digest, size in files:
         download(url, path, digest, cancel, update, size)
 
@@ -493,6 +493,46 @@ def prepare_video_python(python, name, cancel, update):
             "--only-binary=:all:", "--no-cache-dir", "--disable-pip-version-check", "--progress-bar", "raw"]
 
 
+def shared_runtime_ready():
+    python = shared_python(APP_DIR)
+    return python.is_file() and (python.parent / "ready").is_file()
+
+
+def install_shared_runtime(cancel, update):
+    python = shared_python(APP_DIR)
+    if shared_runtime_ready():
+        return python
+    python.parent.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".torch-", dir=python.parent.parent) as folder:
+        stage = Path(folder) / "base"
+        staged_python = stage / python.name
+        name = "PyTorch · CUDA 13.2"
+        pip = prepare_video_python(staged_python, name, cancel, update)
+        install_video_packages(pip, INDEX, TORCH, name, "PyTorch mit CUDA wird geladen …", cancel, update)
+        capture([str(staged_python), "-I", "-c",
+                 "import torch, torchvision; assert torch.version.cuda == '13.2'"], cancel)
+        (stage / "ready").touch()
+        check_cancel(cancel)
+        try:
+            stage.rename(python.parent)
+        except OSError:
+            if not shared_runtime_ready():
+                raise
+    return python
+
+
+def install_model_packages(environment, packages, name, cancel, update):
+    python = install_shared_runtime(cancel, update)
+    capture([str(python), "-I", "-m", "venv", "--without-pip", "--system-site-packages", str(environment)], cancel)
+    constraints = environment / "torch-constraints.txt"
+    constraints.write_text("\n".join(TORCH) + "\n", encoding="ascii")
+    pip = [str(python), "-I", "-u", "-X", "utf8", "-m", "pip", "--isolated", "--python", str(environment),
+           "install", "--only-binary=:all:", "--no-cache-dir", "--disable-pip-version-check", "--progress-bar", "raw",
+           "--constraint", str(constraints)]
+    install_video_packages(pip, "https://pypi.org/simple", packages, name,
+                           "Weitere Python-Pakete werden geladen …", cancel, update)
+
+
 def install_recavsr_sources(source, cancel, update):
     for folder, (repo, revision, digest, size, members) in zip(("engine", "comfy"), recavsr_setup.ARCHIVES):
         archive = source.parent / f"{folder}-source.zip"
@@ -510,36 +550,37 @@ def missing_recavsr_weights(weights):
 
 
 def missing_sparkvsr_weights(weights):
-    return tuple((filename, size, digest) for filename, size, digest in sparkvsr_setup.WEIGHTS
-                 if not valid_size(weights / filename, size))
+    files = [(f"{sparkvsr_setup.WEIGHT_ROOT}/{filename}", filename, size, digest)
+             for filename, size, digest in sparkvsr_setup.WEIGHTS]
+    files += [(f"{sparkvsr_setup.PISA_BASE}/{filename}", f"pisa-base/{filename}", size, digest)
+              for filename, size, digest in sparkvsr_setup.PISA_WEIGHTS]
+    files.append(sparkvsr_setup.PISA_CHECKPOINT)
+    return tuple(item for item in files if not valid_size(weights / item[1], item[2]))
 
 
 def install_video_model(method, cancel, update):
     config = VIDEO_MODELS[method]
     runtime, source, weights = video_model_paths(APP_DIR, method)
     name = METHODS[method].name.removesuffix(" (CUDA)")
-    marker = runtime / "ready"
-    python = runtime / "python" / "python.exe"
-    if not marker.is_file():
+    environment = runtime / "python"
+    if not model_environment_ready(environment, shared_python(APP_DIR)):
         if runtime.exists():
             shutil.rmtree(runtime)
         runtime.mkdir(parents=True)
         try:
-            pip = prepare_video_python(python, name, cancel, update)
-            torch_packages = recavsr_setup.TORCH if method == RECAVSR else ("torch==2.10.0", "torchvision==0.25.0")
-            install_video_packages(pip, f"https://download.pytorch.org/whl/{config.cuda}",
-                                   torch_packages, name,
-                                   "PyTorch mit CUDA wird geladen …", cancel, update)
             packages = config.requirements if method in (RECAVSR, SPARKVSR) else ("huggingface_hub", *config.requirements)
-            install_video_packages(pip, "https://pypi.org/simple",
-                                   packages, name,
-                                   "Weitere Python-Pakete werden geladen …", cancel, update)
+            install_model_packages(environment, packages, name, cancel, update)
             if method == RECAVSR:
                 install_recavsr_sources(source, cancel, update)
             elif method == SPARKVSR:
                 for filename, size, digest in sparkvsr_setup.SOURCES:
-                    download(f"{sparkvsr_setup.SOURCE_ROOT}/{filename}", source / "sparkvsr_wrapper" / filename,
-                             digest, cancel, update, size, allow_text=True)
+                    destination = source / "sparkvsr_wrapper" / filename
+                    if size:
+                        download(f"{sparkvsr_setup.SOURCE_ROOT}/{filename}", destination,
+                                 digest, cancel, update, size, allow_text=True)
+                    else:
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        destination.touch()
                 update(None, None, f"{name} · Laufzeit wird geprüft …")
                 capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
             else:
@@ -556,7 +597,7 @@ def install_video_model(method, cancel, update):
                 update(None, None, f"{name} · Laufzeit wird geprüft …")
                 capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
             check_cancel(cancel)
-            marker.touch()
+            (environment / "ready").touch()
         except BaseException:
             shutil.rmtree(runtime, ignore_errors=True)
             raise
@@ -569,14 +610,12 @@ def install_video_model(method, cancel, update):
             for destination, remote, size, digest in files:
                 download(f"https://huggingface.co/{remote}", destination, digest, cancel, update, size)
     elif method == SPARKVSR:
-        install_onnx_model(ONNX_WEIGHTS["clearreality"], cancel, update)
         files = missing_sparkvsr_weights(weights)
         if files:
             update(None, None, f"{name} · Laufzeit wird geprüft …")
             capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
-            for filename, size, digest in files:
-                download(f"{sparkvsr_setup.WEIGHT_ROOT}/{filename}", weights / filename,
-                         digest, cancel, update, size, allow_text=True)
+            for url, filename, size, digest in files:
+                download(url, weights / filename, digest, cancel, update, size, allow_text=True)
     elif any(not (weights / name).is_file() for name in config.files):
         fetch_video_weights(method, name, weights, cancel, update)
         if any(not (weights / name).is_file() for name in config.files):
@@ -584,12 +623,14 @@ def install_video_model(method, cancel, update):
 
 
 def pending_downloads(methods, flash_files):
+    if (FLASHVSR_TURBO in methods or any(method in VIDEO_MODELS for method in methods)) and not shared_runtime_ready():
+        yield "PyTorch · CUDA 13.2", None
     for method in methods:
         if method in VIDEO_MODELS:
             runtime, _, weights = video_model_paths(APP_DIR, method)
             name = METHODS[method].name
-            if not (runtime / "ready").is_file():
-                yield f"{name} · Python- und CUDA-Pakete samt Modellcode", None
+            if not model_environment_ready(runtime / "python", shared_python(APP_DIR)):
+                yield f"{name} · Python-Pakete und Modellcode", None
             if method == RECAVSR:
                 files = missing_recavsr_weights(weights)
                 if files:
@@ -597,13 +638,13 @@ def pending_downloads(methods, flash_files):
             elif method == SPARKVSR:
                 files = missing_sparkvsr_weights(weights)
                 if files:
-                    yield f"{name} · Modellgewichte", sum(size for _, size, _ in files)
+                    yield f"{name} · Modellgewichte", sum(size for _, _, size, _ in files)
             else:
                 size = sum(size for filename, size in FASTVR_FILES if not (weights / filename).is_file())
                 if size:
                     yield f"{name} · Modellgewichte", size
     if FLASHVSR_TURBO in methods and not flashvsr_runtime_ready():
-        yield "FlashVSR+ Turbo · Python- und CUDA-Pakete samt Modellcode", None
+        yield "FlashVSR+ Turbo · Python-Pakete und Modellcode", None
     if flash_files:
         yield "FlashVSR+ Turbo · Modellgewichte", sum(size for _, _, _, size in flash_files)
     if any(method in ONNX_WEIGHTS for method in methods):

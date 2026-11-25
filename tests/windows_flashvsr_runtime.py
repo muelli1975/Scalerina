@@ -9,25 +9,29 @@ from threading import Event
 internal = Path(sys.argv[1])
 sys.path.insert(0, str(internal))
 import setup_backend
+from cuda_runtime import model_python, shared_python
 from engine import tool
 from workflows import FLASHVSR_RUNTIME
 
 assert not setup_backend.flashvsr_runtime_ready()
 setup_backend.install_flashvsr_runtime(Event(), lambda _done, _total, message: print(message, flush=True))
 assert setup_backend.flashvsr_runtime_ready()
+assert setup_backend.shared_runtime_ready()
 assert not (internal.parent / "models" / "flashvsr-plus").exists()
 environment = dict(os.environ, IMAGEIO_FFMPEG_EXE=tool("ffmpeg"))
 with TemporaryDirectory(prefix="scalerina-turbo-rgb-") as folder:
     output = Path(folder) / "rgb-test.mp4"
-    subprocess.run([str(FLASHVSR_RUNTIME / "runtime" / "python.exe"), "-E", "-s", "-X", "utf8", "-c", """
+    subprocess.run([str(model_python(FLASHVSR_RUNTIME / "runtime")), "-E", "-s", "-X", "utf8", "-c", """
 import sys
+from pathlib import Path
 import torch
 from flashvsr_attn import stream_block_sparse_attention
 from inference.output import IncrementalVideoWriter
 from inference.request import InferenceResult
 from inference.presets import stream_config_for_mode
 
-assert torch.__version__ == "2.7.1+cu128"
+assert torch.__version__ == "2.14.1+cu132"
+assert Path(torch.__file__).is_relative_to(Path(sys.argv[2]))
 assert callable(stream_block_sparse_attention)
 assert InferenceResult(None, None, 2, 24).frames == 2
 preset = stream_config_for_mode("turbo", hardware_profile="generic")
@@ -43,4 +47,4 @@ finally:
 result = writer.verify()
 assert result["frames"] == 2 and result["first_frame_color_mae"] <= 1, result
 print("On-demand Turbo runtime and lossless RGB writer verified.")
-""", str(output)], cwd=FLASHVSR_RUNTIME, env=environment, check=True)
+""", str(output), str(shared_python(internal.parent).parent)], cwd=FLASHVSR_RUNTIME, env=environment, check=True)

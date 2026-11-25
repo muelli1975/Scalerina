@@ -48,6 +48,8 @@ On Windows, NVIDIA is selected on first launch. For the first NVIDIA export usin
 
 [Third-party sources and licenses](licenses/)
 
+FastVR, FlashVSR+ Turbo, ReCaVSR INT8 and SparkVSR share PyTorch with CUDA 13.2. Scalerina downloads the shared runtime once, then installs the additional packages for the selected model. You need an NVIDIA driver that supports CUDA 13.2.
+
 ## FlashVSR+ Turbo on Windows
 
 **FlashVSR+ Turbo (CUDA)** is available in the Windows NVIDIA menu. On first use, Scalerina asks before downloading the CUDA runtime and about 7 GB of verified model weights. The weights go to `models/flashvsr-plus`. Start with a short excerpt and a small target size. FlashVSR+ Turbo requires a BF16-capable NVIDIA GPU and uses one AI pass. The initial run may take longer while Triton compiles its kernels.
@@ -68,8 +70,8 @@ ReCaVSR processes the video in blocks at the selected output size and uses the F
 
 ## SparkVSR on Windows
 
-**SparkVSR (CUDA)** is an experimental model under “Generative video restoration”. Scalerina restores selected keyframes with ClearRealityV1 and uses them as references for SparkVSR Stage 2. The model reconstructs the video at the selected target size. Detected scene cuts reset the temporal context.
+**SparkVSR (CUDA)** is an experimental model under “Generative video restoration”. PiSA-SR restores the keyframes as in the official local workflow. Scalerina runs PiSA-SR and SparkVSR on the GPU in sequence. For single-GPU processing, each short section uses a reference frame. A detected cut starts a new section. The model reconstructs the video at the selected target size.
 
-SparkVSR requires an NVIDIA GPU with native BF16 support. On the first export, Scalerina asks before downloading the CUDA runtime and about 21.5 GB of verified BF16 weights. Parts of the model stay in system memory and move to the GPU during processing. Start with a short clip at a low target resolution. The export log includes processing speed and peak GPU memory reserved.
+SparkVSR requires an NVIDIA GPU with native BF16 support. On the first export, Scalerina asks before downloading about 26.7 GB of verified weights for SparkVSR Stage 2 and PiSA-SR with Stable Diffusion 2.1. Parts of SparkVSR stay in system memory and move to the GPU during processing. Start with a short clip at a low target resolution. The export log includes processing speed and peak GPU memory reserved.
 
 [SparkVSR source code and model](https://github.com/taco-group/SparkVSR)

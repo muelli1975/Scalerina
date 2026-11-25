@@ -49,6 +49,8 @@ RESTORATION_SOURCE_HASHES = {
 INPUTS = ROOT / "build" / "preview-inputs"
 DIST = ROOT / "dist"
 ARCHIVE = f"Scalerina_{VERSION}_Windows_x64"
+if os.environ.get("GITHUB_REF_NAME") == "codex/scalerina-cuda13-test":
+    ARCHIVE += "_CUDA13_Test"
 DEPENDENCIES = (
     "numpy==2.4.1",
     "onnxruntime==1.32.0",

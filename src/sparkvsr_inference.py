@@ -1,18 +1,20 @@
-"""Restore bounded video windows with SparkVSR and local 4× reference frames."""
+"""Restore bounded video windows with SparkVSR and PiSA-SR references."""
+from contextlib import contextmanager
+import gc
 from pathlib import Path
 import subprocess
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from time import perf_counter
 from types import SimpleNamespace
 
 
 def check_runtime():
     import torch
-    import onnxruntime
     from accelerate import cpu_offload
     from diffusers import AutoencoderKLCogVideoX, CogVideoXDPMScheduler, CogVideoXTransformer3DModel
     from transformers import T5EncoderModel, T5Tokenizer
     from sparkvsr_wrapper.infer import run_sparkvsr
+    from sparkvsr_wrapper.pisasr_src import PiSASR_eval
 
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(including_emulation=False):
         raise RuntimeError("SparkVSR requires an NVIDIA GPU with CUDA and native BF16 support.")
@@ -92,7 +94,7 @@ def video_windows(stream, count, frame_bytes, cuts, window_size, overlap):
             first += fresh
 
 
-def restore_window(raw, width, height, reference_index, reference_model, output_size, tile, pipe, prompt):
+def restore_window(raw, width, height, reference_index, reference_pixels, output_size, tile, pipe, prompt):
     import numpy as np
     import torch
     from torch.nn import functional as F
@@ -100,9 +102,7 @@ def restore_window(raw, width, height, reference_index, reference_model, output_
 
     frames = np.frombuffer(raw, dtype=np.uint8).reshape(-1, height, width, 3)
     pixels = torch.from_numpy(frames.astype(np.float32)).permute(0, 3, 1, 2).div_(255)
-    keyframe = pixels[reference_index:reference_index + 1].contiguous().numpy()
-    reference, = reference_model.run(None, {reference_model.get_inputs()[0].name: keyframe})
-    reference = torch.from_numpy(reference).clamp_(0, 1)
+    reference = torch.from_numpy(reference_pixels).permute(2, 0, 1).unsqueeze(0).float().div_(255)
 
     target_w, target_h = output_size
     padding = (0, -target_w % 16, 0, -target_h % 16)
@@ -110,8 +110,7 @@ def restore_window(raw, width, height, reference_index, reference_model, output_
     video = F.interpolate(pixels, size=size, mode="bilinear", align_corners=False)
     video = F.pad(video, padding, mode="replicate").mul_(2).sub_(1)
     if reference.shape[-2:] != size:
-        reference = F.interpolate(reference, size=size, mode="bicubic", align_corners=False,
-                                  antialias=True).clamp_(0, 1)
+        reference = F.interpolate(reference, size=size, mode="bilinear", align_corners=False)
     reference = F.pad(reference, padding, mode="replicate")[0].mul_(2).sub_(1)
     extra = -(len(video) - 1) % 8
     if extra:
@@ -130,8 +129,51 @@ def restore_window(raw, width, height, reference_index, reference_model, output_
     return output.permute(1, 2, 3, 0).clamp_(0, 1).mul_(255).round_().to(torch.uint8).contiguous().numpy()
 
 
-def render(weights, source, width, height, count, cuts, reference_path, writer):
-    import onnxruntime as ort
+@contextmanager
+def decode_windows(ffmpeg, source, count, frame_bytes, cuts, window):
+    args = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-i", source,
+            "-map", "0:v:0", "-an", "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
+    with subprocess.Popen(args, stdout=subprocess.PIPE,
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as decoder:
+        try:
+            yield video_windows(decoder.stdout, count, frame_bytes, cuts, window, 4)
+            if decoder.stdout.read(1) or decoder.wait():
+                raise RuntimeError("FFmpeg returned an unexpected SparkVSR frame count.")
+        finally:
+            if decoder.poll() is None:
+                decoder.kill()
+
+
+def prepare_references(weights, windows, width, height, directory):
+    import torch
+    from PIL import Image
+    from torchvision.transforms import ToPILImage, ToTensor
+    from sparkvsr_wrapper import reference
+
+    config = dict(sd_model_path=str(weights / "pisa-base"), checkpoint_path=str(weights / "pisa_sr.pkl"), gpu_id="0")
+    model = reference._load_pisasr_model_inline(config)
+    convert = ToTensor()
+    to_image = ToPILImage()
+    frame_bytes = width * height * 3
+    try:
+        with torch.inference_mode():
+            for index, (raw, context) in enumerate(windows):
+                start = context * frame_bytes
+                image = Image.frombytes("RGB", (width, height), raw[start:start + frame_bytes])
+                image = image.resize((width * 4 // 8 * 8, height * 4 // 8 * 8), Image.Resampling.LANCZOS)
+                tensor = convert(image).unsqueeze(0).to(model.device).mul_(2).sub_(1)
+                _, output = model(model.args.default, tensor, prompt="")
+                if not torch.isfinite(output).all():
+                    raise RuntimeError("PiSA-SR returned non-finite pixels.")
+                to_image(output[0].float().cpu().mul_(0.5).add_(0.5).clamp_(0, 1)).save(directory / f"{index}.png")
+                print(f"PiSA-SR: reference {index + 1} ({image.width}×{image.height})", flush=True)
+    finally:
+        reference._PISASR_MODEL_CACHE.clear()
+
+
+def render(weights, source, width, height, count, cuts, writer):
+    import numpy as np
+    from PIL import Image
     import torch
 
     device = torch.device("cuda")
@@ -140,30 +182,30 @@ def render(weights, source, width, height, count, cuts, reference_path, writer):
     vram = torch.cuda.get_device_properties(device).total_memory
     small_gpu = vram <= 12 * 2**30
     window, tile = (17, 512) if small_gpu else (25, 768)
-    ort.disable_telemetry_events()
-    options = ort.SessionOptions()
-    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    reference = ort.InferenceSession(reference_path, sess_options=options, providers=["CPUExecutionProvider"])
-    pipe, prompt = load_model(weights, device)
-
     print(f"SparkVSR: window={window} tile={tile} cuts={len(cuts)}", flush=True)
-    print("scalerina_stage=processing", flush=True)
-    args = [writer.ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-i", source,
-            "-map", "0:v:0", "-an", "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
+    decoder_args = (writer.ffmpeg, source, count, width * height * 3, cuts, window)
     size = writer.width, writer.height
     started = perf_counter()
-    with subprocess.Popen(args, stdout=subprocess.PIPE,
-                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as decoder:
+    with TemporaryDirectory(prefix="pisa-", dir=Path(source).parent) as folder:
+        directory = Path(folder)
+        print("scalerina_stage=references", flush=True)
+        with decode_windows(*decoder_args) as windows:
+            prepare_references(weights, windows, width, height, directory)
+        gc.collect()
+        torch.cuda.empty_cache()
+        torch.manual_seed(42)
+        print("scalerina_stage=loading", flush=True)
+        pipe, prompt = load_model(weights, device)
+        print("scalerina_stage=processing", flush=True)
         try:
-            with torch.inference_mode():
-                for raw, context in video_windows(decoder.stdout, count, width * height * 3, cuts, window, 4):
-                    for frame in restore_window(raw, width, height, context, reference, size, tile, pipe, prompt):
+            with torch.inference_mode(), decode_windows(*decoder_args) as windows:
+                for index, (raw, context) in enumerate(windows):
+                    with Image.open(directory / f"{index}.png") as image:
+                        pixels = np.array(image.convert("RGB"))
+                    for frame in restore_window(raw, width, height, context, pixels, size, tile, pipe, prompt):
                         writer.write(size, frame.tobytes())
                     writer.report()
-            if decoder.stdout.read(1) or decoder.wait():
-                raise RuntimeError("FFmpeg returned an unexpected SparkVSR frame count.")
         except BaseException:
-            decoder.kill()
             writer.close(commit=False)
             raise
     writer.close()

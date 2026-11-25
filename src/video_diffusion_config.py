@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 import recavsr_setup
 import sparkvsr_setup
+from cuda_runtime import model_python
 
 
 RECAVSR = "recavsr"
@@ -23,7 +24,6 @@ class VideoModel:
     revision: str
     files: tuple[str, ...]
     requirements: tuple[str, ...]
-    cuda: str = "cu128"
 
 
 VIDEO_MODELS = {
@@ -37,7 +37,7 @@ VIDEO_MODELS = {
     RECAVSR: VideoModel(
         recavsr_setup.REPO, recavsr_setup.REVISION, recavsr_setup.INT8_REPO,
         recavsr_setup.INT8_REVISION, tuple(name for name, *_ in recavsr_setup.WEIGHTS),
-        recavsr_setup.PACKAGES, cuda="cu132",
+        recavsr_setup.PACKAGES,
     ),
     SPARKVSR: VideoModel(
         sparkvsr_setup.REPO, sparkvsr_setup.REVISION, sparkvsr_setup.WEIGHT_REPO,
@@ -63,6 +63,6 @@ def video_model_paths(app_dir, method):
 
 def video_worker_command(app_dir, root, method, command, *args):
     runtime, source, _ = video_model_paths(app_dir, method)
-    return [str(runtime / "python" / "python.exe"), "-I", "-u",
+    return [str(model_python(runtime / "python")), "-I", "-u",
             str(root / "video_diffusion_worker.py"), command, method, str(source),
             *map(str, args)]

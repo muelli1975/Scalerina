@@ -10,3 +10,9 @@ https://huggingface.co/MonsterMMORPG/Wan_GGUF/tree/main/SparkVSR-bf16
 
 SparkVSR is based on CogVideoX1.5-5B-I2V.
 https://huggingface.co/zai-org/CogVideoX1.5-5B-I2V/blob/main/LICENSE
+
+Reference frames use PiSA-SR by Lingchen Sun and others. The PiSA-SR weights
+come from the authors' download. The Stable Diffusion 2.1 base model comes
+from the mirror listed in the SparkVSR documentation.
+https://github.com/csslc/PiSA-SR
+https://huggingface.co/Manojb/stable-diffusion-2-1-base

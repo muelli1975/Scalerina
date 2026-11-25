@@ -16,7 +16,8 @@ import sys
 import tempfile
 import time
 
-from workflows import (CLEARREALITY_MODEL, CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS, METHODS,
+from cuda_runtime import model_python
+from workflows import (CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS, METHODS,
                        NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, RELATIVE_TARGETS, model_name)
 from export_control import ExportControl, kill_children, paused_time, track_process
 from framing import FrameGeometry, frame_geometry
@@ -612,7 +613,7 @@ def run_flashvsr_ffmpeg(args, cancel, log_path, update, total, stage, *, approxi
 
 
 def render_flashvsr_turbo(prepared, rendered, padded_size, work, frames, cancel, update):
-    python = FLASHVSR_RUNTIME / "runtime" / "python.exe"
+    python = model_python(FLASHVSR_RUNTIME / "runtime")
     worker = ROOT / "flashvsr_inference.py"
     args = [str(python), "-E", "-s", "-X", "utf8", "-u", str(worker),
             str(FLASHVSR_RUNTIME), str(MODELS / "flashvsr-plus"), str(prepared), str(rendered),
@@ -725,8 +726,6 @@ def export_video_model(source, video, start, duration, size, target, work, cance
             cuts_path = folder / "scene-cuts.json"
             cuts_path.write_text(json.dumps(cuts), encoding="utf-8")
             extra = (frames, cuts_path)
-            if method == SPARKVSR:
-                extra += (MODELS / "onnx" / CLEARREALITY_MODEL,)
         args = video_worker_command(APP_DIR, ROOT, method, "render", weights, prepared,
                                     worker_output, input_video.width, input_video.height, width, height, tool("ffmpeg"),
                                     video.fps_arg, quality, video.window.warmup if video.window else 0, *extra)
@@ -734,6 +733,7 @@ def export_video_model(source, video, start, duration, size, target, work, cance
         report = frame_reporter(update, method, frames, "Video wird berechnet und kodiert …")
         phases = {
             b"scalerina_stage=loading": "Modell wird geladen …",
+            b"scalerina_stage=references": "Schlüsselbilder werden restauriert …",
             b"scalerina_stage=processing": "Video wird berechnet …",
             b"scalerina_stage=encoding": "MP4 wird abgeschlossen …",
         }

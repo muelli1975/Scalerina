@@ -2,6 +2,7 @@
 from pathlib import PurePosixPath
 import shutil
 from zipfile import ZipFile
+from cuda_runtime import TRITON
 
 
 REPO = "AmesianX/comfyui-recavsr"
@@ -15,9 +16,8 @@ MODEL_REVISION = "9c874580eedeea516f31ee1f7c562a311dbf9cf7"
 TRANSFORMER = "transformer_int8_convrot.safetensors"
 DECODER = "flashdecoder.safetensors"
 PROMPT = "prompt.safetensors"
-TORCH = ("torch==2.14.1", "torchvision==0.29.1")
 PACKAGES = (
-    "comfy-aimdo==0.6.0", "comfy-kitchen==0.2.41", "triton-windows==3.8.0.post29",
+    "comfy-aimdo==0.6.0", "comfy-kitchen==0.2.41", TRITON,
     "av==17.1.0", "opencv-python-headless==4.13.0.92", "numpy==2.4.1",
     "einops==0.8.2", "safetensors==0.7.0", "psutil==7.2.2", "tqdm==4.67.1",
     "blake3==1.0.8", "pyyaml==6.0.3", "torchsde==0.2.6",

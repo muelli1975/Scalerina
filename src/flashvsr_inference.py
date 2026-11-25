@@ -25,6 +25,19 @@ def main():
         print(f"FlashVSR+ Turbo: Python {sys.version.split()[0]}, torch {torch.__version__}, Triton {triton.__version__}")
         return
 
+    if args == ["--check-kernel"]:
+        import torch
+        from flashvsr_attn import stream_block_sparse_attention
+
+        with torch.inference_mode():
+            tokens = torch.ones((1, 1, 2, 128, 128), device="cuda", dtype=torch.bfloat16)
+            mask = torch.ones((1, 1, 2, 2), device="cuda", dtype=torch.bool)
+            result = stream_block_sparse_attention(tokens, tokens, tokens, mask)
+            if result.shape != tokens.shape or not torch.allclose(result, tokens):
+                raise RuntimeError("FlashVSR+ Triton attention returned incorrect results.")
+        print("FlashVSR+ Turbo: Triton block-sparse CUDA kernel verified.", flush=True)
+        return
+
     weights, source, output, width, height, ffmpeg = args
     weights = Path(weights)
     os.environ["IMAGEIO_FFMPEG_EXE"] = ffmpeg

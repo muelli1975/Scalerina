@@ -17,13 +17,26 @@ import setup_backend
 from sparkvsr_inference import video_windows
 import sparkvsr_setup
 from video_diffusion_config import RECAVSR, SPARKVSR
+from cuda_runtime import model_python, shared_python
 from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, Method, methods_for_device
+
+
+def mock_installed_runtime(root, runtime):
+    python = shared_python(root)
+    python.parent.mkdir(parents=True, exist_ok=True)
+    python.touch()
+    (python.parent / "ready").touch()
+    environment = runtime / "python"
+    executable = model_python(environment)
+    executable.parent.mkdir(parents=True)
+    executable.touch()
+    (environment / "pyvenv.cfg").write_text(f"home = {python.parent}\n", encoding="utf-8")
+    (environment / "ready").touch()
 
 
 def verify_recavsr_setup(root, cancel):
     runtime, _, weights = setup_backend.video_model_paths(root, RECAVSR)
-    runtime.mkdir(parents=True)
-    (runtime / "ready").touch()
+    mock_installed_runtime(root, runtime)
     assert not weights.exists()
     expected = sum(size for _, _, size, _ in recavsr_setup.WEIGHTS)
     progress = lambda *args: None
@@ -118,23 +131,21 @@ def verify_recavsr_scene_reset():
 
 def verify_sparkvsr_setup(root, cancel):
     runtime, _, weights = setup_backend.video_model_paths(root, SPARKVSR)
-    runtime.mkdir(parents=True)
-    (runtime / "ready").touch()
-    expected = sum(size for _, size, _ in sparkvsr_setup.WEIGHTS)
+    mock_installed_runtime(root, runtime)
+    files = setup_backend.missing_sparkvsr_weights(weights)
+    expected = sum(size for _, _, size, _ in files)
     with (patch.object(setup_backend, "APP_DIR", root),
-          patch.object(setup_backend, "install_onnx_model") as reference,
           patch.object(setup_backend, "capture") as preflight,
           patch.object(setup_backend, "download") as download):
         assert tuple(setup_backend.pending_downloads((SPARKVSR,), ())) == (
             ("SparkVSR · Modellgewichte", expected),
         )
         setup_backend.install_video_model(SPARKVSR, cancel, Mock())
-    reference.assert_called_once()
-    assert reference.call_args.args[0] == setup_backend.ONNX_WEIGHTS["clearreality"]
     preflight.assert_called_once()
     assert "check" in preflight.call_args.args[0]
-    assert [(call.args[1].relative_to(weights).as_posix(), call.args[5], call.args[2])
-            for call in download.call_args_list] == list(sparkvsr_setup.WEIGHTS)
+    assert [(call.args[0], call.args[1].relative_to(weights).as_posix(), call.args[5], call.args[2])
+            for call in download.call_args_list] == list(files)
+    assert sparkvsr_setup.PISA_CHECKPOINT in files
 
 
 def verify_sparkvsr_windows():
@@ -172,7 +183,8 @@ def main():
         else:
             raise AssertionError("Declining setup must cancel the export")
         install.assert_not_called()
-        assert approvals == [(("FastVR · Python- und CUDA-Pakete samt Modellcode", None),
+        assert approvals == [(("PyTorch · CUDA 13.2", None),
+                              ("FastVR · Python-Pakete und Modellcode", None),
                               ("FastVR · Modellgewichte", 10_471_671_157))]
         assert not any(Path(folder).iterdir())
 
@@ -183,8 +195,7 @@ def main():
 
         for method in ("fastvr",):
             runtime, _, weights = setup_backend.video_model_paths(Path(folder), method)
-            runtime.mkdir(parents=True)
-            (runtime / "ready").touch()
+            mock_installed_runtime(Path(folder), runtime)
             for filename in setup_backend.VIDEO_MODELS[method].files:
                 path = weights / filename
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -222,11 +233,7 @@ def main():
         assert (input_width, input_height) == (160, 120)
         assert method in methods
         if method in (RECAVSR, SPARKVSR):
-            frame_count, cuts_path, *model_args = extra
-            if method == SPARKVSR:
-                assert model_args == [engine.MODELS / "onnx" / engine.CLEARREALITY_MODEL]
-            else:
-                assert not model_args
+            frame_count, cuts_path = extra
             cuts = json.loads(cuts_path.read_text(encoding="utf-8"))
             if frame_count == 12:
                 assert cuts == [6]

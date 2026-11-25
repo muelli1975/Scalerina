@@ -1,6 +1,8 @@
 name: Portable Windows build
 
 on:
+  push:
+    branches: ['codex/scalerina-cuda13-test']
   pull_request:
     paths:
       - '.github/workflows/portable-windows.yml'
@@ -72,4 +74,4 @@ jobs:
           path: dist/Scalerina_*_Windows_x64*.zip
           archive: false
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3

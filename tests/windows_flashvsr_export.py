@@ -40,7 +40,8 @@ def main():
         setup_backend.provision((key,), cancel, progress, device=GPU_DEVICE,
                                 approve_downloads=lambda needs: approvals.append(needs) or True)
         install_runtime.assert_called_once_with(cancel, progress)
-        assert approvals == [(("FlashVSR+ Turbo · Python- und CUDA-Pakete samt Modellcode", None),
+        assert approvals == [(("PyTorch · CUDA 13.2", None),
+                              ("FlashVSR+ Turbo · Python-Pakete und Modellcode", None),
                               ("FlashVSR+ Turbo · Modellgewichte", sum(item["size"] for item in manifest["files"])))]
         assert download.call_count == 3
         for call, item in zip(download.call_args_list, manifest["files"]):
