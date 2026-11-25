@@ -68,6 +68,7 @@ def load_model(weights, device):
     print("SparkVSR: loading Stage 2 BF16 transformer", flush=True)
     transformer = CogVideoXTransformer3DModel.from_pretrained(weights / "transformer", **precision).eval()
     cpu_offload(transformer, device)
+    print("SparkVSR: loading video VAE", flush=True)
     vae = AutoencoderKLCogVideoX.from_pretrained(weights / "vae", **precision).to(device).eval()
     vae.enable_slicing()
     vae.enable_tiling()
@@ -151,22 +152,25 @@ def prepare_references(weights, windows, width, height, directory):
     from sparkvsr_wrapper import reference
 
     config = dict(sd_model_path=str(weights / "pisa-base"), checkpoint_path=str(weights / "pisa_sr.pkl"), gpu_id="0")
+    print("scalerina_stage=reference_loading", flush=True)
     model = reference._load_pisasr_model_inline(config)
     convert = ToTensor()
     to_image = ToPILImage()
     frame_bytes = width * height * 3
     try:
+        print("scalerina_stage=references", flush=True)
         with torch.inference_mode():
             for index, (raw, context) in enumerate(windows):
                 start = context * frame_bytes
                 image = Image.frombytes("RGB", (width, height), raw[start:start + frame_bytes])
                 image = image.resize((width * 4 // 8 * 8, height * 4 // 8 * 8), Image.Resampling.LANCZOS)
+                print(f"PiSA-SR: restoring reference {index + 1} ({image.width}×{image.height})", flush=True)
                 tensor = convert(image).unsqueeze(0).to(model.device).mul_(2).sub_(1)
                 _, output = model(model.args.default, tensor, prompt="")
                 if not torch.isfinite(output).all():
                     raise RuntimeError("PiSA-SR returned non-finite pixels.")
                 to_image(output[0].float().cpu().mul_(0.5).add_(0.5).clamp_(0, 1)).save(directory / f"{index}.png")
-                print(f"PiSA-SR: reference {index + 1} ({image.width}×{image.height})", flush=True)
+                print(f"PiSA-SR: reference {index + 1} saved", flush=True)
     finally:
         reference._PISASR_MODEL_CACHE.clear()
 
@@ -185,10 +189,12 @@ def render(weights, source, width, height, count, cuts, writer):
     print(f"SparkVSR: window={window} tile={tile} cuts={len(cuts)}", flush=True)
     decoder_args = (writer.ffmpeg, source, count, width * height * 3, cuts, window)
     size = writer.width, writer.height
+    free_memory, _ = torch.cuda.mem_get_info(device)
+    print(f"SparkVSR: {torch.cuda.get_device_name(device)}; VRAM available {free_memory / 2**30:.2f} of "
+          f"{vram / 2**30:.2f} GiB; {width}x{height} -> {size[0]}x{size[1]}, {count} frames", flush=True)
     started = perf_counter()
     with TemporaryDirectory(prefix="pisa-", dir=Path(source).parent) as folder:
         directory = Path(folder)
-        print("scalerina_stage=references", flush=True)
         with decode_windows(*decoder_args) as windows:
             prepare_references(weights, windows, width, height, directory)
         gc.collect()
@@ -202,6 +208,7 @@ def render(weights, source, width, height, count, cuts, writer):
                 for index, (raw, context) in enumerate(windows):
                     with Image.open(directory / f"{index}.png") as image:
                         pixels = np.array(image.convert("RGB"))
+                    print(f"SparkVSR: restoring window {index + 1}", flush=True)
                     for frame in restore_window(raw, width, height, context, pixels, size, tile, pipe, prompt):
                         writer.write(size, frame.tobytes())
                     writer.report()

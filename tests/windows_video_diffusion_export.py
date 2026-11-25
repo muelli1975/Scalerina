@@ -7,6 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Event
 from types import SimpleNamespace
+from unittest import TestCase
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, sys.argv[1])
@@ -252,6 +253,10 @@ source, output, ffmpeg, fps, quality = sys.argv[1:6]
 sys.path.insert(0, sys.argv[6])
 from video_diffusion_worker import StreamingVideoWriter
 source, output = Path(source), Path(output)
+if sys.argv[8] == 'sparkvsr':
+    print('scalerina_stage=reference_loading', flush=True)
+    print('scalerina_stage=references', flush=True)
+    print('PiSA-SR: restoring reference 1 (640x480)', flush=True)
 pixels = subprocess.check_output(
     [ffmpeg, '-v', 'error', '-i', str(source), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
 )
@@ -269,7 +274,7 @@ else:
     writer.close()
 assert not list(output.parent.rglob('*.png'))
 """, str(prepped), str(output), ffmpeg,
-                fps, str(quality), str(root), str(skip_context)]
+                fps, str(quality), str(root), str(skip_context), method]
 
     with TemporaryDirectory(prefix="scalerina video models ") as temp:
         work = Path(temp)
@@ -297,6 +302,27 @@ assert not list(output.parent.rglob('*.png'))
                 assert abs(float(tracks["video"][key]) - float(tracks["audio"][key])) <= 1 / 25, tracks
         assert any(done == total == 12 for done, total, *_ in updates)
         assert not list((work / "output").glob(".scalerina-*"))
+
+        # Cancel while polling the worker log, before the export can report a result.
+        stage_updates = []
+        stopped = Event()
+
+        def stop_after_diagnostic(message, *args, **kwargs):
+            engine.LOG.log(10, message, *args, **kwargs)
+            if message == "SparkVSR · %s" and args[0].startswith("PiSA-SR: restoring reference 1"):
+                stopped.set()
+
+        with (TestCase().assertLogs(engine.LOG, level="DEBUG") as diagnostic,
+              patch.object(engine, "video_worker_command", side_effect=mock_worker),
+              patch.object(engine.LOG, "debug", side_effect=stop_after_diagnostic),
+              TestCase().assertRaises(engine.Cancelled)):
+            engine.run_job(source, work / "cancelled", (SPARKVSR,), "2×", .2, .48, stopped,
+                           lambda *event: stage_updates.append(event[4]), Mock(), Mock())
+        before = stage_updates.index("Schlüsselbild-Modell wird geladen …")
+        assert stage_updates[before + 1] == "Schlüsselbilder werden restauriert …"
+        assert any("PiSA-SR: restoring reference 1 (640x480)" in line for line in diagnostic.output)
+        assert not list((work / "cancelled").iterdir())
+
         # Exercise overlap removal on both worker routes using the real encoder.
         with (patch.object(engine, "video_worker_command", side_effect=mock_worker),
               patch.object(engine, "PART_FRAMES", 7), patch.object(engine, "CONTEXT_FRAMES", 3)):

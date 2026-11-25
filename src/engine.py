@@ -737,6 +737,7 @@ def export_video_model(source, video, start, duration, size, target, work, cance
         report = frame_reporter(update, method, frames, "Video wird berechnet und kodiert …")
         phases = {
             b"scalerina_stage=loading": "Modell wird geladen …",
+            b"scalerina_stage=reference_loading": "Schlüsselbild-Modell wird geladen …",
             b"scalerina_stage=references": "Schlüsselbilder werden restauriert …",
             b"scalerina_stage=processing": "Video wird berechnet …",
             b"scalerina_stage=encoding": "MP4 wird abgeschlossen …",
@@ -747,13 +748,15 @@ def export_video_model(source, video, start, duration, size, target, work, cance
             nonlocal written
             if line in phases:
                 report_export_stage(update, method, phases[line], frames=frames if written == frames else None)
-            match = re.fullmatch(rb"scalerina_frames=(\d+)", line)
-            if match:
+            elif match := re.fullmatch(rb"scalerina_frames=(\d+)", line):
                 written = int(match[1])
                 report(written)
+            elif method == SPARKVSR and line:
+                LOG.debug("SparkVSR · %s", line.decode("utf-8", "replace"))
 
         output = run_logged_process(args, cancel, folder / "model.log", on_line)
-        LOG.info("%s", output.decode("utf-8", "replace").strip())
+        if method != SPARKVSR:
+            LOG.info("%s", output.decode("utf-8", "replace").strip())
         if written != frames or not encoded.is_file():
             raise JobError("Das Modell hat nicht alle Eingabeframes ausgegeben.")
         finish_export(encoded, source, video, start, frames, size, target, cancel, update, method)
