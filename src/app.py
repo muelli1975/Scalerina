@@ -18,7 +18,8 @@ from tkinter import filedialog, messagebox, ttk
 
 from completion import CHOICES, Completion
 from engine import (APP_DIR, ROOT, Cancelled, DEFAULT_QUALITY, JobError, ModelResult, QUALITY_LEVELS,
-                    check_cancel, inspect_export, output_size, prepare_video, probe, run_job, second_pass_available)
+                    check_cancel, format_fps, inspect_export, output_size, prepare_video, probe, run_job,
+                    second_pass_available)
 from export_control import ExportControl
 from export_job import ExportJob, load_paused_job, save_paused_job
 from framing import ADJUSTMENTS, ASPECT_CHOICES, Framing, parse_ratio
@@ -1037,6 +1038,10 @@ class App:
                     failed = len(self.result_details) - success
                     note = f"{success} fertig, {failed} fehlgeschlagen" if failed else (
                         "Export fertig" if success == 1 else f"{success} Exporte fertig")
+                    if success == 1 and not failed and finished:
+                        result, = self.result_details.values()
+                        if result.fps is not None:
+                            note += f" · {format_fps(result.fps)}"
                     self.status.set(message.splitlines()[0][:150] if message else note)
                     self.paused = self.pause_ready = self.pause_pending = False
                     if self.job is not None and not self.keep_saved_job:

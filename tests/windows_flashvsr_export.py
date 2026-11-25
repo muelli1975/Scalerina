@@ -91,7 +91,6 @@ def main():
             "Vorbereiteter Ausschnitt wird geprüft …",
             "CUDA wird gestartet …",
             "Modell wird geladen …",
-            "Erster Abschnitt wird berechnet …",
             "Video wird berechnet …",
             "Zwischenvideo wird abgeschlossen …",
             "Zwischenvideo wird geprüft …",
@@ -109,10 +108,16 @@ def main():
         with (patch.object(engine, "run_logged_process", side_effect=simulate_inference),
               patch.object(engine, "PART_FRAMES", 7), patch.object(engine, "CONTEXT_FRAMES", 3)):
             checked = []
+            updates = []
             engine.run_job(source, folder / "parts-output", (key,), "4×", .083, .5, cancel,
-                           progress, lambda method: None, checked.append, checkpoint=folder / "parts")
+                           lambda *event: updates.append(event), lambda method: None, checked.append,
+                           checkpoint=folder / "parts")
             assert checked[0].output, checked[0].error
             assert engine.probe(checked[0].output, cancel, count=True)[1] == 12
+            assert all("Abschnitt" not in label for _, _, label, *_ in updates)
+            assert any(done == 7 and "7 / 12 Frames" in label and "FPS" in label
+                       for done, _, label, *_ in updates)
+            assert all(done == 0 for done, _, _, _, stage in updates if stage == "Ausschnitt wird vorbereitet …")
     print("FlashVSR+ first-run provisioning and export routing verified: 640x480, 12 frames, NTSC rate and audio.")
 
 

@@ -6,8 +6,6 @@ from tkinter import ttk
 LANGUAGES = {"de": "Deutsch", "en": "English"}
 ENGLISH = {
     "Bildfolge wird geprüft …": "Checking frame sequence …",
-    "Videoabschnitt gesichert": "Video section saved",
-    "Videoabschnitte werden zusammengefügt …": "Joining video sections …",
     "Auftragsstand konnte nicht aktualisiert werden.": "Could not update saved progress.",
     "Quelle oder Einstellungen des gespeicherten Auftrags haben sich geändert.": "The saved source or settings have changed.",
     "Quelle": "Source", "Datei …": "File …", "Ordner …": "Folder …",
@@ -105,7 +103,6 @@ ENGLISH = {
     "Ausschnitt wird vorbereitet …": "Preparing the selected clip …",
     "MP4 wird kodiert …": "Encoding the MP4 …",
     "CUDA wird gestartet …": "Starting CUDA …",
-    "Erster Abschnitt wird berechnet …": "Processing the first segment …",
     "Video wird berechnet …": "Processing video …",
     "Video wird berechnet und kodiert …": "Processing and encoding video …",
     "MP4 wird abgeschlossen …": "Finalizing the MP4 …",
@@ -162,7 +159,6 @@ ENGLISH = {
 
 # Worker events carry formatted messages. Only translate complete known templates.
 TEMPLATES = (
-    ("Abschnitt {} von {}", "Section {} of {}"),
     ("Video {} von {}", "Video {} of {}"),
     ("Einrichtung seit {}", "Setup elapsed {}"), ("Schritt noch ca. {}", "Step: about {} left"), ("{} fertig, {} fehlgeschlagen", "{} completed, {} failed"),
     ("{} Exporte fertig", "{} exports completed"), ("{} / ca. {} Frames", "{} / approx. {} frames"),

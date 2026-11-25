@@ -88,5 +88,5 @@ def load_paused_job(path):
         if output is None or not output.is_file():
             continue
         log = Path(value["log"]) if value["log"] else None
-        results[index] = ModelResult(value["method"], output, value["seconds"], value["error"], log)
+        results[index] = ModelResult(value["method"], output, value["seconds"], value["error"], log, value.get("fps"))
     return job, results

@@ -38,16 +38,23 @@ def run_phase(root, phase):
         return render(source, video, *args)
 
     results = []
+    updates = []
     with patch.object(engine, "render_video", side_effect=render_part):
         try:
             engine.run_job(source, job.output, (job.method,), job.height, job.start, job.duration,
-                           cancel, lambda *args: None, lambda method: None, results.append,
+                           cancel, lambda *args: updates.append(args), lambda method: None, results.append,
                            quality=job.quality, device=job.device, checkpoint=checkpoint)
         except engine.Cancelled:
             assert phase == "pause" and saved.exists()
             assert len(json.loads((checkpoint / "parts.json").read_text())["parts"]) == 1
             return
     assert results and results[0].output, results
+    assert results[0].fps > 0
+    progress = [(done, label) for done, total, label, *_ in updates if total == 15]
+    assert all("Abschnitt" not in label for _, label in progress)
+    assert [done for done, _ in progress] == sorted(done for done, _ in progress)
+    assert any(done == 7 and "/ 15 Frames" in label and "FPS" in label for done, label in progress)
+    assert any(done == 15 and "/ 15 Frames" in label and "FPS" in label for done, label in progress)
     assert first_frames == ([7, 14] if phase == "resume" else [0, 7, 14]), first_frames
 
 

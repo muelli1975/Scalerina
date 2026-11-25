@@ -92,6 +92,7 @@ class ModelResult:
     seconds: float
     error: str = ""
     log: Path | None = None
+    fps: float | None = None
 
 
 def tool(name):
@@ -349,6 +350,10 @@ def export_time():
     return time.monotonic() - paused_time.get()
 
 
+def format_fps(fps):
+    return f"{fps:.1f}".replace(".", ",") + " FPS"
+
+
 def report_frames(update, method, done, total, started, stage="", approximate=False, start_frame=0,
                   *, device=GPU_DEVICE):
     elapsed = export_time() - started if started is not None else 0
@@ -360,8 +365,7 @@ def report_frames(update, method, done, total, started, stage="", approximate=Fa
         count = f"{done} / {mark}{total} Frames"
     label = f"{model_name(method, device)} · {count}"
     if fps:
-        rate = f"{fps:.1f}".replace(".", ",")
-        label += f" · {rate} FPS"
+        label += f" · {format_fps(fps)}"
     if stage:
         label += f" · {stage}"
     update(done, total, label, remaining, stage or "Wird verarbeitet …")
@@ -380,7 +384,7 @@ def finish_export(encoded, source, video, start, frames, size, target, cancel, u
         return
     stage = "Tonspur wird hinzugefügt …" if video.audio else "MP4 wird gespeichert …"
     if concat_clock:
-        stage = "Videoabschnitte werden zusammengefügt …"
+        stage = "MP4 wird abgeschlossen …"
     report_export_stage(update, method, stage, frames=frames)
     attach_audio(encoded, source, video, start, frames / video.fps, target, cancel, concat_clock=concat_clock)
     report_export_stage(update, method, "Ausgabedatei wird geprüft …", frames=frames)
@@ -622,7 +626,7 @@ def render_flashvsr_turbo(prepared, rendered, padded_size, work, frames, cancel,
     report = frame_reporter(update, FLASHVSR_TURBO, frames, "Video wird berechnet …")
     phases = {
         b"scalerina_flashvsr=loading": "Modell wird geladen …",
-        b"scalerina_flashvsr=processing": "Erster Abschnitt wird berechnet …",
+        b"scalerina_flashvsr=processing": "Video wird berechnet …",
         b"TinyDecoder complete": "Zwischenvideo wird abgeschlossen …",
     }
     done = 0
@@ -1041,6 +1045,7 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
     parts = state["parts"]
     temporal = method == FLASHVSR_TURBO or method in VIDEO_MODELS
     previous_seconds = 0.0
+    processed_seconds = 0.0
     concat = []
     for index, first in enumerate(range(0, total, PART_FRAMES)):
         check_cancel(cancel)
@@ -1050,20 +1055,32 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
         saved = parts[index] if index < len(parts) else None
         if saved and part.is_file() and file_sha256(part, cancel) == saved["sha256"]:
             previous_seconds += saved["seconds"]
+            processed_seconds += saved["seconds"]
         else:
             started = export_time()
             warmup = min(first, CONTEXT_FRAMES) if temporal else 0
             window = FrameWindow(start, first - warmup, stop, warmup)
             section = replace(video, window=window)
+            visible = first
+            fps = first / processed_seconds if processed_seconds > 0 else 0
 
-            def progress(done, count, message, seconds=None, stage="Wird verarbeitet …"):
-                # The bar measures durable output across the file. Individual
-                # prep/encode phases may report their own counts and estimates.
-                visible = first
-                if done is not None and count and ("berechnet" in stage or "kodiert" in stage):
-                    visible = min(stop, first + max(0, done - warmup))
-                update(visible, total, f"Abschnitt {index + 1} von {math.ceil(total / PART_FRAMES)} · {message}",
-                       seconds, stage)
+            def progress(done, count, _message, seconds=None, stage="Wird verarbeitet …"):
+                nonlocal visible, fps
+                if done and count and (stage in ("Video wird berechnet …", "Video wird berechnet und kodiert …")
+                                       or method == LANCZOS and stage == "MP4 wird kodiert …"):
+                    frame = min(stop, first + max(0, done - warmup))
+                    if frame > visible:
+                        visible = frame
+                        elapsed = processed_seconds + export_time() - started
+                        if elapsed > 0:
+                            fps = visible / elapsed
+                if first and stage in ("Ausschnitt wird vorbereitet …", "Vorbereiteter Ausschnitt wird geprüft …",
+                                       "CUDA wird gestartet …", "FFmpeg-Eingabe", "NVDEC"):
+                    stage = "Wird verarbeitet …"
+                label = f"{stage} · {visible} / {total} Frames"
+                if fps:
+                    label += f" · {format_fps(fps)}"
+                update(visible, total, label, seconds, stage)
 
             pending = work / "part.mp4"
             written = render_video(source, section, start, None, size, pending, work, cancel,
@@ -1073,12 +1090,16 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
             pending.replace(part)
             record = {"sha256": file_sha256(part, cancel), "delay": initial_decode_delay(part, video.fps, cancel),
                       "seconds": export_time() - started}
+            processed_seconds += record["seconds"]
             parts[index:index + 1] = [record]
             write_part_state(manifest, state)
         # Use cumulative boundaries to avoid rounding drift over long exports.
         length_us = round(stop * 1_000_000 / video.fps) - round(first * 1_000_000 / video.fps)
         concat.extend((f"file {name}", f"duration {length_us / 1_000_000:.6f}"))
-        update(stop, total, "Videoabschnitt gesichert", None, "Videoabschnitt gesichert")
+        label = f"Wird verarbeitet … · {stop} / {total} Frames"
+        if processed_seconds > 0:
+            label += f" · {format_fps(stop / processed_seconds)}"
+        update(stop, total, label, None, "Wird verarbeitet …")
 
     if len(parts) == 1:
         finish_export(part, source, video, start, total, size, target, cancel, update, method)
@@ -1160,6 +1181,6 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
                 throughput = frames / elapsed
                 LOG.info("%s · %d Frames · %.2f s · %.2f Export-FPS · %.2f× Echtzeit",
                          model_name(method, device), frames, elapsed, throughput, throughput / video.fps)
-                on_result(ModelResult(method, dest, elapsed))
+                on_result(ModelResult(method, dest, elapsed, fps=throughput))
             finally:
                 result.unlink(missing_ok=True)
