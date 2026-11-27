@@ -1,4 +1,4 @@
-"""Adapt the published 1× ONNX graphs for Scalerina."""
+"""Adapt the published Remaster DRUNet ONNX graph for Scalerina."""
 from pathlib import Path
 import sys
 
@@ -45,54 +45,13 @@ def prepare_remaster(model):
     ])
 
 
-def prepare_denoise(model):
-    from onnx import TensorProto, helper
-
-    graph = model.graph
-    named = {node.name: node for node in graph.node}
-    weights = {tensor.name: tensor for tensor in graph.initializer}
-    graph.initializer.extend([
-        helper.make_tensor("restoration_channel_axis", TensorProto.INT64, [1], [1]),
-        helper.make_tensor("restoration_channel_end", TensorProto.INT64, [1], [64]),
-        helper.make_tensor("restoration_channel_start", TensorProto.INT64, [1], [16]),
-    ])
-    nodes = []
-    for node in graph.node:
-        if node.op_type != "ScatterND":
-            nodes.append(node)
-            continue
-        # The source model computes the first 16 channels with a 17×17
-        # convolution and copies channels 16–63. Concatenating these tensors
-        # avoids the exporter-generated scatter indices and their dynamic shapes.
-        convolution = named[node.name.removesuffix("/ScatterND") + "/conv/Conv"]
-        if weights[convolution.input[1]].dims[:2] != [16, 16]:
-            raise ValueError(f"Unexpected RealPLKSR channel split at {node.name}")
-        remainder = node.output[0] + "_unchanged"
-        nodes.extend([
-            helper.make_node("Slice", [node.input[0], "restoration_channel_start",
-                                       "restoration_channel_end", "restoration_channel_axis"], [remainder]),
-            helper.make_node("Concat", [convolution.output[0], remainder], list(node.output), axis=1),
-        ])
-
-    # Preserve graph order while dropping the shape and index calculations
-    # that were only consumed by the replaced ScatterND operations.
-    required = {port.name for port in graph.output}
-    retained = []
-    for node in reversed(nodes):
-        if required.intersection(node.output):
-            retained.append(node)
-            required.update(node.input)
-    del graph.node[:]
-    graph.node.extend(reversed(retained))
-
-
 if __name__ == "__main__":
-    method, source, destination, *dependencies = sys.argv[1:]
+    source, destination, *dependencies = sys.argv[1:]
     if dependencies:
         sys.path.insert(0, str(Path(dependencies[0]).resolve()))
     import onnx
 
     model = onnx.load(source)
-    {"remaster_drunet": prepare_remaster, "denoise_realplksr": prepare_denoise}[method](model)
+    prepare_remaster(model)
     onnx.checker.check_model(model)
     onnx.save(model, destination)

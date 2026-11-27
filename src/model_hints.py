@@ -12,9 +12,9 @@ DESCRIPTIONS = {
     "remaster_drunet": (
         "Leichtes 1×-Modell gegen Kompressionsblöcke, Farbstufen in Verläufen und Störungen an Kanten. Verarbeitet jedes Bild einzeln.",
         "Lightweight 1× model for blocking, banding and compression noise around edges. Processes each frame individually."),
-    "denoise_realplksr": (
-        "1×-Modell gegen Bildrauschen und leichte Kompressionsartefakte. Verarbeitet jedes Bild einzeln.",
-        "1× model for image noise and mild compression artifacts. Processes each frame individually."),
+    "rgb_max_denoise": (
+        "1×-Modell gegen Rauschen in Zeichentrick, besonders bei 720p und 1080p. Verarbeitet jedes Bild einzeln. Sehr feine Details können geglättet werden.",
+        "1× denoiser for cartoons, especially at 720p and 1080p. Processes each frame individually and may smooth very fine details."),
     "fastvr": (
         "Video-Restaurierung mit zeitlichem Kontext. Wählt den speichersparenden Modus bei weniger als 24 GB Grafikspeicher automatisch. Beim ersten Export werden CUDA-Laufzeit und rund 10,5 GB Gewichte geladen.",
         "Temporal video restoration with low-memory mode selected automatically below 24 GB of VRAM. The first export downloads the CUDA runtime and about 10.5 GB of model weights."),
@@ -22,8 +22,8 @@ DESCRIPTIONS = {
         "Für weitgehend saubere Videos. Bei starkem Rauschen oder Kompressionsblöcken können störende Muster entstehen. Benötigt eine NVIDIA-GPU ab der RTX-30-Serie. Beim ersten Einsatz lädt Scalerina die Laufzeit und rund 6,5 GB Modellgewichte.",
         "For fairly clean footage. Heavy noise or compression blocks can produce distracting patterns. Requires an NVIDIA RTX 30-series GPU or newer. Scalerina downloads the runtime and about 6.5 GB of weights on first use."),
     SPARKVSR: (
-        "Experimentelle Videorestaurierung mit PiSA-SR-Schlüsselbildern. Benötigt eine NVIDIA-GPU mit BF16. Beim ersten Einsatz lädt Scalerina rund 26,7 GB Modellgewichte und bei Bedarf die gemeinsame CUDA-Laufzeit.",
-        "Experimental video restoration guided by PiSA-SR keyframes. Requires an NVIDIA GPU with BF16. On first use, Scalerina downloads about 26.7 GB of model weights and the shared CUDA runtime if needed."),
+        "Experimentelle Videorestaurierung mit ClearReality-Schlüsselbildern. Benötigt eine NVIDIA-GPU mit BF16. Beim ersten Einsatz lädt Scalerina rund 21,5 GB Modellgewichte und bei Bedarf die gemeinsame CUDA-Laufzeit.",
+        "Experimental video restoration guided by ClearReality keyframes. Requires an NVIDIA GPU with BF16. On first use, Scalerina downloads about 21.5 GB of model weights and the shared CUDA runtime if needed."),
     # https://github.com/OpenImagingLab/FlashVSR_Plus
     "flashvsr_turbo": (
         "Experimentelles Videomodell mit zeitlichem Kontext. Benötigt eine NVIDIA-GPU. Beim ersten Export lädt Scalerina die CUDA-Laufzeit und rund 7 GB Modellgewichte.",

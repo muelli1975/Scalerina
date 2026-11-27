@@ -1,6 +1,7 @@
 """Pause an export at a worker checkpoint and suspend its external processes."""
 from contextlib import contextmanager
 from contextvars import ContextVar
+import os
 from threading import Event
 import time
 
@@ -82,13 +83,21 @@ def track_process(control, process):
         yield process
 
 
-def kill_children(pid):
-    try:
-        children = psutil.Process(pid).children(recursive=True)
-    except (psutil.NoSuchProcess, psutil.AccessDenied):
-        return
-    for child in reversed(children):
+def stop_process(process):
+    stopped_children = []
+    if process.poll() is None:
         try:
-            child.kill()
+            children = psutil.Process(process.pid).children(recursive=True)
         except (psutil.NoSuchProcess, psutil.AccessDenied):
-            continue
+            children = []
+        for child in reversed(children):
+            try:
+                child.kill()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+            stopped_children.append(child)
+        process.kill()
+    process.wait()
+    # Windows releases inherited log and temporary-file handles when each child exits.
+    if os.name == "nt" and stopped_children:
+        psutil.wait_procs(stopped_children, timeout=3)

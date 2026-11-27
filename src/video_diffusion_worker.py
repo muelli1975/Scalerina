@@ -126,13 +126,15 @@ def main():
                    skip_context=int(skip_context))
     if method in (RECAVSR, SPARKVSR):
         print("\nscalerina_stage=loading", flush=True)
-        count, cuts_path = extra
+        count, cuts_path, *reference = extra
         cuts = json.loads(Path(cuts_path).read_text(encoding="utf-8"))
         writer = StreamingVideoWriter(Path(folder) / Path(source).name, None, None, **encoder)
         if method == SPARKVSR:
             from sparkvsr_inference import render
 
-            render(Path(weights), source, int(input_width), int(input_height), int(count), cuts, writer)
+            reference_path, = reference
+            render(Path(weights), Path(reference_path), source, int(input_width), int(input_height), int(count),
+                   cuts, writer)
         else:
             from recavsr_inference import render
 

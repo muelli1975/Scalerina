@@ -20,7 +20,7 @@ Wähle eine Videodatei, einen Ausgabeordner, ein Verfahren und die Zielgröße. 
 
 Wähle **Lanczos** für eine klassische Skalierung auf die gewählte Ausgabegröße. Das Verfahren benötigt keinen Modelldownload.
 
-Unter **Bereinigung bei Originalgröße** findest du **1× Remaster DRUNet** für Kompressionsartefakte und **1× DeNoise RealPLKSR OTF** für Bildrauschen. Wähle als Zielgröße **1×**, um die Auflösung beizubehalten. Wenn du einen Ausschnitt gewählt hast, gilt dessen Größe.
+Unter **Bereinigung bei Originalgröße** findest du **1× Remaster DRUNet** für Kompressionsartefakte und **1× RGB max Denoise** für verrauschten Zeichentrick. Wähle als Zielgröße **1×**, um die Auflösung beizubehalten. Wenn du einen Ausschnitt gewählt hast, gilt dessen Größe.
 
 Unter **Ausschnitt wählen …** kannst du störende Ränder entfernen. Bei **Automatisch (Quelle)** lassen sich die Ränder unabhängig verschieben. Mit festem Seitenverhältnis und **Beschneiden** bleibt das gewählte Verhältnis erhalten. Die Video-Info zeigt auch die Maße des beschnittenen Bildes. Beim Öffnen einer neuen Quelle setzt Scalerina Seitenverhältnis und Bildausschnitt zurück.
 
@@ -30,7 +30,9 @@ Unter **Ausschnitt wählen …** kannst du störende Ränder entfernen. Bei **Au
 
 Klicke während eines Exports auf **Pausieren**. **Fortsetzen** rechnet im selben Programmfenster an derselben Stelle weiter. Grafikspeicher bleibt während der Pause belegt.
 
-Wenn du Scalerina während der Pause schließt, kannst du den Auftrag speichern. Nach dem nächsten Start öffnet **Fortsetzen** den Auftrag mit seinen bisherigen Einstellungen. Fertige Videos eines Stapels werden übersprungen. Auch das aktuelle Video setzt am letzten gesicherten Abschnitt fort. Jeder Abschnitt umfasst bis zu 240 Ausgabebilder. Beim Schließen geht nur die Arbeit im noch offenen Abschnitt verloren. Scalerina speichert die Abschnitte im Ausgabeordner und entfernt sie nach erfolgreichem Export oder beim Verwerfen des Auftrags. Quelle und Ausgabeordner müssen beim Fortsetzen verfügbar sein.
+Wenn du Scalerina während der Pause schließt, kannst du den Auftrag speichern. Nach dem nächsten Start öffnet **Fortsetzen** den Auftrag mit seinen bisherigen Einstellungen und überspringt fertige Videos. Quelle und Ausgabeordner müssen verfügbar sein. **Abbrechen** entfernt den Auftragsstand und seine Zwischendateien. Fertige MP4-Dateien bleiben erhalten.
+
+Bei TensorRT läuft NVEncC pro Video durch und schreibt eine temporäre MP4 im Ausgabeordner. Nach dem Neustart setzt Scalerina hinter dem letzten vollständig geschriebenen MP4-Fragment fort. Andere Verfahren sichern jeweils bis zu 240 fertige Ausgabebilder als Abschnitt. Beim Abschluss entfernt Scalerina den Auftragsstand und die Zwischendateien.
 
 Die generativen Verfahren laden das Modell für jeden Abschnitt und verarbeiten bis zu 16 vorherige Bilder als Kontext. Im fertigen Video erscheint jedes Ausgabebild einmal. Abschnittsgrenzen können das Ergebnis gegenüber einem einzigen durchgehenden Modelllauf verändern.
 
@@ -70,8 +72,8 @@ Das Modell verarbeitet das Video mit dem FlashDecoder blockweise in der gewählt
 
 ## SparkVSR unter Windows
 
-**SparkVSR (CUDA)** steht als experimentelles Modell unter „Generative Videorestaurierung“. PiSA-SR restauriert wie im offiziellen lokalen Workflow die Schlüsselbilder. Scalerina gibt PiSA-SR und SparkVSR nacheinander Zugriff auf die GPU. Für die Verarbeitung auf einer einzelnen Grafikkarte erhält jeder kurze Abschnitt eine Referenz. An erkannten Schnitten beginnt ein neuer Abschnitt. Die Rekonstruktion erfolgt in der gewählten Zielgröße.
+**SparkVSR (CUDA)** steht als experimentelles Modell unter „Generative Videorestaurierung“. Das mitgelieferte ClearRealityV1 4× erzeugt die Schlüsselbilder auf der CPU. SparkVSR nutzt die GPU für die Videorekonstruktion. Für die Verarbeitung auf einer einzelnen Grafikkarte erhält jeder kurze Abschnitt eine Referenz. An erkannten Schnitten beginnt ein neuer Abschnitt. Die Rekonstruktion erfolgt in der gewählten Zielgröße.
 
-Das Verfahren benötigt eine NVIDIA-GPU mit nativer BF16-Unterstützung. Beim ersten Export lädt Scalerina nach Rückfrage rund 26,7 GB geprüfte Gewichte für SparkVSR Stage 2 und PiSA-SR mit Stable Diffusion 2.1. Teile von SparkVSR bleiben im Arbeitsspeicher und werden für die Berechnung auf die GPU übertragen. Für den ersten Test eignet sich ein kurzer Ausschnitt mit niedriger Zielauflösung. Das Exportprotokoll enthält die Verarbeitungsrate und den maximal reservierten GPU-Speicher.
+Das Verfahren benötigt eine NVIDIA-GPU mit nativer BF16-Unterstützung. Beim ersten Export lädt Scalerina nach Rückfrage rund 21,5 GB geprüfte Gewichte für SparkVSR Stage 2. Teile von SparkVSR bleiben im Arbeitsspeicher und werden für die Berechnung auf die GPU übertragen. Für den ersten Test eignet sich ein kurzer Ausschnitt mit niedriger Zielauflösung. Das Exportprotokoll enthält die Verarbeitungsrate und den maximal reservierten GPU-Speicher.
 
 [SparkVSR-Quellcode und Modell](https://github.com/taco-group/SparkVSR)

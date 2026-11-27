@@ -1,5 +1,6 @@
 """Exercise CPU exports and check the NVIDIA command and progress display on CI."""
 from fractions import Fraction
+from dataclasses import replace
 from pathlib import Path
 import logging
 import sys
@@ -12,7 +13,7 @@ sys.path.insert(0, str(source_path))
 
 from framing import Framing, drag_crop
 from engine import prepare_video, decode_filters, output_size, second_pass_available
-from engine import QUALITY_LEVELS, capture, ffmpeg, probe, report_frames, run_job, run_nvenc
+from engine import FrameWindow, QUALITY_LEVELS, capture, ffmpeg, probe, report_frames, run_job, run_nvenc
 from setup_backend import provision
 from workflows import CPU_DEVICE, LANCZOS, METHODS, NVENC_ONNX_TWO_PASS_MODELS
 
@@ -30,6 +31,14 @@ def verify_nvenc_quality(source, work, cancel):
         args = launch.call_args.args[0]
         assert args[args.index("--qvbr") + 1] == qvbr, (label, args)
         assert args[args.index("--preset") + 1] == "p5", args
+    with patch("engine.subprocess.Popen", return_value=encoder) as launch:
+        resumed = replace(video, window=FrameWindow(0, 3, video.native_frames))
+        frames = run_nvenc(source, resumed, 0, None, (384, 256), work / "gpu.mp4", work,
+                           cancel, Mock(), 0, True, method="purephoto", fragmented=True)
+    args = launch.call_args.args[0]
+    assert args[args.index("--trim") + 1] == "3:0"
+    assert args[args.index("--mux-option") + 1].startswith("movflags:+frag_keyframe+empty_moov+")
+    assert frames == video.native_frames - 3
     print("NVENC command verified for all four quality levels.")
 
 

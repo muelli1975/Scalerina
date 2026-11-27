@@ -20,7 +20,7 @@ Choose a video file, an output folder, an upscaler and a target size. Scalerina 
 
 Choose **Lanczos** for traditional scaling to the selected output size. This method requires no model download.
 
-Under **Restoration at original size**, choose **1× Remaster DRUNet** for compression artifacts or **1× DeNoise RealPLKSR OTF** for image noise. Choose **1×** as the target size to keep the original resolution. If you crop the video, the output keeps the crop dimensions.
+Under **Restoration at original size**, choose **1× Remaster DRUNet** for compression artifacts or **1× RGB max Denoise** for noisy cartoons. Choose **1×** as the target size to keep the original resolution. If you crop the video, the output keeps the crop dimensions.
 
 Use **Choose crop …** to remove unwanted borders. With **Automatic (source)** you can move each edge independently. With a fixed aspect ratio and **Crop**, the selection keeps the chosen proportions. The video information also shows the cropped dimensions. Opening a new source resets the aspect ratio and crop.
 
@@ -30,7 +30,9 @@ Use **Choose crop …** to remove unwanted borders. With **Automatic (source)** 
 
 Select **Pause** during an export. Select **Resume** to continue at the same point in the same Scalerina session. Video memory stays allocated during the pause.
 
-If you close Scalerina while paused, you can save the export. Select **Resume** after reopening Scalerina to reuse that export's settings. Completed videos in a batch are skipped. The current video resumes from its last saved section. Each section contains up to 240 output frames. Closing only discards work in the unfinished section. Scalerina keeps the sections in the output folder and removes them after export or when you discard the job. Keep the source and output folder available when resuming.
+If you close Scalerina while paused, you can save the export. Select **Resume** after reopening Scalerina to reuse that export's settings and skip completed videos. Keep the source and output folder available. **Cancel** clears the saved export and its temporary files. Completed MP4 files are kept.
+
+For TensorRT, NVEncC runs continuously for each video and writes a temporary MP4 in the output folder. After restarting, Scalerina resumes after the last complete MP4 fragment. Other methods save sections of up to 240 completed output frames. Scalerina removes the saved export and its temporary files on completion.
 
 Generative methods reload the model per section and use up to 16 preceding frames for context. Each output frame is included once. Section boundaries may affect the result compared with a single continuous model run.
 
@@ -70,8 +72,8 @@ ReCaVSR processes the video in blocks at the selected output size and uses the F
 
 ## SparkVSR on Windows
 
-**SparkVSR (CUDA)** is an experimental model under “Generative video restoration”. PiSA-SR restores the keyframes as in the official local workflow. Scalerina runs PiSA-SR and SparkVSR on the GPU in sequence. For single-GPU processing, each short section uses a reference frame. A detected cut starts a new section. The model reconstructs the video at the selected target size.
+**SparkVSR (CUDA)** is an experimental model under “Generative video restoration”. The bundled ClearRealityV1 4× generates keyframes on the CPU. SparkVSR reconstructs the video on the GPU. For single-GPU processing, each short section uses a reference frame. A detected cut starts a new section. The model reconstructs the video at the selected target size.
 
-SparkVSR requires an NVIDIA GPU with native BF16 support. On the first export, Scalerina asks before downloading about 26.7 GB of verified weights for SparkVSR Stage 2 and PiSA-SR with Stable Diffusion 2.1. Parts of SparkVSR stay in system memory and move to the GPU during processing. Start with a short clip at a low target resolution. The export log includes processing speed and peak GPU memory reserved.
+SparkVSR requires an NVIDIA GPU with native BF16 support. On the first export, Scalerina asks before downloading about 21.5 GB of verified weights for SparkVSR Stage 2. Parts of SparkVSR stay in system memory and move to the GPU during processing. Start with a short clip at a low target resolution. The export log includes processing speed and peak GPU memory reserved.
 
 [SparkVSR source code and model](https://github.com/taco-group/SparkVSR)

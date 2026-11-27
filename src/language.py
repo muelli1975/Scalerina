@@ -45,8 +45,8 @@ ENGLISH = {
     "Ein gespeicherter Auftrag kann fortgesetzt werden.": "A saved export can be resumed.",
     "Das gespeicherte Verfahren ist nicht verfügbar.": "The saved export settings are unavailable.",
     "Gespeicherten Auftrag verwerfen und neu starten?": "Discard the saved export and start a new one?",
-    "Auftrag speichern und Scalerina schließen? Fertige Videoabschnitte bleiben erhalten.":
-        "Save the export and close Scalerina? Completed video sections will be kept.",
+    "Auftrag speichern und Scalerina schließen? Fertige Videos und gesicherte Bilder bleiben erhalten.":
+        "Save the export and close Scalerina? Completed videos and saved frames will be kept.",
     "Gespeicherter Auftrag konnte nicht entfernt werden.": "The saved export could not be removed.",
     "Abbrechen": "Cancel", "Sehr hoch": "Very high", "Hoch": "High", "Ausgewogen": "Balanced",
     "Kompakt": "Compact", "Automatisch (Quelle)": "Automatic (source)", "Benutzerdefiniert …": "Custom …",

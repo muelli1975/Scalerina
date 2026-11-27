@@ -53,7 +53,7 @@ def video_model_paths(app_dir, method):
     if method in (RECAVSR, SPARKVSR):
         runtime_id = model.commit[:12]
         if method == SPARKVSR:
-            runtime_id += "-" + model.revision[:12]
+            runtime_id += "-" + model.revision[:12] + "-clearreality"
         runtime = app_dir / "_internal" / method / ("runtime-" + runtime_id)
         return runtime, runtime / "source", folder / ("weights-" + model.revision)
     runtime = folder / ("runtime-" + model.commit[:12])

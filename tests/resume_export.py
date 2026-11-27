@@ -102,6 +102,73 @@ def verify_export_edges(root):
     assert engine.probe(source, cancel, check_timing=True).variable_fps
 
 
+def verify_nvenc_recording_resume(root, source, *, start=0, duration=None):
+    launches = []
+    cancel = Event()
+    output = root / "nvidia"
+    video = engine.probe(source, cancel)
+    total = engine.count_export_frames(source, video, start, duration, cancel)
+    direct = start == 0 and duration is None
+
+    def encode(path, video, start, duration, size, encoded, _work, token, _update, _started, native,
+               *, fragmented, **_options):
+        assert fragmented
+        first = video.window.first if video.window else 0
+        launches.append((first, encoded.name, native))
+        inputs = ["-i", path] if native else engine.source_args(path, video, start)
+        filters = f"trim=start_frame={first},setpts=PTS-STARTPTS" if native else engine.decode_filters(video)
+        limit = ["-t", f"{duration:.9f}"] if duration is not None else []
+        engine.capture(engine.ffmpeg(*inputs, *limit, "-an", "-vf", f"{filters},scale={size[0]}:{size[1]}", "-c:v", "libx264",
+                                     "-r", video.fps_arg, "-fps_mode", "cfr", "-g", "7", "-sc_threshold", "0",
+                                     "-movflags", "+frag_keyframe+empty_moov+default_base_moof+negative_cts_offsets",
+                                     "-video_track_timescale", video.fps.numerator, encoded), token)
+        if interrupt:
+            content = encoded.read_bytes()
+            first_fragment = content.index(b"moof")
+            last_fragment = content.index(b"moof", first_fragment + 4)
+            incomplete_data = content.index(b"mdat", last_fragment)
+            encoded.write_bytes(content[:incomplete_data + 32])
+            token.set()
+            raise engine.Cancelled()
+        return total - first
+
+    def export(name):
+        results = []
+        engine.run_job(source, output / name, ("liveaction",), "2×", start, duration, cancel,
+                       Mock(), Mock(), results.append, checkpoint=root / (name + "-checkpoint"))
+        result, = results
+        assert result.output, result.error
+        return result.output
+
+    with patch.object(engine, "run_nvenc", side_effect=encode):
+        interrupt = False
+        reference = export("continuous")
+        assert launches == [(0, "nvenc-00000000.mp4", direct)], launches
+        assert len(list((root / "continuous-checkpoint").glob("*.mp4"))) == 1
+        interrupt = True
+        try:
+            export("resumed")
+        except engine.Cancelled:
+            pass
+        else:
+            raise AssertionError("The simulated encoder was expected to stop")
+        interrupt = False
+        cancel = Event()
+        resumed = export("resumed")
+        assert launches == [(0, "nvenc-00000000.mp4", direct), (0, "nvenc-00000000.mp4", direct),
+                            (7, "nvenc-00000001.mp4", direct)], launches
+
+    for path in (reference, resumed):
+        video, frames = engine.probe(path, Event(), count=True)
+        assert frames == total and video.audio and video.fps_arg == "30000/1001"
+        timing = json.loads(engine.capture([engine.tool("ffprobe"), "-v", "error", "-select_streams", "v:0",
+                                           "-show_frames", "-show_entries", "frame=best_effort_timestamp",
+                                           "-of", "json", str(path)], Event()))
+        assert [frame["best_effort_timestamp"] for frame in timing["frames"]] == [1001 * i for i in range(total)]
+    assert decoded(reference, "-map", "0:a:0", "-f", "s16le") == decoded(resumed, "-map", "0:a:0", "-f", "s16le")
+    print("Verified one NVEncC launch per session and recovery of complete frames from an interrupted MP4.")
+
+
 def main():
     with TemporaryDirectory(prefix="scalerina restart ") as directory:
         root = Path(directory)
@@ -110,6 +177,8 @@ def main():
         engine.capture(engine.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=64x40:r=30000/1001",
                                      "-f", "lavfi", "-i", "sine=frequency=660:duration=1",
                                      "-frames:v", "15", "-c:v", "libx264", "-c:a", "aac", "-shortest", source), Event())
+        verify_nvenc_recording_resume(root / "native", source)
+        verify_nvenc_recording_resume(root / "clip", source, start=0.05, duration=0.37)
         for phase in ("pause", "resume", "reference"):
             subprocess.run([sys.executable, __file__, sys.argv[1], str(root), phase], check=True)
         actual, = (root / "resumed").glob("*.mp4")

@@ -8,18 +8,36 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, sys.argv[1])
 import engine
+import export_control
 import recavsr_inference
 import recavsr_setup
 import setup_backend
-from sparkvsr_inference import video_windows
+from sparkvsr_inference import restore_reference, video_windows
 import sparkvsr_setup
 from video_diffusion_config import RECAVSR, SPARKVSR
 from cuda_runtime import model_python, shared_python
-from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, Method, methods_for_device
+from workflows import CLEARREALITY_MODEL, CPU_DEVICE, GPU_DEVICE, METHODS, Method, methods_for_device
+
+
+def verify_worker_shutdown_waits_for_inherited_handles():
+    calls = Mock()
+    worker = calls.worker
+    worker.poll.return_value = None
+    python, ffmpeg = calls.python, calls.ffmpeg
+    calls.process.return_value.children.return_value = [python, ffmpeg]
+    with (patch.object(export_control, "os", SimpleNamespace(name="nt")),
+          patch.object(export_control.psutil, "Process", calls.process),
+          patch.object(export_control.psutil, "wait_procs", calls.wait_procs)):
+        engine.stop_process(worker)
+    calls.process.return_value.children.assert_called_once_with(recursive=True)
+    assert calls.mock_calls[-5:] == [
+        call.ffmpeg.kill(), call.python.kill(), call.worker.kill(), call.worker.wait(),
+        call.wait_procs([ffmpeg, python], timeout=3),
+    ]
 
 
 def mock_installed_runtime(root, runtime):
@@ -146,7 +164,20 @@ def verify_sparkvsr_setup(root, cancel):
     assert "check" in preflight.call_args.args[0]
     assert [(call.args[0], call.args[1].relative_to(weights).as_posix(), call.args[5], call.args[2])
             for call in download.call_args_list] == list(files)
-    assert sparkvsr_setup.PISA_CHECKPOINT in files
+    assert {filename for _, filename, *_ in files} == set(setup_backend.VIDEO_MODELS[SPARKVSR].files)
+    assert all(url.startswith(sparkvsr_setup.WEIGHT_ROOT + "/") for url, *_ in files)
+
+
+def verify_sparkvsr_reference():
+    import numpy as np
+
+    model = Mock()
+    model.get_inputs.return_value = [SimpleNamespace(name="rgb")]
+    model.run.return_value = [np.zeros((1, 3, 8, 12), dtype=np.float32)]
+    raw = bytes(18) + bytes((255, 64, 0)) * 6
+    assert restore_reference(raw, 3, 2, 1, model).shape == (1, 3, 8, 12)
+    tensor = model.run.call_args.args[1]["rgb"]
+    np.testing.assert_allclose(tensor[0, :, 0, 0], [1, 64 / 255, 0])
 
 
 def verify_sparkvsr_windows():
@@ -157,6 +188,7 @@ def verify_sparkvsr_windows():
 
 
 def main():
+    verify_worker_shutdown_waits_for_inherited_handles()
     cancel = Event()
     methods = ("fastvr", RECAVSR, SPARKVSR)
     # Allow the same export smoke test to run with system FFmpeg on Linux.
@@ -169,6 +201,7 @@ def main():
     with (TemporaryDirectory(prefix="scalerina download confirmation ") as folder,
           patch.object(setup_backend, "install_video_model") as install,
           patch.object(setup_backend, "install_nvenc") as nvenc,
+          patch.object(setup_backend, "install_onnx_model") as onnx,
           patch.object(setup_backend, "APP_DIR", Path(folder))):
         approvals = []
 
@@ -192,6 +225,8 @@ def main():
         cancel.clear()
         setup_backend.provision(methods, cancel, lambda *args: None, approve_downloads=lambda needs: True)
         assert [call.args[0] for call in install.call_args_list] == list(methods)
+        onnx.assert_called_once()
+        assert onnx.call_args.args[0].path == CLEARREALITY_MODEL
         nvenc.assert_not_called()
 
         for method in ("fastvr",):
@@ -209,6 +244,7 @@ def main():
     with TemporaryDirectory(prefix="scalerina SparkVSR setup ") as folder:
         verify_sparkvsr_setup(Path(folder), cancel)
     verify_sparkvsr_windows()
+    verify_sparkvsr_reference()
     verify_recavsr_loader_paths()
     verify_recavsr_scene_reset()
 
@@ -234,7 +270,8 @@ def main():
         assert (input_width, input_height) == (160, 120)
         assert method in methods
         if method in (RECAVSR, SPARKVSR):
-            frame_count, cuts_path = extra
+            frame_count, cuts_path, *reference = extra
+            assert reference == ([engine.MODELS / "onnx" / CLEARREALITY_MODEL] if method == SPARKVSR else [])
             cuts = json.loads(cuts_path.read_text(encoding="utf-8"))
             if frame_count == 12:
                 assert cuts == [6]
@@ -256,7 +293,7 @@ source, output = Path(source), Path(output)
 if sys.argv[8] == 'sparkvsr':
     print('scalerina_stage=reference_loading', flush=True)
     print('scalerina_stage=references', flush=True)
-    print('PiSA-SR: restoring reference 1 (640x480)', flush=True)
+    print('ClearReality: reference 1 on CPU (160x120)', flush=True)
 pixels = subprocess.check_output(
     [ffmpeg, '-v', 'error', '-i', str(source), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
 )
@@ -309,7 +346,7 @@ assert not list(output.parent.rglob('*.png'))
 
         def stop_after_diagnostic(message, *args, **kwargs):
             engine.LOG.log(10, message, *args, **kwargs)
-            if message == "SparkVSR · %s" and args[0].startswith("PiSA-SR: restoring reference 1"):
+            if message == "SparkVSR · %s" and args[0].startswith("ClearReality: reference 1"):
                 stopped.set()
 
         with (TestCase().assertLogs(engine.LOG, level="DEBUG") as diagnostic,
@@ -320,7 +357,7 @@ assert not list(output.parent.rglob('*.png'))
                            lambda *event: stage_updates.append(event[4]), Mock(), Mock())
         before = stage_updates.index("Schlüsselbild-Modell wird geladen …")
         assert stage_updates[before + 1] == "Schlüsselbilder werden restauriert …"
-        assert any("PiSA-SR: restoring reference 1 (640x480)" in line for line in diagnostic.output)
+        assert any("ClearReality: reference 1 on CPU (160x120)" in line for line in diagnostic.output)
         assert not list((work / "cancelled").iterdir())
 
         # Exercise overlap removal on both worker routes using the real encoder.

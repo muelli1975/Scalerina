@@ -1,9 +1,0 @@
-1xDeNoise_realplksr_otf by Philip Hofmann (Helaman)
-https://openmodeldb.info/models/1x-DeNoise-realplksr-otf
-https://github.com/Phhofm/models/releases/tag/1xDeNoise_realplksr_otf
-
-Creative Commons Attribution 4.0 International
-https://creativecommons.org/licenses/by/4.0/
-
-Scalerina keeps the author's FP32 weights and simplifies the ONNX graph's
-channel assignments to use slicing and concatenation.

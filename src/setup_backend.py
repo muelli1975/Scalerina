@@ -21,13 +21,14 @@ import recavsr_setup
 import sparkvsr_setup
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
                     Cancelled, JobError, capture, check_cancel, file_sha256, run_logged_process)
-from workflows import (ANISD_MODEL, CLEARREALITY_MODEL, DENOISE_REALPLKSR_MODEL,
+from workflows import (ANISD_MODEL, CLEARREALITY_MODEL,
                        FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS,
                        LIVEACTION_MODEL, LSDIR_COMPACT_MODEL, METHODS, NERVE_MODEL,
                        NOMOS_MODEL, NOMOS_MULTIJPG_LDL_MODEL, NOMOS_MULTIJPG_MODEL,
                        NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL, PULSE_FAST_MODEL,
-                       PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL, REMASTER_DRUNET_MODEL, SPANKENDATA_MODEL)
+                       PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL, REMASTER_DRUNET_MODEL,
+                       RGB_MAX_DENOISE_MODEL, SPANKENDATA_MODEL)
 from video_diffusion_config import FASTVR_FILES, RECAVSR, SPARKVSR, VIDEO_MODELS, video_model_paths, video_worker_command
 
 DOWNLOADS = APP_DIR / "downloads"
@@ -95,8 +96,8 @@ ONNX_WEIGHTS = {
                  "4728bb514e68e1df0837542001d8af2c7adc9a3c147f319d98ebeacbbf102dd4"),
     "remaster_drunet": Weight(REMASTER_DRUNET_MODEL, 4269420,
                             "3f637f5c964a2b91ce7ec538d2a0274dc05a11093d4e035ba3c8df642b2f81d8"),
-    "denoise_realplksr": Weight(DENOISE_REALPLKSR_MODEL, 29641906,
-                              "7e2cfe68438b224eb2c3f66a807d8d16f9761f7eed6e0eb1803dfe8365ead230"),
+    "rgb_max_denoise": Weight(RGB_MAX_DENOISE_MODEL, 609180,
+                             "090f7a2f9c8cc5935864b258af4560fca26232564ebd6de0169273197cf38ffb"),
 }
 
 
@@ -550,12 +551,9 @@ def missing_recavsr_weights(weights):
 
 
 def missing_sparkvsr_weights(weights):
-    files = [(f"{sparkvsr_setup.WEIGHT_ROOT}/{filename}", filename, size, digest)
-             for filename, size, digest in sparkvsr_setup.WEIGHTS]
-    files += [(f"{sparkvsr_setup.PISA_BASE}/{filename}", f"pisa-base/{filename}", size, digest)
-              for filename, size, digest in sparkvsr_setup.PISA_WEIGHTS]
-    files.append(sparkvsr_setup.PISA_CHECKPOINT)
-    return tuple(item for item in files if not valid_size(weights / item[1], item[2]))
+    return tuple((f"{sparkvsr_setup.WEIGHT_ROOT}/{filename}", filename, size, digest)
+                 for filename, size, digest in sparkvsr_setup.WEIGHTS
+                 if not valid_size(weights / filename, size))
 
 
 def install_video_model(method, cancel, update):
@@ -675,6 +673,8 @@ def provision(methods, cancel, update, *, approve_downloads, second_pass=False, 
             install_flashvsr_turbo(flash_files, cancel, update)
             continue
         if method in VIDEO_MODELS:
+            if method == SPARKVSR:
+                install_onnx_model(ONNX_WEIGHTS["clearreality"], cancel, update)
             install_video_model(method, cancel, update)
             continue
         weight = ONNX_WEIGHTS[method]

@@ -29,7 +29,7 @@ PULSE_FAST_MODEL = "2x_pulse_fast.onnx"
 NERVE_MODEL = "4x_NERVE_OTF_gan_1x3xHxW_fp32_op20.onnx"
 OPENPROTEUS_MODEL = "2x_OpenProteus_Compact_i2_70K_fp32_opset17.onnx"
 REMASTER_DRUNET_MODEL = "1xRemaster_DRUNet.onnx"
-DENOISE_REALPLKSR_MODEL = "1xDeNoise_realplksr_otf_fp32.onnx"
+RGB_MAX_DENOISE_MODEL = "1x-RGB-max-Denoise.onnx"
 NVENC_ONNX_MODELS = {"liveaction": LIVEACTION_MODEL, "clearreality": CLEARREALITY_MODEL,
                     "purephoto": PUREPHOTO_MODEL, "spankendata": SPANKENDATA_MODEL,
                     "nomos": NOMOS_MODEL, "nomos_strong": NOMOS_STRONG_MODEL,
@@ -39,10 +39,11 @@ NVENC_ONNX_MODELS = {"liveaction": LIVEACTION_MODEL, "clearreality": CLEARREALIT
                     "lsdir_c3": LSDIR_COMPACT_MODEL, "real_general": REAL_GENERAL_MODEL,
                     "real_wdn": REAL_WDN_MODEL, "openproteus": OPENPROTEUS_MODEL,
                     "nerve": NERVE_MODEL, "pulse_fast": PULSE_FAST_MODEL,
-                    "remaster_drunet": REMASTER_DRUNET_MODEL, "denoise_realplksr": DENOISE_REALPLKSR_MODEL}
+                    "remaster_drunet": REMASTER_DRUNET_MODEL, "rgb_max_denoise": RGB_MAX_DENOISE_MODEL}
 NVENC_ONNX_TWO_PASS_MODELS = {key: name[:-5] + "_2pass.onnx"
                             for key, name in NVENC_ONNX_MODELS.items()
-                            if key not in {"nerve", "pulse_fast", "spankendata", "remaster_drunet", "denoise_realplksr"}}
+                            if key not in {"nerve", "pulse_fast", "spankendata", "remaster_drunet",
+                                           "rgb_max_denoise"}}
 # Resize follows inference at the model's native scale.
 ONNX_RESIZE = {method: "lanczos4" for method in NVENC_ONNX_MODELS}
 
@@ -82,7 +83,7 @@ METHODS = {
     "real_wdn": Method("Real-ESRGAN General WDN 4× v3", "RealESR-General-WDN-v3-x4", 4),
     "anisd": Method("2× AniSD G6i1 SPAN", "AniSD-SPAN-x2", 2),
     "remaster_drunet": Method("1× Remaster DRUNet", "Remaster-DRUNet-x1", 1),
-    "denoise_realplksr": Method("1× DeNoise RealPLKSR OTF", "DeNoise-RealPLKSR-OTF-x1", 1),
+    "rgb_max_denoise": Method("1× RGB max Denoise", "RGB-max-Denoise-x1", 1),
 }
 
 if os.name == "nt":
@@ -101,7 +102,7 @@ METHOD_GROUPS = (
     ("Schnelle Allrounder", ("pulse_fast", "real_wdn", "real_general")),
     ("Saubere Aufnahmen", ("clearreality", "purephoto", "spankendata")),
     ("Kleine und komprimierte Vorlagen", ("nomos_multijpg_ldl", "nomos_multijpg", "lsdir_c3")),
-    ("Bereinigung bei Originalgröße", ("remaster_drunet", "denoise_realplksr")),
+    ("Bereinigung bei Originalgröße", ("remaster_drunet", "rgb_max_denoise")),
     ("Detailrekonstruktion", ("nomos_uni", "nerve", "nomos", "nomos_strong")),
     ("Zeichnungen und Anime", ("anisd",)),
     ("Generative Videorestaurierung", ("fastvr", FLASHVSR_TURBO, RECAVSR, SPARKVSR)),

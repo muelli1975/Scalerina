@@ -11,15 +11,16 @@ import os
 from pathlib import Path
 import re
 import shutil
+from struct import unpack
 import subprocess
 import sys
 import tempfile
 import time
 
 from cuda_runtime import model_python
-from workflows import (CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS, METHODS,
+from workflows import (CLEARREALITY_MODEL, CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS, METHODS,
                        NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, RELATIVE_TARGETS, model_name)
-from export_control import ExportControl, kill_children, paused_time, track_process
+from export_control import ExportControl, paused_time, stop_process, track_process
 from framing import FrameGeometry, frame_geometry
 from video_diffusion_config import RECAVSR, SPARKVSR, VIDEO_MODELS, video_model_paths, video_worker_command
 
@@ -143,8 +144,7 @@ def capture(args, cancel):
             return out
         except BaseException:
             if process.poll() is None:
-                kill_children(process.pid)
-                process.kill()
+                stop_process(process)
                 process.communicate()
             raise
 
@@ -399,13 +399,6 @@ def finish_export(encoded, source, video, start, frames, size, target, cancel, u
     check_cancel(cancel)
 
 
-def stop_process(process):
-    if process.poll() is None:
-        kill_children(process.pid)
-        process.kill()
-    process.wait()
-
-
 def estimated_frames(video, start, duration):
     if video.window:
         return video.window.stop - video.window.first
@@ -426,7 +419,7 @@ def check_onnx_provider(output, method):
 
 
 def run_nvenc(source, video, start, duration, size, encoded, work, cancel, update, started, native, *,
-              method, quality=DEFAULT_QUALITY, native_size=False, passes=1):
+              method, quality=DEFAULT_QUALITY, native_size=False, passes=1, fragmented=False):
     width, height = size
     weights = NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS
     onnx_model = weights[method]
@@ -437,6 +430,9 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
     # values, even after FFmpeg has created a CFR pipe. Pin the exact rate that
     # the decoder and final verification use (9.41 forwards --fps as an override).
     reader = ["--avhw", "--fps", video.fps_arg, "--avsync", "forcecfr", "-i", str(source)]
+    first = video.window.first if video.window else 0
+    if native and first:
+        reader += ["--trim", f"{first}:0"]
     if not native:
         reader = ["--avsw", "rawvideo", "--input-format", "matroska", "--fps", video.fps_arg,
                   "--avsync", "forcecfr", "-i", "-"]
@@ -452,11 +448,21 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
            f"colormatrix={matrix},colorrange={signal_range}{resize}",
            "--vpp-onnx-cache-dir", str(cache)]
     qvbr = NVENC_QVBR_BY_CRF[quality]
+    mux = []
+    if fragmented:
+        mux = ["--mux-option", "movflags:+frag_keyframe+empty_moov+default_base_moof+negative_cts_offsets",
+               "--mux-option", "flush_packets:1", "--mux-option", f"video_track_timescale:{video.fps.numerator}"]
     args = [str(name), *reader, *vpp,
             "--codec", "h264", "--profile", "high", "--output-depth", "8", "--preset", "p5",
             "--qvbr", str(qvbr), "--sar", "1:1", *color,
-            "--log-opt", "color=off", "-o", str(encoded)]
-    total = video.native_frames if native else estimated_frames(video, start, duration)
+            "--log-opt", "color=off", *mux, "-o", str(encoded)]
+    if native:
+        total = video.native_frames - first
+    elif video.window and video.window.stop == OPEN_ENDED_WINDOW:
+        estimate = estimated_frames(replace(video, window=None), start, duration)
+        total = max(1, estimate - first) if estimate is not None else None
+    else:
+        total = estimated_frames(video, start, duration)
     report_frames(update, method, 0, total, started, "NVDEC" if native else "FFmpeg-Eingabe", approximate=not native)
     progress_log = work / "nvenc.log"
     with ExitStack() as stack:
@@ -516,7 +522,7 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
         lines = recent.replace(b"\r", b"\n").splitlines()
         LOG.debug("NVEncC\n%s", b"\n".join(line for line in lines if not NVENC_PROGRESS.search(line)).decode("utf-8", "replace"))
         if decoder is None:
-            return video.native_frames
+            return total
         while decoder.poll() is None:
             check_cancel(cancel)
             cancel.wait(0.1)
@@ -730,6 +736,8 @@ def export_video_model(source, video, start, duration, size, target, work, cance
             cuts_path = folder / "scene-cuts.json"
             cuts_path.write_text(json.dumps(cuts), encoding="utf-8")
             extra = (frames, cuts_path)
+            if method == SPARKVSR:
+                extra += (MODELS / "onnx" / CLEARREALITY_MODEL,)
         args = video_worker_command(APP_DIR, ROOT, method, "render", weights, prepared,
                                     worker_output, input_video.width, input_video.height, width, height, tool("ffmpeg"),
                                     video.fps_arg, quality, video.window.warmup if video.window else 0, *extra)
@@ -995,12 +1003,13 @@ def render_video(source, video, start, duration, size, result, work, cancel, upd
 # and resumed exports use the same frame grid and temporal context.
 PART_FRAMES = 240
 CONTEXT_FRAMES = 16
+OPEN_ENDED_WINDOW = 2**60
 
 
 def count_export_frames(source, video, start, duration, cancel):
     if video.native_frames and start == 0 and duration is None:
         return video.native_frames
-    counting = replace(video, window=FrameWindow(start, 0, 2**60))
+    counting = replace(video, window=FrameWindow(start, 0, OPEN_ENDED_WINDOW))
     limit = ["-t", f"{duration:.9f}"] if duration is not None else []
     progress = capture(ffmpeg("-xerror", "-progress", "pipe:1", *source_args(source, counting, start),
                               "-map", f"0:{video.stream_index}", "-an", "-vf", window_timing(counting),
@@ -1022,9 +1031,151 @@ def initial_decode_delay(part, fps, cancel):
     # Keep presentation times and build a single, regular decode clock.
     data = json.loads(capture([tool("ffprobe"), "-v", "error", "-of", "json", "-select_streams", "v:0",
                                "-read_intervals", "%+#1", "-show_packets", "-show_streams",
-                               "-show_entries", "packet=dts:stream=time_base", "-i", str(part)], cancel))
+                               "-show_entries", "packet=dts:stream=time_base,start_pts", "-i", str(part)], cancel))
     first = int(data["packets"][0]["dts"])
-    return max(0, round(-first * Fraction(data["streams"][0]["time_base"]) * fps))
+    stream = data["streams"][0]
+    # Fragmented MP4 files can shift both clocks forward so the first DTS is zero.
+    return max(0, round((int(stream.get("start_pts", 0)) - first) * Fraction(stream["time_base"]) * fps))
+
+
+def recover_fragmented_mp4(path, cancel):
+    """Keep complete moof/mdat pairs from an interrupted encode."""
+    size = path.stat().st_size
+    end = 0
+    with path.open("r+b") as file:
+        header_written = pending_fragment = False
+        while file.tell() + 8 <= size:
+            check_cancel(cancel)
+            start = file.tell()
+            length, kind = unpack(">I4s", file.read(8))
+            header = 8
+            if length == 1 and start + 16 <= size:
+                length, = unpack(">Q", file.read(8))
+                header = 16
+            if length < header or start + length > size:
+                break
+            if kind == b"moov":
+                header_written = True
+            elif kind == b"moof":
+                pending_fragment = header_written
+            elif kind == b"mdat" and pending_fragment:
+                end = start + length
+                pending_fragment = False
+            file.seek(start + length)
+        if end and end < size:
+            file.truncate(end)
+    return bool(end)
+
+
+def count_recording(path, size, cancel):
+    info, frames = probe(path, cancel, count=True)
+    if not frames or (info.width, info.height) != size:
+        raise JobError("Eine NVIDIA-Zwischendatei hat ungültige Ausgabedaten.")
+    return frames
+
+
+def recover_nvenc_recordings(checkpoint, size, cancel):
+    files = sorted(checkpoint.glob("nvenc-*.mp4"))
+    recordings = []
+    for index, part in enumerate(files):
+        if part.name != f"nvenc-{index:08d}.mp4":
+            raise JobError("Die gespeicherten NVIDIA-Zwischendateien sind unvollständig.")
+        if index == len(files) - 1 and not recover_fragmented_mp4(part, cancel):
+            part.unlink()
+            break
+        recordings.append((part, count_recording(part, size, cancel)))
+    return recordings
+
+
+def render_nvenc_recording(source, video, start, duration, size, target, work, cancel, update,
+                           method, quality, passes, checkpoint):
+    checkpoint.mkdir(parents=True, exist_ok=True)
+    manifest = checkpoint / "nvenc.json"
+    stat = source.stat()
+    identity = [1, str(source.resolve()), stat.st_size, stat.st_mtime_ns, start, duration, video.fps_arg,
+                repr(video.geometry), list(size), method, quality, passes]
+    native = (start == 0 and duration is None and bool(video.native_frames)
+              and video.matrix in ONNX_MATRICES | {None})
+    if manifest.is_file():
+        state = json.loads(manifest.read_text(encoding="utf-8"))
+        if state["source"] != identity:
+            raise JobError("Quelle oder Einstellungen des gespeicherten Auftrags haben sich geändert.")
+    else:
+        state = {"source": identity, "native": native, "seconds": 0.0, "frames": None}
+        write_part_state(manifest, state)
+
+    saved = recover_nvenc_recordings(checkpoint, size, cancel)
+    first = sum(frames for _, frames in saved)
+    total = state["frames"]
+    if first and total is None:
+        total = count_export_frames(source, video, start, duration, cancel)
+    if total is not None and first > total:
+        raise JobError("Die gespeicherten NVIDIA-Zwischendateien enthalten zu viele Frames.")
+    encoded = checkpoint / f"nvenc-{len(saved):08d}.mp4"
+    previous_seconds = state["seconds"] if first else 0.0
+
+    def render(native_input):
+        started = export_time()
+        section = video if native_input and first == 0 else replace(
+            video, window=FrameWindow(start, first, total if total is not None else OPEN_ENDED_WINDOW))
+        scale = METHODS[method].scale ** passes
+        sample_time, sample_frame = None, first
+
+        def progress(done, _count, _message, _remaining, stage):
+            nonlocal sample_time, sample_frame
+            if done and sample_time is None:
+                sample_time, sample_frame = export_time(), first + done
+            report_frames(update, method, first + done, total, sample_time, stage, start_frame=sample_frame)
+
+        try:
+            return run_nvenc(source, section, start, duration if first == 0 else None, size,
+                             encoded, work, cancel, progress if first else update, started, native_input, method=method,
+                             quality=quality, native_size=size == (video.width * scale, video.height * scale),
+                             passes=passes, fragmented=True)
+        finally:
+            state["seconds"] += export_time() - started
+            write_part_state(manifest, state)
+
+    if total is None or first < total:
+        try:
+            written = render(state["native"])
+        except OnnxProviderError:
+            raise
+        except JobError as exc:
+            if not state["native"] or first:
+                raise
+            LOG.warning("NVDEC-Direkteingabe · %s · erneuter Versuch mit FFmpeg-Eingabe", exc)
+            encoded.unlink(missing_ok=True)
+            state["native"] = False
+            write_part_state(manifest, state)
+            written = render(False)
+        if total is not None and written != total - first:
+            raise JobError(f"Exportprüfung fehlgeschlagen: {written} statt {total - first} Frames.")
+        total = first + written
+        state["frames"] = total
+        write_part_state(manifest, state)
+        if not saved:
+            finish_export(encoded, source, video, start, total, size, target, cancel, update, method)
+            return total, previous_seconds
+        if count_recording(encoded, size, cancel) != written:
+            raise JobError("Die neue NVIDIA-Zwischendatei enthält nicht alle verarbeiteten Frames.")
+        saved.append((encoded, written))
+
+    if len(saved) == 1:
+        finish_export(saved[0][0], source, video, start, total, size, target, cancel, update, method)
+        return total, previous_seconds
+    listing = checkpoint / "parts.ffconcat"
+    offset = 0
+    with listing.open("w", encoding="ascii") as file:
+        for part, frames in saved:
+            length_us = round((offset + frames) * 1_000_000 / video.fps) - round(offset * 1_000_000 / video.fps)
+            file.write(f"file {part.name}\nduration {length_us / 1_000_000:.6f}\n")
+            offset += frames
+    period = f"{video.fps.denominator}/{video.fps.numerator}/TB"
+    delay = max(initial_decode_delay(part, video.fps, cancel) for part, _ in saved)
+    clock = f"setts=pts=PTS:dts=round((N-{delay})*{period}):duration=round({period})"
+    finish_export(listing, source, video, start, total, size, target, cancel, update, method, concat_clock=clock)
+    return total, previous_seconds
 
 
 def render_checked_parts(source, video, start, duration, size, target, work, cancel, update,
@@ -1173,9 +1324,15 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
                     frames = render_video(source, video, start, duration, size, result, work, cancel,
                                           job_update, method, quality, passes, device)
                 else:
-                    frames, previous_seconds = render_checked_parts(
-                        source, video, start, duration, size, result, work, cancel, job_update, method,
-                        quality, passes, device, checkpoint if len(methods) == 1 else checkpoint / method)
+                    parts = checkpoint if len(methods) == 1 else checkpoint / method
+                    if device == GPU_DEVICE and method in NVENC_ONNX_MODELS and not (parts / "parts.json").is_file():
+                        frames, previous_seconds = render_nvenc_recording(
+                            source, video, start, duration, size, result, work, cancel, job_update,
+                            method, quality, passes, parts)
+                    else:
+                        frames, previous_seconds = render_checked_parts(
+                            source, video, start, duration, size, result, work, cancel, job_update,
+                            method, quality, passes, device, parts)
                 report_export_stage(update, method, "Ausgabedatei wird abgelegt …", frames=frames)
                 dest = commit_result(result, output, source.stem, method, size[1], passes=passes)
             except (JobError, OSError, ValueError) as exc:

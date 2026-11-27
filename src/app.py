@@ -1039,8 +1039,8 @@ class App:
                         try:
                             parts = self.job.checkpoint_dir
                             pending_parts = parts.is_dir() and any(parts.iterdir())
-                            retryable = protocol or (failed and pending_parts)
-                            if retryable or (self.saved_job and (failed or self.cancel.is_set())):
+                            retryable = protocol or (failed and (pending_parts or self.saved_job))
+                            if retryable and not self.cancel.is_set():
                                 completed = {key: item for key, item in self.result_details.items() if item.output}
                                 save_paused_job(self.resume_file, self.job, completed)
                                 self.saved_job = self.job, completed
@@ -1135,7 +1135,7 @@ class App:
         if self.busy and self.paused and not self.cancel.is_set():
             if not messagebox.askyesno(
                 "Scalerina",
-                translate("Auftrag speichern und Scalerina schließen? Fertige Videoabschnitte bleiben erhalten."),
+                translate("Auftrag speichern und Scalerina schließen? Fertige Videos und gesicherte Bilder bleiben erhalten."),
                 parent=self.root,
             ):
                 return

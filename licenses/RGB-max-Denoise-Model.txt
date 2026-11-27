@@ -1,0 +1,12 @@
+RGB max Denoise 1x by Loganavter
+https://openmodeldb.info/models/1x-RGB-max-Denoise
+License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+Original: 1x-RGB-max-Denoise.pth, published by the author at the link above.
+Original SHA-256: 599fc3e28391a04b3cd5798f05429888580ef4c672e88c9b33b12b15b9244eed
+
+Scalerina exports the original EMA weights to a dynamic FP32 ONNX graph.
+The 1x shuffle and resize are identities and are omitted in the export.
+The ONNX output is clamped to the valid RGB range. The weights are unchanged.
+ONNX SHA-256: 090f7a2f9c8cc5935864b258af4560fca26232564ebd6de0169273197cf38ffb
