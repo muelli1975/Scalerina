@@ -42,7 +42,7 @@ ENGLISH = {
     "Export pausiert": "Export paused",
     "Export wird fortgesetzt …": "Resuming export …",
     "Der Export konnte nicht pausiert werden.": "The export could not be paused.",
-    "Ein gespeicherter Auftrag kann fortgesetzt werden.": "A saved export can be resumed.",
+    "Ein Auftrag ist gespeichert.": "An export job is saved.",
     "Das gespeicherte Verfahren ist nicht verfügbar.": "The saved export settings are unavailable.",
     "Gespeicherten Auftrag verwerfen und neu starten?": "Discard the saved export and start a new one?",
     "Auftrag speichern und Scalerina schließen? Fertige Videos und gesicherte Bilder bleiben erhalten.":
@@ -122,9 +122,6 @@ ENGLISH = {
     "Downloadgröße noch unbekannt": "Download size not yet known",
     "Bis zu {}": "Up to {}",
     "Python-Pakete und Modellcode": "Python packages and model code",
-    "Modellcode": "Model code",
-    "Schlüsselbild-Modell wird geladen …": "Loading the keyframe model …",
-    "Schlüsselbilder werden restauriert …": "Restoring keyframes …",
     "Modellgewichte": "Model weights",
     "ONNX- und TensorRT-Laufzeit": "ONNX and TensorRT runtime",
     "Python-Laufzeit wird vorbereitet …": "Preparing the Python runtime …",

@@ -1,14 +1,11 @@
 """Exercise optional video model setup and export without loading their weights."""
 from contextlib import nullcontext
-from hashlib import sha256
-from io import BytesIO
 import json
 from pathlib import Path, PureWindowsPath
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
 from types import SimpleNamespace
-from unittest import TestCase
 from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, sys.argv[1])
@@ -17,11 +14,9 @@ import export_control
 import recavsr_inference
 import recavsr_setup
 import setup_backend
-from sparkvsr_inference import restore_reference, video_windows
-import sparkvsr_setup
-from video_diffusion_config import RECAVSR, SPARKVSR
+from video_diffusion_config import RECAVSR
 from cuda_runtime import model_python, shared_python
-from workflows import CLEARREALITY_MODEL, CPU_DEVICE, GPU_DEVICE, METHODS, Method, methods_for_device
+from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, Method, methods_for_device
 
 
 def verify_worker_shutdown_waits_for_inherited_handles():
@@ -149,95 +144,13 @@ def verify_recavsr_scene_reset():
     assert writer.close.call_count == 2
 
 
-def verify_sparkvsr_setup(root, cancel):
-    runtime, source, weights = setup_backend.video_model_paths(root, SPARKVSR)
-    mock_installed_runtime(root, runtime)
-    files = setup_backend.missing_sparkvsr_weights(weights)
-    expected = sum(size for _, _, size, _ in files)
-    with (patch.object(setup_backend, "APP_DIR", root),
-          patch.object(setup_backend, "capture") as preflight,
-          patch.object(setup_backend, "download") as download):
-        assert tuple(setup_backend.pending_downloads((SPARKVSR,), ())) == (
-            ("SparkVSR · Modellcode", sum(size for _, size, _ in sparkvsr_setup.SOURCES)),
-            ("SparkVSR · Modellgewichte", expected),
-        )
-        setup_backend.install_video_model(SPARKVSR, cancel, Mock())
-    preflight.assert_called_once()
-    assert "check" in preflight.call_args.args[0]
-    model_code = [(f"{sparkvsr_setup.SOURCE_ROOT}/{filename}", source / "sparkvsr_wrapper" / filename, size, digest)
-                  for filename, size, digest in sparkvsr_setup.SOURCES]
-    model_weights = [(url, weights / filename, size, digest) for url, filename, size, digest in files]
-    assert [(call.args[0], call.args[1], call.args[5], call.args[2])
-            for call in download.call_args_list] == model_code + model_weights
-    assert {filename for _, filename, *_ in files} == set(setup_backend.VIDEO_MODELS[SPARKVSR].files)
-    assert all(url.startswith(sparkvsr_setup.WEIGHT_ROOT + "/") for url, *_ in files)
-
-
-def verify_sparkvsr_repair(root, cancel):
-    runtime, source, _ = setup_backend.video_model_paths(root, SPARKVSR)
-    mock_installed_runtime(root, runtime)
-    wrapper = source / "sparkvsr_wrapper"
-    wrapper.mkdir(parents=True)
-    code = {"__init__.py": b"# package\n", "infer.py": b"# inference\n", "preprocess.py": b"# preprocessing\n"}
-    sources = tuple((name, len(data), sha256(data).hexdigest()) for name, data in code.items())
-    for name in ("__init__.py", "infer.py"):
-        (wrapper / name).write_bytes(code[name])
-
-    def repair(url, destination, digest, token, update, size, *, allow_text):
-        assert url == sparkvsr_setup.SOURCE_ROOT + "/preprocess.py"
-        assert destination == wrapper / "preprocess.py"
-        data = code[destination.name]
-        assert (size, digest) == (len(data), sha256(data).hexdigest())
-        assert allow_text and token is cancel
-        destination.write_bytes(data)
-
-    with (patch.object(setup_backend, "APP_DIR", root),
-          patch.object(sparkvsr_setup, "SOURCES", sources),
-          patch.object(setup_backend, "missing_sparkvsr_weights", return_value=()),
-          patch.object(setup_backend, "install_model_packages") as packages,
-          patch.object(setup_backend, "capture") as preflight,
-          patch.object(setup_backend, "download", side_effect=repair) as download):
-        assert tuple(setup_backend.pending_downloads((SPARKVSR,), ())) == (
-            ("SparkVSR · Modellcode", len(code["preprocess.py"])),
-        )
-        setup_backend.install_video_model(SPARKVSR, cancel, Mock())
-        assert (wrapper / "preprocess.py").read_bytes() == code["preprocess.py"]
-        assert tuple(setup_backend.pending_downloads((SPARKVSR,), ())) == ()
-        setup_backend.install_video_model(SPARKVSR, cancel, Mock())
-        download.assert_called_once()
-        preflight.assert_called_once()
-        packages.assert_not_called()
-        (wrapper / "preprocess.py").write_bytes(b"X" * len(code["preprocess.py"]))
-        assert setup_backend.missing_sparkvsr_sources(source) == (sources[-1],)
-
-
-def verify_sparkvsr_reference():
-    import numpy as np
-
-    model = Mock()
-    model.get_inputs.return_value = [SimpleNamespace(name="rgb")]
-    model.run.return_value = [np.zeros((1, 3, 8, 12), dtype=np.float32)]
-    raw = bytes(18) + bytes((255, 64, 0)) * 6
-    assert restore_reference(raw, 3, 2, 1, model).shape == (1, 3, 8, 12)
-    tensor = model.run.call_args.args[1]["rgb"]
-    np.testing.assert_allclose(tensor[0, :, 0, 0], [1, 64 / 255, 0])
-
-
-def verify_sparkvsr_windows():
-    windows = tuple(video_windows(BytesIO(bytes(range(63))), 63, 1, [31, 33], 17, 4))
-    assert tuple(skip for _, skip in windows) == (0, 4, 4, 0, 0, 4)
-    assert b"".join(values[skip:] for values, skip in windows) == bytes(range(63))
-    assert windows[3] == (bytes([31, 32]), 0)
-
-
 def main():
     verify_worker_shutdown_waits_for_inherited_handles()
     cancel = Event()
-    methods = ("fastvr", RECAVSR, SPARKVSR)
+    methods = ("fastvr", RECAVSR)
     # Allow the same export smoke test to run with system FFmpeg on Linux.
     METHODS.setdefault("fastvr", Method("FastVR", "FastVR", 4))
     METHODS.setdefault(RECAVSR, Method("ReCaVSR INT8", "ReCaVSR-INT8", 4))
-    METHODS.setdefault(SPARKVSR, Method("SparkVSR", "SparkVSR", 4))
     assert set(methods) <= set(methods_for_device(GPU_DEVICE))
     assert not set(methods).intersection(methods_for_device(CPU_DEVICE))
     assert "swiftvr" not in METHODS and "swiftvr" not in setup_backend.VIDEO_MODELS
@@ -268,8 +181,7 @@ def main():
         cancel.clear()
         setup_backend.provision(methods, cancel, lambda *args: None, approve_downloads=lambda needs: True)
         assert [call.args[0] for call in install.call_args_list] == list(methods)
-        onnx.assert_called_once()
-        assert onnx.call_args.args[0].path == CLEARREALITY_MODEL
+        onnx.assert_not_called()
         nvenc.assert_not_called()
 
         for method in ("fastvr",):
@@ -284,12 +196,6 @@ def main():
         assert not cancel.is_set()
     with TemporaryDirectory(prefix="scalerina ReCaVSR setup ") as folder:
         verify_recavsr_setup(Path(folder), cancel)
-    with TemporaryDirectory(prefix="scalerina SparkVSR setup ") as folder:
-        verify_sparkvsr_setup(Path(folder), cancel)
-    with TemporaryDirectory(prefix="scalerina SparkVSR repair ") as folder:
-        verify_sparkvsr_repair(Path(folder), cancel)
-    verify_sparkvsr_windows()
-    verify_sparkvsr_reference()
     verify_recavsr_loader_paths()
     verify_recavsr_scene_reset()
 
@@ -314,9 +220,8 @@ def main():
         assert command == "render" and (width, height) == (320, 240)
         assert (input_width, input_height) == (160, 120)
         assert method in methods
-        if method in (RECAVSR, SPARKVSR):
-            frame_count, cuts_path, *reference = extra
-            assert reference == ([engine.MODELS / "onnx" / CLEARREALITY_MODEL] if method == SPARKVSR else [])
+        if method == RECAVSR:
+            frame_count, cuts_path = extra
             cuts = json.loads(cuts_path.read_text(encoding="utf-8"))
             if frame_count == 12:
                 assert cuts == [6]
@@ -335,10 +240,6 @@ source, output, ffmpeg, fps, quality = sys.argv[1:6]
 sys.path.insert(0, sys.argv[6])
 from video_diffusion_worker import StreamingVideoWriter
 source, output = Path(source), Path(output)
-if sys.argv[8] == 'sparkvsr':
-    print('scalerina_stage=reference_loading', flush=True)
-    print('scalerina_stage=references', flush=True)
-    print('ClearReality: reference 1 on CPU (160x120)', flush=True)
 pixels = subprocess.check_output(
     [ffmpeg, '-v', 'error', '-i', str(source), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
 )
@@ -356,7 +257,7 @@ else:
     writer.close()
 assert not list(output.parent.rglob('*.png'))
 """, str(prepped), str(output), ffmpeg,
-                fps, str(quality), str(root), str(skip_context), method]
+                fps, str(quality), str(root), str(skip_context)]
 
     with TemporaryDirectory(prefix="scalerina video models ") as temp:
         work = Path(temp)
@@ -385,26 +286,6 @@ assert not list(output.parent.rglob('*.png'))
         assert any(done == total == 12 for done, total, *_ in updates)
         assert not list((work / "output").glob(".scalerina-*"))
 
-        # Cancel while polling the worker log, before the export can report a result.
-        stage_updates = []
-        stopped = Event()
-
-        def stop_after_diagnostic(message, *args, **kwargs):
-            engine.LOG.log(10, message, *args, **kwargs)
-            if message == "SparkVSR · %s" and args[0].startswith("ClearReality: reference 1"):
-                stopped.set()
-
-        with (TestCase().assertLogs(engine.LOG, level="DEBUG") as diagnostic,
-              patch.object(engine, "video_worker_command", side_effect=mock_worker),
-              patch.object(engine.LOG, "debug", side_effect=stop_after_diagnostic),
-              TestCase().assertRaises(engine.Cancelled)):
-            engine.run_job(source, work / "cancelled", (SPARKVSR,), "2×", .2, .48, stopped,
-                           lambda *event: stage_updates.append(event[4]), Mock(), Mock())
-        before = stage_updates.index("Schlüsselbild-Modell wird geladen …")
-        assert stage_updates[before + 1] == "Schlüsselbilder werden restauriert …"
-        assert any("ClearReality: reference 1 on CPU (160x120)" in line for line in diagnostic.output)
-        assert not list((work / "cancelled").iterdir())
-
         # Exercise overlap removal on both worker routes using the real encoder.
         with (patch.object(engine, "video_worker_command", side_effect=mock_worker),
               patch.object(engine, "PART_FRAMES", 7), patch.object(engine, "CONTEXT_FRAMES", 3)):
@@ -414,7 +295,7 @@ assert not list(output.parent.rglob('*.png'))
                                lambda name: None, checked.append, checkpoint=work / method)
                 assert checked[0].output, checked[0].error
                 assert engine.probe(checked[0].output, cancel, count=True)[1] == 12
-    print("FastVR, ReCaVSR and SparkVSR setup and streaming exports verified with simulated inference.")
+    print("FastVR and ReCaVSR setup and streaming exports verified with simulated inference.")
 
 
 if __name__ == "__main__":

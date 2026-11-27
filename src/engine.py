@@ -18,11 +18,11 @@ import tempfile
 import time
 
 from cuda_runtime import model_python
-from workflows import (CLEARREALITY_MODEL, CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS, METHODS,
+from workflows import (CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS, METHODS,
                        NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, RELATIVE_TARGETS, model_name)
 from export_control import ExportControl, paused_time, stop_process, track_process
 from framing import FrameGeometry, frame_geometry
-from video_diffusion_config import RECAVSR, SPARKVSR, VIDEO_MODELS, video_model_paths, video_worker_command
+from video_diffusion_config import RECAVSR, VIDEO_MODELS, video_model_paths, video_worker_command
 
 ROOT = Path(__file__).resolve().parent
 APP_DIR = ROOT.parent if ROOT.name == "_internal" else ROOT
@@ -716,7 +716,7 @@ def export_video_model(source, video, start, duration, size, target, work, cance
         limit = ["-t", f"{duration:.9f}"] if duration is not None else []
         report_export_stage(update, method, "Ausschnitt wird vorbereitet …")
         filters = decode_filters(video)
-        if method in (RECAVSR, SPARKVSR):
+        if method == RECAVSR:
             # Frame indices must refer to the prepared clip, after the fps filter.
             filters += ",scdet,metadata=mode=print:key=lavfi.scd.time:file=-"
         filters += ",scale=flags=accurate_rnd:in_color_matrix=bt709:in_range=tv:out_range=pc,format=rgb24"
@@ -730,14 +730,12 @@ def export_video_model(source, video, start, duration, size, target, work, cance
 
         _, _, weights = video_model_paths(APP_DIR, method)
         extra = ()
-        if method in (RECAVSR, SPARKVSR):
+        if method == RECAVSR:
             indices = map(int, re.findall(rb"(?m)^frame:[ \t]*(\d+)[ \t]+pts:", metadata))
             cuts = [index for index in indices if 0 < index < frames]
             cuts_path = folder / "scene-cuts.json"
             cuts_path.write_text(json.dumps(cuts), encoding="utf-8")
             extra = (frames, cuts_path)
-            if method == SPARKVSR:
-                extra += (MODELS / "onnx" / CLEARREALITY_MODEL,)
         args = video_worker_command(APP_DIR, ROOT, method, "render", weights, prepared,
                                     worker_output, input_video.width, input_video.height, width, height, tool("ffmpeg"),
                                     video.fps_arg, quality, video.window.warmup if video.window else 0, *extra)
@@ -745,8 +743,6 @@ def export_video_model(source, video, start, duration, size, target, work, cance
         report = frame_reporter(update, method, frames, "Video wird berechnet und kodiert …")
         phases = {
             b"scalerina_stage=loading": "Modell wird geladen …",
-            b"scalerina_stage=reference_loading": "Schlüsselbild-Modell wird geladen …",
-            b"scalerina_stage=references": "Schlüsselbilder werden restauriert …",
             b"scalerina_stage=processing": "Video wird berechnet …",
             b"scalerina_stage=encoding": "MP4 wird abgeschlossen …",
         }
@@ -759,12 +755,9 @@ def export_video_model(source, video, start, duration, size, target, work, cance
             elif match := re.fullmatch(rb"scalerina_frames=(\d+)", line):
                 written = int(match[1])
                 report(written)
-            elif method == SPARKVSR and line:
-                LOG.debug("SparkVSR · %s", line.decode("utf-8", "replace"))
 
         output = run_logged_process(args, cancel, folder / "model.log", on_line)
-        if method != SPARKVSR:
-            LOG.info("%s", output.decode("utf-8", "replace").strip())
+        LOG.info("%s", output.decode("utf-8", "replace").strip())
         if written != frames or not encoded.is_file():
             raise JobError("Das Modell hat nicht alle Eingabeframes ausgegeben.")
         finish_export(encoded, source, video, start, frames, size, target, cancel, update, method)

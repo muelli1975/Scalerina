@@ -198,7 +198,11 @@ class App:
         self.custom_aspect = tk.StringVar(value="")
         self.adjustment = tk.StringVar(value=ADJUSTMENTS[0])
         self.info = DisplayText(value="")
-        self.status = DisplayText(value="Ein gespeicherter Auftrag kann fortgesetzt werden." if self.saved_job else "Bereit")
+        saved_status = "Bereit"
+        if self.saved_job:
+            saved_status = ("Ein Auftrag ist gespeichert." if self.saved_job[0].method in METHODS
+                            else "Das gespeicherte Verfahren ist nicht verfügbar.")
+        self.status = DisplayText(value=saved_status)
         self.remaining = DisplayText(value="")
         self.controls = []
         family = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
@@ -678,7 +682,7 @@ class App:
         self.update_pause_button()
 
     def update_pause_button(self):
-        resume = self.paused if self.busy else bool(self.saved_job)
+        resume = self.paused if self.busy else bool(self.saved_job and self.saved_job[0].method in METHODS)
         available = ((self.pause_ready or self.paused) and not self.pause_pending and not self.cancel.is_set()
                      if self.busy else resume)
         self.pause_button.configure(text=translate("Fortsetzen" if resume else "Pausieren"),

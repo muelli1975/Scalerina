@@ -2,12 +2,10 @@
 from dataclasses import dataclass
 
 import recavsr_setup
-import sparkvsr_setup
 from cuda_runtime import model_python
 
 
 RECAVSR = "recavsr"
-SPARKVSR = "sparkvsr"
 FASTVR_FILES = (
     ("dit-00001-of-00002.safetensors", 4_999_833_768),
     ("dit-00002-of-00002.safetensors", 4_999_825_776),
@@ -39,22 +37,14 @@ VIDEO_MODELS = {
         recavsr_setup.INT8_REVISION, tuple(name for name, *_ in recavsr_setup.WEIGHTS),
         recavsr_setup.PACKAGES,
     ),
-    SPARKVSR: VideoModel(
-        sparkvsr_setup.REPO, sparkvsr_setup.REVISION, sparkvsr_setup.WEIGHT_REPO,
-        sparkvsr_setup.WEIGHT_REVISION, tuple(name for name, *_ in sparkvsr_setup.WEIGHTS),
-        sparkvsr_setup.PACKAGES,
-    ),
 }
 
 
 def video_model_paths(app_dir, method):
     model = VIDEO_MODELS[method]
     folder = app_dir / "models" / method
-    if method in (RECAVSR, SPARKVSR):
-        runtime_id = model.commit[:12]
-        if method == SPARKVSR:
-            runtime_id += "-" + model.revision[:12] + "-clearreality"
-        runtime = app_dir / "_internal" / method / ("runtime-" + runtime_id)
+    if method == RECAVSR:
+        runtime = app_dir / "_internal" / method / ("runtime-" + model.commit[:12])
         return runtime, runtime / "source", folder / ("weights-" + model.revision)
     runtime = folder / ("runtime-" + model.commit[:12])
     source = runtime / (model.source.rsplit("/", 1)[-1] + "-" + model.commit)

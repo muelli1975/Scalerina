@@ -1,6 +1,5 @@
 """Automatic, app-local preparation for the selected video processing methods."""
 from dataclasses import dataclass
-from hashlib import sha256
 import http.client
 import json
 import os
@@ -19,7 +18,6 @@ from download_https import open_download
 from cuda_runtime import INDEX, TORCH, model_environment_ready, model_python, shared_python
 import flashvsr_setup
 import recavsr_setup
-import sparkvsr_setup
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
                     Cancelled, JobError, capture, check_cancel, file_sha256, run_logged_process)
 from workflows import (ANISD_MODEL, CLEARREALITY_MODEL,
@@ -30,7 +28,7 @@ from workflows import (ANISD_MODEL, CLEARREALITY_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL, PULSE_FAST_MODEL,
                        PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL, REMASTER_DRUNET_MODEL,
                        RGB_MAX_DENOISE_MODEL, SPANKENDATA_MODEL)
-from video_diffusion_config import FASTVR_FILES, RECAVSR, SPARKVSR, VIDEO_MODELS, video_model_paths, video_worker_command
+from video_diffusion_config import FASTVR_FILES, RECAVSR, VIDEO_MODELS, video_model_paths, video_worker_command
 
 DOWNLOADS = APP_DIR / "downloads"
 NVENC_ARCHIVE = "NVEncC_9.41_x64.7z"
@@ -551,44 +549,20 @@ def missing_recavsr_weights(weights):
                  if not valid_size(weights / filename, size))
 
 
-def missing_sparkvsr_weights(weights):
-    return tuple((f"{sparkvsr_setup.WEIGHT_ROOT}/{filename}", filename, size, digest)
-                 for filename, size, digest in sparkvsr_setup.WEIGHTS
-                 if not valid_size(weights / filename, size))
-
-
-def missing_sparkvsr_sources(source):
-    wrapper = source / "sparkvsr_wrapper"
-    return tuple((filename, size, digest) for filename, size, digest in sparkvsr_setup.SOURCES
-                 if not valid_size(wrapper / filename, size)
-                 or sha256((wrapper / filename).read_bytes()).hexdigest() != digest)
-
-
-def install_sparkvsr_sources(source, files, cancel, update):
-    for filename, size, digest in files:
-        download(f"{sparkvsr_setup.SOURCE_ROOT}/{filename}", source / "sparkvsr_wrapper" / filename,
-                 digest, cancel, update, size, allow_text=True)
-
-
 def install_video_model(method, cancel, update):
     config = VIDEO_MODELS[method]
     runtime, source, weights = video_model_paths(APP_DIR, method)
     name = METHODS[method].name.removesuffix(" (CUDA)")
     environment = runtime / "python"
-    install_runtime = not model_environment_ready(environment, shared_python(APP_DIR))
-    if install_runtime:
+    if not model_environment_ready(environment, shared_python(APP_DIR)):
         if runtime.exists():
             shutil.rmtree(runtime)
         runtime.mkdir(parents=True)
         try:
-            packages = config.requirements if method in (RECAVSR, SPARKVSR) else ("huggingface_hub", *config.requirements)
+            packages = config.requirements if method == RECAVSR else ("huggingface_hub", *config.requirements)
             install_model_packages(environment, packages, name, cancel, update)
             if method == RECAVSR:
                 install_recavsr_sources(source, cancel, update)
-            elif method == SPARKVSR:
-                install_sparkvsr_sources(source, missing_sparkvsr_sources(source), cancel, update)
-                update(None, None, f"{name} · Laufzeit wird geprüft …")
-                capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
             else:
                 archive = runtime / f"{name}-source.zip"
                 url = f"https://codeload.github.com/{config.source}/zip/{config.commit}"
@@ -615,15 +589,6 @@ def install_video_model(method, cancel, update):
             capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
             for destination, remote, size, digest in files:
                 download(f"https://huggingface.co/{remote}", destination, digest, cancel, update, size)
-    elif method == SPARKVSR:
-        sources = () if install_runtime else missing_sparkvsr_sources(source)
-        files = missing_sparkvsr_weights(weights)
-        if sources or (files and not install_runtime):
-            install_sparkvsr_sources(source, sources, cancel, update)
-            update(None, None, f"{name} · Laufzeit wird geprüft …")
-            capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
-        for url, filename, size, digest in files:
-            download(url, weights / filename, digest, cancel, update, size, allow_text=True)
     elif any(not (weights / name).is_file() for name in config.files):
         fetch_video_weights(method, name, weights, cancel, update)
         if any(not (weights / name).is_file() for name in config.files):
@@ -635,20 +600,12 @@ def pending_downloads(methods, flash_files):
         yield "PyTorch · CUDA 13.2", None
     for method in methods:
         if method in VIDEO_MODELS:
-            runtime, source, weights = video_model_paths(APP_DIR, method)
+            runtime, _, weights = video_model_paths(APP_DIR, method)
             name = METHODS[method].name
             if not model_environment_ready(runtime / "python", shared_python(APP_DIR)):
                 yield f"{name} · Python-Pakete und Modellcode", None
-            elif method == SPARKVSR:
-                source_size = sum(size for _, size, _ in missing_sparkvsr_sources(source))
-                if source_size:
-                    yield f"{name} · Modellcode", source_size
             if method == RECAVSR:
                 files = missing_recavsr_weights(weights)
-                if files:
-                    yield f"{name} · Modellgewichte", sum(size for _, _, size, _ in files)
-            elif method == SPARKVSR:
-                files = missing_sparkvsr_weights(weights)
                 if files:
                     yield f"{name} · Modellgewichte", sum(size for _, _, size, _ in files)
             else:
@@ -687,8 +644,6 @@ def provision(methods, cancel, update, *, approve_downloads, second_pass=False, 
             install_flashvsr_turbo(flash_files, cancel, update)
             continue
         if method in VIDEO_MODELS:
-            if method == SPARKVSR:
-                install_onnx_model(ONNX_WEIGHTS["clearreality"], cancel, update)
             install_video_model(method, cancel, update)
             continue
         weight = ONNX_WEIGHTS[method]

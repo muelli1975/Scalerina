@@ -50,7 +50,7 @@ Unter Windows ist beim ersten Start NVIDIA vorausgewählt. Beim ersten NVIDIA-Ex
 
 [Quellen und Lizenzhinweise](licenses/)
 
-FastVR, FlashVSR+ Turbo, ReCaVSR INT8 und SparkVSR teilen sich PyTorch mit CUDA 13.2. Scalerina lädt diese Basis einmal und installiert anschließend die Zusatzpakete für das gewählte Modell. Du brauchst einen NVIDIA-Treiber, der CUDA 13.2 unterstützt.
+FastVR, FlashVSR+ Turbo und ReCaVSR INT8 teilen sich PyTorch mit CUDA 13.2. Scalerina lädt diese Basis einmal und installiert anschließend die Zusatzpakete für das gewählte Modell. Du brauchst einen NVIDIA-Treiber, der CUDA 13.2 unterstützt.
 
 ## FlashVSR+ Turbo unter Windows
 
@@ -70,10 +70,3 @@ Das Modell verarbeitet das Video mit dem FlashDecoder blockweise in der gewählt
 
 [ReCaVSR-Quellcode und Modellgewichte](https://github.com/kopperx/ReCaVSR) · [INT8-Laufzeit und Lizenzhinweise](https://github.com/AmesianX/comfyui-recavsr)
 
-## SparkVSR unter Windows
-
-**SparkVSR (CUDA)** steht als experimentelles Modell unter „Generative Videorestaurierung“. Das mitgelieferte ClearRealityV1 4× erzeugt die Schlüsselbilder auf der CPU. SparkVSR nutzt die GPU für die Videorekonstruktion. Für die Verarbeitung auf einer einzelnen Grafikkarte erhält jeder kurze Abschnitt eine Referenz. An erkannten Schnitten beginnt ein neuer Abschnitt. Die Rekonstruktion erfolgt in der gewählten Zielgröße.
-
-Das Verfahren benötigt eine NVIDIA-GPU mit nativer BF16-Unterstützung. Beim ersten Export lädt Scalerina nach Rückfrage rund 21,5 GB geprüfte Gewichte für SparkVSR Stage 2. Teile von SparkVSR bleiben im Arbeitsspeicher und werden für die Berechnung auf die GPU übertragen. Für den ersten Test eignet sich ein kurzer Ausschnitt mit niedriger Zielauflösung. Das Exportprotokoll enthält die Verarbeitungsrate und den maximal reservierten GPU-Speicher.
-
-[SparkVSR-Quellcode und Modell](https://github.com/taco-group/SparkVSR)

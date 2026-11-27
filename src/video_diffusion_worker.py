@@ -86,7 +86,7 @@ class StreamingVideoWriter:
 def main():
     command, method, repository, *args = sys.argv[1:]
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from video_diffusion_config import RECAVSR, SPARKVSR, VIDEO_MODELS
+    from video_diffusion_config import RECAVSR, VIDEO_MODELS
     if method not in VIDEO_MODELS:
         raise ValueError(f"Unknown video model: {method}")
     sys.path.insert(0, repository)
@@ -113,8 +113,6 @@ def main():
 
         if method == RECAVSR:
             import_module("recavsr_inference").check_runtime(Path(repository))
-        elif method == SPARKVSR:
-            import_module("sparkvsr_inference").check_runtime()
         else:
             import_module("fastvr.inference.runner")
         return
@@ -124,21 +122,14 @@ def main():
     os.environ["FFMPEG_PATH"] = ffmpeg
     encoder = dict(ffmpeg=ffmpeg, fps=fps, width=int(width), height=int(height), quality=quality,
                    skip_context=int(skip_context))
-    if method in (RECAVSR, SPARKVSR):
+    if method == RECAVSR:
+        from recavsr_inference import render
+
         print("\nscalerina_stage=loading", flush=True)
-        count, cuts_path, *reference = extra
+        count, cuts_path = extra
         cuts = json.loads(Path(cuts_path).read_text(encoding="utf-8"))
         writer = StreamingVideoWriter(Path(folder) / Path(source).name, None, None, **encoder)
-        if method == SPARKVSR:
-            from sparkvsr_inference import render
-
-            reference_path, = reference
-            render(Path(weights), Path(reference_path), source, int(input_width), int(input_height), int(count),
-                   cuts, writer)
-        else:
-            from recavsr_inference import render
-
-            render(Path(repository), Path(weights), source, int(count), writer, cuts)
+        render(Path(repository), Path(weights), source, int(count), writer, cuts)
         return
 
     import torch
