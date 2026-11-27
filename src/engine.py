@@ -18,7 +18,7 @@ import tempfile
 import time
 
 from cuda_runtime import model_python
-from workflows import (CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS, METHODS, NANOVSR, NANOVSR_MODEL,
+from workflows import (CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS, METHODS,
                        NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, RELATIVE_TARGETS, model_name)
 from export_control import ExportControl, paused_time, stop_process, track_process
 from framing import FrameGeometry, frame_geometry
@@ -29,7 +29,6 @@ APP_DIR = ROOT.parent if ROOT.name == "_internal" else ROOT
 MODELS = APP_DIR / "models"
 NVENC_DIR = APP_DIR / "backend" / "NVEncC-9.41"
 NVENC_ONNX_DIR = APP_DIR / "backend" / "NVEncC-ONNX-20260627"
-NANOVSR_RUNTIME = APP_DIR / "backend" / "TensorRT-RTX-EP-cu12-0.5.0"
 NVENC_EXE = "NVEncC64.exe"
 # The x264 CRF values also identify the saved quality selections.
 DEFAULT_QUALITY = 18
@@ -795,11 +794,10 @@ def export_lanczos(source, video, start, duration, size, target, work, cancel, u
     return frames
 
 
-def export_onnx_stream(source, video, start, duration, size, target, work, cancel, update, *,
-                       method, quality=DEFAULT_QUALITY, passes=1):
-    nano = method == NANOVSR
+def export_cpu(source, video, start, duration, size, target, work, cancel, update, *,
+               method, quality=DEFAULT_QUALITY, passes=1):
     weights = NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS
-    model = MODELS / "onnx" / (NANOVSR_MODEL if nano else weights[method])
+    model = MODELS / "onnx" / weights[method]
     factor = METHODS[method].scale ** passes
     model_width, model_height = video.width * factor, video.height * factor
     limit = ["-t", f"{duration:.9f}"] if duration is not None else []
@@ -812,37 +810,23 @@ def export_onnx_stream(source, video, start, duration, size, target, work, cance
     python = Path(sys.executable).with_name("python.exe") if WINDOWS else Path(sys.executable)
     if getattr(sys, "frozen", False):
         python = ROOT / "runtime" / "python" / "python.exe"
-    if nano:
-        infer = [str(python), "-I", "-u", str(ROOT / "nanovsr_inference.py"), str(model),
-                 str(NANOVSR_RUNTIME), str(video.width), str(video.height)]
-        qvbr = NVENC_QVBR_BY_CRF[quality]
-        encoder = ("-c:v", "h264_nvenc", "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq", qvbr, "-b:v", "0")
-        model_log = "nanovsr"
-        caption = f"NVENC P5, CQ {qvbr}"
-        loading = "TensorRT-Engine wird vorbereitet …"
-        device = GPU_DEVICE
-    else:
-        infer = [str(python), "-u", str(ROOT / "cpu_inference.py"), str(model), str(video.width),
-                 str(video.height), str(model_width), str(model_height)]
-        encoder = ("-c:v", "libx264", "-preset", "medium", "-crf", quality)
-        model_log = "onnx-cpu"
-        caption = f"libx264, CRF {quality}"
-        loading = "CPU-Modell wird geladen …"
-        device = CPU_DEVICE
+    infer = [str(python), "-u", str(ROOT / "cpu_inference.py"), str(model), str(video.width),
+             str(video.height), str(model_width), str(model_height)]
     to_yuv = (f"scale={size[0]}:{size[1]}:flags=lanczos+accurate_rnd:in_range=pc:"
               "out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1")
-    encoded = work / f"{model_log}.mp4"
+    encoded = work / "cpu.mp4"
     encode = ffmpeg("-xerror", "-f", "rawvideo", "-pixel_format", "rgb48le", "-video_size",
                     f"{model_width}x{model_height}", "-framerate", video.fps_arg, "-i", "pipe:0",
-                    "-an", "-vf", to_yuv, *encoder,
+                    "-an", "-vf", to_yuv, "-c:v", "libx264", "-preset", "medium", "-crf", quality,
                     "-profile:v", "high", "-colorspace", "bt709", "-color_range", "tv",
                     "-color_primaries", "bt709", "-color_trc", "bt709", encoded)
     total = estimated_frames(video, start, duration)
-    report_frames(update, method, 0, total, None, loading, approximate=True, device=device)
-    LOG.info("MP4 · H.264 High (%s) · 8 Bit 4:2:0", caption)
+    report_frames(update, method, 0, total, None, "CPU-Modell wird geladen …", approximate=True,
+                  device=CPU_DEVICE)
+    LOG.info("MP4 · H.264 High (libx264, CRF %d) · 8 Bit 4:2:0", quality)
     with ExitStack() as stack:
         processes = []
-        for stage, args in (("decode", decode), (model_log, infer), ("encode", encode)):
+        for stage, args in (("decode", decode), ("onnx-cpu", infer), ("encode", encode)):
             log_path = work / f"{stage}.log"
             log_stream = stack.enter_context(log_path.open("wb"))
             stdin = processes[-1][0].stdout if processes else subprocess.DEVNULL
@@ -854,7 +838,7 @@ def export_onnx_stream(source, video, start, duration, size, target, work, cance
             processes.append((process, args, log_path))
             if stdin != subprocess.DEVNULL:
                 stdin.close()
-        progress = stack.enter_context((work / f"{model_log}.log").open("rb"))
+        progress = stack.enter_context((work / "onnx-cpu.log").open("rb"))
         tail = b""
         last_done = -1
         finalizing = False
@@ -871,7 +855,7 @@ def export_onnx_stream(source, video, start, duration, size, target, work, cance
                     sample_time, sample_frame = export_time(), done
                 count = max(done, total) if total is not None else None
                 report_frames(update, method, done, count, sample_time, "Video wird berechnet und kodiert …", approximate=True,
-                              start_frame=sample_frame, device=device)
+                              start_frame=sample_frame, device=CPU_DEVICE)
             if not finalizing and processes[1][0].poll() == 0 and processes[2][0].poll() is None:
                 report_export_stage(update, method, "MP4 wird abgeschlossen …", frames=max(0, last_done))
                 finalizing = True
@@ -890,8 +874,7 @@ def export_onnx_stream(source, video, start, duration, size, target, work, cance
             raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
         frames = int(input_counts[-1])
         if not model_counts or int(model_counts[-1]) != frames:
-            raise JobError("Das Modell hat nicht alle Eingabeframes ausgegeben." if nano
-                           else "Die CPU-Verarbeitung hat nicht alle Eingabeframes ausgegeben.")
+            raise JobError("Die CPU-Verarbeitung hat nicht alle Eingabeframes ausgegeben.")
     finish_export(encoded, source, video, start, frames, size, target, cancel, update, method)
     return frames
 
@@ -1000,9 +983,9 @@ def render_video(source, video, start, duration, size, result, work, cancel, upd
     if method in VIDEO_MODELS:
         return export_video_model(source, video, start, duration, size, result, work, cancel, update,
                                   method=method, quality=quality)
-    if device == CPU_DEVICE or method == NANOVSR:
-        return export_onnx_stream(source, video, start, duration, size, result, work, cancel, update,
-                                  method=method, passes=passes, quality=quality)
+    if device == CPU_DEVICE:
+        return export_cpu(source, video, start, duration, size, result, work, cancel, update,
+                          method=method, passes=passes, quality=quality)
     scale = METHODS[method].scale ** passes
     return export_nvenc(source, video, start, duration, size, result, work, cancel, update,
                         method=method, passes=passes, native_size=size == (video.width * scale, video.height * scale),
@@ -1288,8 +1271,6 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
         raise JobError(f"Unbekanntes Verfahren: {', '.join(sorted(unknown))}.")
     if FLASHVSR_TURBO in methods and device != GPU_DEVICE:
         raise JobError("FlashVSR+ Turbo benötigt eine NVIDIA-GPU.")
-    if NANOVSR in methods and device != GPU_DEVICE:
-        raise JobError("NanoVSR benötigt eine NVIDIA-GPU.")
     if device != GPU_DEVICE and any(method in VIDEO_MODELS for method in methods):
         raise JobError("Diese Videoverfahren benötigen eine NVIDIA-GPU.")
     if not methods:

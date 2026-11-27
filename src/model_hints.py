@@ -1,16 +1,11 @@
 """Bilingual descriptions keyed by model identity, shared with RestoRenate."""
 import tkinter as tk
 
-from workflows import LANCZOS, NANOVSR
+from workflows import LANCZOS
 from video_diffusion_config import RECAVSR
 
 # Keep descriptions for shared models identical in both portable apps.
 DESCRIPTIONS = {
-    NANOVSR: (
-        "Zeitliches 4×-Modell für kleine Videos, etwa von 320 × 180 auf 720p oder von 480 × 270 auf 1080p. "
-        "Benötigt eine NVIDIA RTX ab der 30-Serie.",
-        "Temporal 4× model for small videos, for example from 320 × 180 to 720p or from 480 × 270 to 1080p. "
-        "Requires an NVIDIA RTX 30-series GPU or newer."),
     LANCZOS: (
         "Klassische Skalierung auf die gewählte Ausgabegröße.",
         "Traditional scaling to the selected output size."),

@@ -11,8 +11,6 @@ CPU_DEVICE = "CPU"
 RELATIVE_TARGETS = {"1×": 1, "2×": 2, "4×": 4}
 FLASHVSR_TURBO = "flashvsr_turbo"
 FLASHVSR_RUNTIME = Path(__file__).resolve().parent / "flashvsr-plus"
-NANOVSR = "nanovsr"
-NANOVSR_MODEL = "4x-NanoVSR-644k-FP16.onnx"
 
 LIVEACTION_MODEL = "2xLiveActionV1_SPAN_490000.onnx"
 CLEARREALITY_MODEL = "4x-ClearRealityV1.onnx"
@@ -53,7 +51,7 @@ ONNX_RESIZE = {method: "lanczos4" for method in NVENC_ONNX_MODELS}
 def model_name(method, device):
     name = METHODS[method].name
     if device == GPU_DEVICE:
-        if method in NVENC_ONNX_MODELS or method == NANOVSR:
+        if method in NVENC_ONNX_MODELS:
             return f"{name} (TensorRT)"
         if method == FLASHVSR_TURBO or method in VIDEO_MODELS:
             return f"{name} (CUDA)"
@@ -90,7 +88,6 @@ METHODS = {
 
 if os.name == "nt":
     METHODS[FLASHVSR_TURBO] = Method("FlashVSR+ Turbo", "FlashVSR-Plus-Turbo", 4)
-    METHODS[NANOVSR] = Method("4× NanoVSR-644k", "NanoVSR-644k-x4", 4)
 
     METHODS["fastvr"] = Method("FastVR", "FastVR", 4)
     METHODS[RECAVSR] = Method("ReCaVSR INT8", "ReCaVSR-INT8", 4)
@@ -100,7 +97,7 @@ METHODS[LANCZOS] = Method("Lanczos", "Lanczos", 1)
 
 
 METHOD_GROUPS = (
-    ("Realfilm und Digitalvideo", ("liveaction", "openproteus", NANOVSR)),
+    ("Realfilm und Digitalvideo", ("liveaction", "openproteus")),
     ("Schnelle Allrounder", ("pulse_fast", "real_wdn", "real_general")),
     ("Saubere Aufnahmen", ("clearreality", "purephoto", "spankendata")),
     ("Kleine und komprimierte Vorlagen", ("nomos_multijpg_ldl", "nomos_multijpg", "lsdir_c3")),
@@ -113,4 +110,4 @@ METHOD_GROUPS = (
 
 def methods_for_device(device):
     return tuple(method for method in METHODS
-                 if device == GPU_DEVICE or (method not in (FLASHVSR_TURBO, NANOVSR) and method not in VIDEO_MODELS))
+                 if device == GPU_DEVICE or (method != FLASHVSR_TURBO and method not in VIDEO_MODELS))
