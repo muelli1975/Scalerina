@@ -46,11 +46,17 @@ When Scalerina detects a variable input frame rate, it displays that the output 
 
 ## NVIDIA on Windows
 
-On Windows, NVIDIA is selected on first launch. For the first NVIDIA export using an ONNX model, Scalerina downloads NVEncC and the ONNX/TensorRT runtime to the `downloads` folder. Once it has verified the archives and installed the runtime in `backend`, it removes the archives. A remaining `.download` file lets the app resume an interrupted download. You can delete an empty `downloads` folder.
+On Windows, NVIDIA is selected on first launch. For the first NVIDIA export using a single-frame ONNX model, Scalerina downloads NVEncC and the ONNX/TensorRT runtime to the `downloads` folder. Once it has verified the archives and installed the runtime in `backend`, it removes the archives. A remaining `.download` file lets the app resume an interrupted download. You can delete an empty `downloads` folder.
 
 [Third-party sources and licenses](licenses/)
 
 FastVR, FlashVSR+ Turbo and ReCaVSR INT8 share PyTorch with CUDA 13.2. Scalerina downloads the shared runtime once, then installs the additional packages for the selected model. You need an NVIDIA driver that supports CUDA 13.2.
+
+## NanoVSR-644k on Windows
+
+**4× NanoVSR-644k** processes neighboring frames together and is designed for small sources. At 4×, 320 × 180 becomes 1280 × 720 and 480 × 270 becomes 1920 × 1080. HD inputs require substantially more memory.
+
+The model is bundled. On the first export with an NVIDIA RTX 30-series or newer GPU, Scalerina offers to download a verified TensorRT RTX runtime (about 115 MB). Inference uses FP16, and NVENC encodes the H.264 video.
 
 ## FlashVSR+ Turbo on Windows
 

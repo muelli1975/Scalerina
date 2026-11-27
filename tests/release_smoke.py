@@ -15,11 +15,13 @@ sys.path.insert(0, str(application / "_internal"))
 import app as gui
 from completion import CLOSE, NOTHING, SHUTDOWN
 from engine import Cancelled, ModelResult, capture, commit_result, probe, tool
-from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS
+from setup_backend import NANOVSR_WEIGHT, ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS
 from workflows import CPU_DEVICE, LANCZOS
 
 models = application / "models" / "onnx"
 expected = {weight.path for weights in (ONNX_WEIGHTS, ONNX_TWO_PASS_WEIGHTS) for weight in weights.values()}
+if sys.platform == "win32":
+    expected.add(NANOVSR_WEIGHT.path)
 assert {path.name for path in models.glob("*.onnx")} == expected
 assert (application / "licenses" / "LiveActionV1-SPAN-Model.txt").is_file()
 for name in ("tools", "bundled_models", "licenses"):

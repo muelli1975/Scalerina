@@ -46,11 +46,17 @@ Bei erkannter variabler Eingangsbildrate zeigt Scalerina die Umwandlung in eine 
 
 ## NVIDIA unter Windows
 
-Unter Windows ist beim ersten Start NVIDIA vorausgewählt. Beim ersten NVIDIA-Export mit einem ONNX-Modell lädt Scalerina NVEncC und die ONNX-/TensorRT-Laufzeit in den Ordner `downloads`. Nach erfolgreicher Prüfung und Einrichtung in `backend` löscht sie die Archive. Eine verbliebene Datei mit der Endung `.download` dient zum Fortsetzen eines unterbrochenen Downloads. Einen leeren `downloads`-Ordner kannst du löschen.
+Unter Windows ist beim ersten Start NVIDIA vorausgewählt. Beim ersten NVIDIA-Export mit einem ONNX-Einzelbildmodell lädt Scalerina NVEncC und die ONNX-/TensorRT-Laufzeit in den Ordner `downloads`. Nach erfolgreicher Prüfung und Einrichtung in `backend` löscht sie die Archive. Eine verbliebene Datei mit der Endung `.download` dient zum Fortsetzen eines unterbrochenen Downloads. Einen leeren `downloads`-Ordner kannst du löschen.
 
 [Quellen und Lizenzhinweise](licenses/)
 
 FastVR, FlashVSR+ Turbo und ReCaVSR INT8 teilen sich PyTorch mit CUDA 13.2. Scalerina lädt diese Basis einmal und installiert anschließend die Zusatzpakete für das gewählte Modell. Du brauchst einen NVIDIA-Treiber, der CUDA 13.2 unterstützt.
+
+## NanoVSR-644k unter Windows
+
+**4× NanoVSR-644k** verarbeitet benachbarte Bilder gemeinsam und ist für kleine Quellen gedacht. 320 × 180 ergeben 1280 × 720, 480 × 270 ergeben 1920 × 1080 bei 4×. Bei HD-Eingaben steigt der Speicherbedarf deutlich.
+
+Das Modell ist enthalten. Beim ersten Export mit einer NVIDIA RTX ab der 30-Serie bietet Scalerina den Download einer geprüften TensorRT-RTX-Laufzeit (rund 115 MB) an. Die Inferenz läuft in FP16, die H.264-Kodierung mit NVENC.
 
 ## FlashVSR+ Turbo unter Windows
 

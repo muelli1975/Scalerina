@@ -18,11 +18,12 @@ from download_https import open_download
 from cuda_runtime import INDEX, TORCH, model_environment_ready, model_python, shared_python
 import flashvsr_setup
 import recavsr_setup
-from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
+from engine import (APP_DIR, LOG, MODELS, NANOVSR_RUNTIME, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
                     Cancelled, JobError, capture, check_cancel, file_sha256, run_logged_process)
+from nanovsr_inference import EP_PACKAGE
 from workflows import (ANISD_MODEL, CLEARREALITY_MODEL,
                        FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS,
-                       LIVEACTION_MODEL, LSDIR_COMPACT_MODEL, METHODS, NERVE_MODEL,
+                       LIVEACTION_MODEL, LSDIR_COMPACT_MODEL, METHODS, NANOVSR, NANOVSR_MODEL, NERVE_MODEL,
                        NOMOS_MODEL, NOMOS_MULTIJPG_LDL_MODEL, NOMOS_MULTIJPG_MODEL,
                        NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL, PULSE_FAST_MODEL,
@@ -39,6 +40,15 @@ NVENC_ONNX_ARCHIVE = "nvenc_vpp_onnx_dlls_20260627.7z"
 NVENC_ONNX_URL = "https://github.com/rigaya/HWEnc-onnx-models/releases/download/20260627/" + NVENC_ONNX_ARCHIVE
 NVENC_ONNX_SHA = "ebdfdc855c45e9bee070fa0a79c9240f5477f5dc3bc94e4730dfb7cd4065b144"
 NVENC_ONNX_SIZE = 1872359145
+NANOVSR_WHEEL = "onnxruntime_ep_nv_tensorrt_rtx_cu12-0.5.0-py3-none-win_amd64.whl"
+NANOVSR_WHEEL_URL = (
+    "https://files.pythonhosted.org/packages/4a/78/0e0f3645109e1407d3a9e0b947ae4df6cc086aef34e47ca578275d80e2fe/"
+    + NANOVSR_WHEEL
+)
+NANOVSR_WHEEL_SHA = "bcf6da6490f5c0796ae02165732edd919c1ff8f7d7648b14a4a76385cbf6d7e8"
+NANOVSR_WHEEL_SIZE = 114779518
+NANOVSR_EP_FILES = ("__init__.py", "_version.py", "cudart64_12.dll", "onnxruntime_providers_nv_tensorrt_rtx.dll",
+                    "tensorrt_onnxparser_rtx_1_7.dll", "tensorrt_plugins.dll", "tensorrt_rtx_1_7.dll")
 RELEASE_API = {
     NVENC_URL: "https://api.github.com/repos/rigaya/NVEnc/releases/assets/747430281",
     NVENC_ONNX_URL: "https://api.github.com/repos/rigaya/HWEnc-onnx-models/releases/assets/459483306",
@@ -55,6 +65,10 @@ class Weight:
     path: str
     size: int
     sha256: str
+
+
+NANOVSR_WEIGHT = Weight(NANOVSR_MODEL, 1532399,
+                        "82bff6c1fff4ed4e8707bf55fef3f02bfe37f2d76d4da26d837a5ba5dee8e746")
 
 
 ONNX_WEIGHTS = {
@@ -346,6 +360,32 @@ def install_nvenc_onnx(cancel, update):
     archive.unlink(missing_ok=True)
 
 
+def nanovsr_runtime_ready(runtime):
+    return all((runtime / EP_PACKAGE / name).is_file() for name in NANOVSR_EP_FILES)
+
+
+def install_nanovsr_runtime(cancel, update):
+    if nanovsr_runtime_ready(NANOVSR_RUNTIME):
+        return
+    archive = DOWNLOADS / NANOVSR_WHEEL
+    download(NANOVSR_WHEEL_URL, archive, NANOVSR_WHEEL_SHA, cancel, update, NANOVSR_WHEEL_SIZE)
+    update(None, None, "NanoVSR · TensorRT-RTX-Laufzeit wird eingerichtet …")
+    NANOVSR_RUNTIME.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".nanovsr-", dir=NANOVSR_RUNTIME.parent) as directory:
+        stage = Path(directory) / "runtime"
+        with ZipFile(archive) as wheel:
+            for member in wheel.infolist():
+                check_cancel(cancel)
+                wheel.extract(member, stage)
+        if not nanovsr_runtime_ready(stage):
+            raise JobError("Die TensorRT-RTX-Laufzeit für NanoVSR ist unvollständig.")
+        check_cancel(cancel)
+        if NANOVSR_RUNTIME.exists():
+            shutil.rmtree(NANOVSR_RUNTIME)
+        stage.rename(NANOVSR_RUNTIME)
+    archive.unlink(missing_ok=True)
+
+
 def flashvsr_weight_manifest():
     packaged = ROOT / "flashvsr_weights.json"
     path = packaged if packaged.is_file() else FLASHVSR_RUNTIME / "weights.json"
@@ -616,6 +656,8 @@ def pending_downloads(methods, flash_files):
         yield "FlashVSR+ Turbo · Python-Pakete und Modellcode", None
     if flash_files:
         yield "FlashVSR+ Turbo · Modellgewichte", sum(size for _, _, _, size in flash_files)
+    if NANOVSR in methods and not nanovsr_runtime_ready(NANOVSR_RUNTIME):
+        yield "NanoVSR · TensorRT-RTX-Laufzeit", NANOVSR_WHEEL_SIZE
     if any(method in ONNX_WEIGHTS for method in methods):
         if not nvenc_ready(NVENC_DIR, NVENC_FILES):
             yield "NVEncC", NVENC_SIZE
@@ -627,6 +669,8 @@ def provision(methods, cancel, update, *, approve_downloads, second_pass=False, 
     if device != GPU_DEVICE:
         if FLASHVSR_TURBO in methods:
             raise JobError("FlashVSR+ Turbo benötigt eine NVIDIA-GPU.")
+        if NANOVSR in methods:
+            raise JobError("NanoVSR benötigt eine NVIDIA-GPU.")
         if any(method in VIDEO_MODELS for method in methods):
             raise JobError("Diese Videoverfahren benötigen eine NVIDIA-GPU.")
     flash_files = tuple(flashvsr_downloads(cancel, update)) if FLASHVSR_TURBO in methods else ()
@@ -642,6 +686,10 @@ def provision(methods, cancel, update, *, approve_downloads, second_pass=False, 
             continue
         if method == FLASHVSR_TURBO:
             install_flashvsr_turbo(flash_files, cancel, update)
+            continue
+        if method == NANOVSR:
+            install_onnx_model(NANOVSR_WEIGHT, cancel, update)
+            install_nanovsr_runtime(cancel, update)
             continue
         if method in VIDEO_MODELS:
             install_video_model(method, cancel, update)

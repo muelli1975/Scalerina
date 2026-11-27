@@ -14,7 +14,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS, tar_command
+from setup_backend import NANOVSR_WEIGHT, ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS, tar_command
 from version import VERSION
 
 UPSTREAM_MODEL_URLS = {
@@ -111,6 +111,10 @@ def bundle_archive_model(method, archive, directory):
 def bundle_models(application):
     models = application / "models" / "onnx"
     models.mkdir(parents=True)
+    source = ROOT / "model-assets" / NANOVSR_WEIGHT.path
+    if source.stat().st_size != NANOVSR_WEIGHT.size or sha256(source) != NANOVSR_WEIGHT.sha256:
+        raise ValueError(f"Unexpected model size or SHA-256: {NANOVSR_WEIGHT.path}")
+    shutil.copyfile(source, models / NANOVSR_WEIGHT.path)
     assets = ROOT / "build" / "model-assets"
     with (ZipFile(assets / "scalerina-models.zip") as original,
           ZipFile(assets / "multijpg-models.zip") as multijpg,
@@ -299,6 +303,8 @@ finally:
     subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_flashvsr_export.py"),
                     str(internal)], cwd=application, check=True)
     subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_flashvsr_runtime.py"),
+                    str(internal)], cwd=application, check=True)
+    subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_nanovsr_export.py"),
                     str(internal)], cwd=application, check=True)
 
 
