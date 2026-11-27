@@ -17,6 +17,7 @@ WEIGHT_ROOT = f"https://huggingface.co/{WEIGHT_REPO}/resolve/{WEIGHT_REVISION}/S
 SOURCES = (
     ("__init__.py", 56, "7eb2c42fb0a56bd3ca10aca4aa08112183b514da39b52c5199fc21331527ac86"),
     ("infer.py", 16607, "25103fc2d7617bdcee6749338122b307287884ea1ef28053383d94037063d406"),
+    ("preprocess.py", 10572, "ded106b30686b4513ebc6bbd9bfe5ffff38a56f81f013fec24d0070540086993"),
 )
 
 WEIGHTS = (

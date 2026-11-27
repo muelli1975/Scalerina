@@ -14,6 +14,7 @@ def check_runtime():
     from diffusers import AutoencoderKLCogVideoX, CogVideoXDPMScheduler, CogVideoXTransformer3DModel
     from transformers import T5EncoderModel, T5Tokenizer
     from sparkvsr_wrapper.infer import run_sparkvsr
+    from sparkvsr_wrapper.preprocess import get_valid_tile_region, make_spatial_tiles, make_temporal_chunks
 
     if "CPUExecutionProvider" not in onnxruntime.get_available_providers():
         raise RuntimeError("SparkVSR requires ONNX Runtime's CPU provider for ClearReality references.")

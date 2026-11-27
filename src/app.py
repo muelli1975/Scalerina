@@ -202,10 +202,16 @@ class App:
         self.remaining = DisplayText(value="")
         self.controls = []
         family = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
-        tkfont.nametofont("TkDefaultFont", root=root).configure(family=family, size=10)
+        for name in ("TkDefaultFont", "TkTextFont"):
+            tkfont.nametofont(name, root=root).configure(family=family, size=10)
+        self.layout_scale = root.winfo_fpixels("1i") / 96
+        self.compact_layout = root.winfo_screenheight() < self.layout_px(690)
         style = apply_theme(root)
         style.configure("Muted.TLabel", foreground=MUTED)
         style.configure("Gold.TLabel", foreground=LIGHT)
+        padding = (self.layout_px(8), self.layout_px(4 if self.compact_layout else 5))
+        style.configure("Form.TEntry", padding=padding)
+        style.configure("Form.TCombobox", padding=padding)
         self.build()
         self.static_labels = static_labels(self.root)
         self.refresh_language()
@@ -226,174 +232,186 @@ class App:
                 field.bind("<<ComboboxSelected>>", self.clear_selection, add="+")
         root.bind("<Button-1>", self.leave_field_on_click, add="+")
         root.update_idletasks()
-        root.minsize(max(690, root.winfo_reqwidth()), max(443, root.winfo_reqheight()))
-        root.geometry(f"750x{max(453, root.winfo_reqheight())}")
+        min_width, min_height = root.winfo_reqwidth(), root.winfo_reqheight()
+        root.minsize(min_width, min_height)
+        width = min(self.layout_px(860), root.winfo_screenwidth() - self.layout_px(32))
+        height = min(self.layout_px(640), root.winfo_screenheight() - self.layout_px(72))
+        root.geometry(f"{max(width, min_width)}x{max(height, min_height)}")
         install_tk_titlebars(root)
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.update_pause_button()
         root.after(100, self.poll)
 
-    def button(self, parent, label, command, column, row, **kwargs):
-        widget = ttk.Button(parent, text=label, command=command, style=kwargs.pop("style", "TButton"))
-        widget.grid(column=column, row=row, **kwargs)
-        return widget
-
-    def path_row(self, parent, row, label, value, choose, change=None):
-        ttk.Label(parent, text=label).grid(row=row, column=0, sticky="w", padx=(0, 10), pady=4)
-        entry = ttk.Entry(parent, textvariable=value)
-        entry.grid(row=row, column=1, sticky="ew", pady=4)
-        button = self.button(parent, "Auswählen …", choose, 2, row, padx=(7, 0), sticky="ew")
-        if change:
-            entry.bind("<Return>", change)
-            entry.bind("<FocusOut>", change)
-        self.controls += [entry, button]
+    def layout_px(self, pixels):
+        return round(pixels * self.layout_scale)
 
     def build(self):
-        body = ttk.Frame(self.root, padding=(20, 13, 20, 13))
+        small = self.layout_px(8)
+        gap = self.layout_px(12)
+        row_gap = small if self.compact_layout else gap
+        group = self.layout_px(12 if self.compact_layout else 20)
+        body = ttk.Frame(self.root, padding=(self.layout_px(24), group))
         body.pack(fill="both", expand=True)
         body.columnconfigure(0, weight=1)
-        body.rowconfigure(4, weight=1)
+        body.rowconfigure(2, weight=1)
 
         top = ttk.Frame(body)
-        top.grid(row=0, column=0, sticky="ew", pady=(0, 9))
+        top.grid(row=0, column=0, sticky="ew", pady=(0, row_gap))
         ttk.Label(top, text="Scalerina", foreground=LIGHT,
                   font=("Segoe UI" if os.name == "nt" else "DejaVu Sans", 20)).pack(side="left")
 
         self.language_name = tk.StringVar(value=LANGUAGES[self.language])
         selector = ttk.Combobox(top, textvariable=self.language_name, values=tuple(LANGUAGES.values()),
-                                width=9, state="readonly")
+                                width=9, state="readonly", style="Form.TCombobox")
         selector.pack(side="right")
         selector.bind("<<ComboboxSelected>>", self.change_language)
         self.controls.append(selector)
 
-        paths = ttk.Frame(body)
-        paths.grid(row=1, column=0, sticky="ew")
-        paths.columnconfigure(1, weight=1)
-        ttk.Label(paths, text="Quelle").grid(row=0, column=0, sticky="w", padx=(0, 10))
-        source_entry = ttk.Entry(paths, textvariable=self.source)
-        source_entry.grid(row=0, column=1, sticky="ew", pady=4)
+        form = ttk.Frame(body)
+        form.grid(row=1, column=0, sticky="ew")
+        form.columnconfigure(1, weight=1)
+        ttk.Label(form, text="Quelle").grid(row=0, column=0, sticky="w", padx=(0, gap))
+        source_entry = ttk.Entry(form, textvariable=self.source, style="Form.TEntry")
+        source_entry.grid(row=0, column=1, columnspan=2, sticky="ew", padx=(0, small))
         source_entry.bind("<Return>", self.inspect)
         source_entry.bind("<FocusOut>", self.inspect)
-        source_buttons = ttk.Frame(paths)
-        source_buttons.grid(row=0, column=2, padx=(7, 0), sticky="ew")
+        source_buttons = ttk.Frame(form)
+        source_buttons.grid(row=0, column=3, sticky="ew")
         file_button = ttk.Button(source_buttons, text="Datei …", command=self.pick_source)
         folder_button = ttk.Button(source_buttons, text="Ordner …", command=self.pick_folder)
         file_button.pack(side="left", fill="x", expand=True)
-        folder_button.pack(side="left", padx=(5, 0), fill="x", expand=True)
+        folder_button.pack(side="left", padx=(small, 0), fill="x", expand=True)
         self.controls += [source_entry, file_button, folder_button]
-        self.source_info_label = ttk.Label(paths, textvariable=self.info, style="Muted.TLabel",
+        self.source_info_label = ttk.Label(form, textvariable=self.info, style="Muted.TLabel",
                                            width=1, anchor="w", justify="left")
-        self.source_info_label.grid(row=1, column=1, columnspan=2, sticky="ew")
+        self.source_info_label.grid(row=1, column=1, columnspan=3, sticky="ew",
+                                    pady=(self.layout_px(4), small))
         self.source_info_label.bind("<Configure>", self.wrap_label)
-        self.path_row(paths, 2, "Ausgabeordner", self.output, self.pick_output)
+        ttk.Label(form, text="Ausgabeordner").grid(row=2, column=0, sticky="w", padx=(0, gap))
+        output = ttk.Entry(form, textvariable=self.output, style="Form.TEntry")
+        output.grid(row=2, column=1, columnspan=2, sticky="ew", padx=(0, small))
+        output_button = ttk.Button(form, text="Auswählen …", command=self.pick_output)
+        output_button.grid(row=2, column=3, sticky="ew")
+        self.controls += [output, output_button]
 
-        opts = ttk.Frame(body)
-        opts.grid(row=2, column=0, sticky="ew", pady=(10, 0))
-        opts.columnconfigure(1, weight=1)
-        ttk.Label(opts, text="Verfahren").grid(row=0, column=0, sticky="w", padx=(0, 13))
-        self.method_button = ttk.Menubutton(opts, textvariable=self.method_display)
+        # The file, processing, output and test controls share the label and field columns.
+        ttk.Label(form, text="Verfahren").grid(row=3, column=0, sticky="w", padx=(0, gap), pady=(group, 0))
+        self.method_button = ttk.Menubutton(form, textvariable=self.method_display)
         self.model_hints = ModelHints(self.method_button, self.method.get, lambda: self.language)
         self.method_menu = SelectionMenu(self.method_button, self.method, tearoff=False,
                                          background=PANEL_BG, foreground=TEXT, activeforeground=BG,
                                          activebackground=LIGHT, disabledforeground=LIGHT)
         self.method_button.configure(menu=self.method_menu, takefocus=True)
         self.model_hints.bind_menu(self.method_menu)
-        self.method_button.grid(row=0, column=1, sticky="ew", padx=(0, 16))
-        ttk.Label(opts, text="Zielgröße").grid(row=0, column=2, padx=(0, 6))
-        height = ttk.Combobox(opts, textvariable=self.height, values=HEIGHTS,
-                              state="readonly", width=7)
-        height.grid(row=0, column=3)
+        self.method_button.grid(row=3, column=1, sticky="ew", padx=(0, group), pady=(group, 0))
+        ttk.Label(form, text="Gerät").grid(row=3, column=2, sticky="w", padx=(0, small), pady=(group, 0))
+        device = ttk.Combobox(form, textvariable=self.device, values=DEVICES, state="readonly", width=9,
+                              style="Form.TCombobox")
+        device.grid(row=3, column=3, sticky="w", pady=(group, 0))
+        self.device_tip = Tooltip(device, "CPU verarbeitet und kodiert das Video ohne Grafikkarte.")
+        self.second_pass_box = checkbox(form, "Zweiter KI-Durchlauf", variable=self.second_pass)
+        self.second_pass_box.grid(row=4, column=1, sticky="w", pady=(small, 0))
+        self.second_pass_tip = Tooltip(self.second_pass_box, SECOND_PASS_TIP)
+        self.controls += [self.method_button, device, self.second_pass_box]
+
+        ttk.Label(form, text="Zielgröße").grid(row=5, column=0, sticky="w", padx=(0, gap), pady=(group, 0))
+        size = ttk.Frame(form)
+        size.grid(row=5, column=1, sticky="w", pady=(group, 0))
+        height = ttk.Combobox(size, textvariable=self.height, values=HEIGHTS, state="readonly", width=7,
+                              style="Form.TCombobox")
+        height.pack(side="left")
         self.height_unit = tk.StringVar(value="px")
-        ttk.Label(opts, textvariable=self.height_unit, width=2).grid(row=0, column=4, padx=(6, 0))
+        ttk.Label(size, textvariable=self.height_unit, width=2).pack(side="left", padx=(small, 0))
         self.height.trace_add("write", self.update_height_unit)
         self.update_height_unit()
-        self.controls += [self.method_button, height]
-        ttk.Label(opts, text="Videoqualität").grid(row=1, column=0, sticky="w", padx=(0, 13), pady=(7, 0))
-        quality_row = ttk.Frame(opts)
-        quality_row.grid(row=1, column=1, columnspan=4, sticky="ew", pady=(7, 0))
+        ttk.Label(form, text="Videoqualität").grid(row=5, column=2, sticky="w", padx=(0, small), pady=(group, 0))
+        quality_row = ttk.Frame(form)
+        quality_row.grid(row=5, column=3, sticky="w", pady=(group, 0))
         quality = ttk.Combobox(quality_row, textvariable=self.quality, values=tuple(QUALITY_LEVELS),
-                               state="readonly", width=18)
+                               state="readonly", width=12, style="Form.TCombobox")
         quality.pack(side="left")
-        ttk.Label(quality_row, text="Gerät").pack(side="left", padx=(16, 6))
-        device = ttk.Combobox(quality_row, textvariable=self.device, values=DEVICES, state="readonly", width=9)
-        device.pack(side="left")
-        self.device_tip = Tooltip(device, "CPU verarbeitet und kodiert das Video ohne Grafikkarte.")
-        self.second_pass_box = checkbox(quality_row, "Zweiter KI-Durchlauf", variable=self.second_pass)
-        self.second_pass_box.pack(side="left", padx=(18, 0))
-        self.second_pass_tip = Tooltip(self.second_pass_box, SECOND_PASS_TIP)
-        self.controls += [quality, device, self.second_pass_box]
+        ttk.Label(quality_row, text="MP4 · H.264", style="Muted.TLabel").pack(side="left", padx=(small, 0))
+        self.controls += [height, quality]
 
-        ttk.Label(opts, text="Seitenverhältnis").grid(row=2, column=0, sticky="w", padx=(0, 13), pady=(8, 0))
-        self.aspect_row = ttk.Frame(opts)
-        self.aspect_row.grid(row=2, column=1, columnspan=4, sticky="ew", pady=(8, 0))
+        ttk.Label(form, text="Seitenverhältnis").grid(row=6, column=0, sticky="w",
+                                                    padx=(0, gap), pady=(row_gap, 0))
+        self.aspect_row = ttk.Frame(form)
+        self.aspect_row.grid(row=6, column=1, columnspan=3, sticky="ew", pady=(row_gap, 0))
         self.aspect_combo = ttk.Combobox(self.aspect_row, textvariable=self.aspect,
-                                         values=ASPECT_CHOICES, state="readonly", width=20)
+                                         values=ASPECT_CHOICES, state="readonly", width=20, style="Form.TCombobox")
         self.aspect_combo.pack(side="left")
-        self.custom_aspect_entry = ttk.Entry(self.aspect_row, textvariable=self.custom_aspect, width=9)
+        self.custom_aspect_entry = ttk.Entry(self.aspect_row, textvariable=self.custom_aspect,
+                                             width=9, style="Form.TEntry")
         self.adjust_combo = ttk.Combobox(self.aspect_row, textvariable=self.adjustment,
-                                         values=ADJUSTMENTS, state="readonly", width=12)
-        self.adjust_combo.pack(side="left", padx=(8, 0))
+                                         values=ADJUSTMENTS, state="readonly", width=12, style="Form.TCombobox")
+        self.adjust_combo.pack(side="left", padx=(small, 0))
         self.choices = (ChoiceLabels(quality, self.quality, QUALITY_LEVELS),
                         ChoiceLabels(self.aspect_combo, self.aspect, ASPECT_CHOICES),
                         ChoiceLabels(self.adjust_combo, self.adjustment, ADJUSTMENTS))
         self.crop_button = ttk.Button(self.aspect_row, text="Ausschnitt wählen …", command=self.choose_crop)
-        self.crop_button.pack(side="left", padx=(8, 0))
+        self.crop_button.pack(side="left", padx=(small, 0))
         self.aspect_tip = Tooltip(self.aspect_combo,
             "Automatisch berücksichtigt das in der Datei hinterlegte Seitenverhältnis. "
             "Eine feste Vorgabe kann falsche Bildproportionen korrigieren oder einen Beschnitt bestimmen.")
         self.adjust_tip = Tooltip(self.adjust_combo, ADJUSTMENT_TIP)
         self.controls += [self.aspect_combo, self.custom_aspect_entry, self.adjust_combo, self.crop_button]
 
-        cut = ttk.Frame(body)
-        cut.grid(row=3, column=0, sticky="ew", pady=(9, 10))
-        ttk.Label(cut, text="Testausschnitt").pack(side="left", padx=(0, 13))
-        ttk.Label(cut, text="Start").pack(side="left", padx=(0, 5))
-        self.start_entry = ttk.Entry(cut, textvariable=self.start, width=11)
-        self.start_entry.pack(side="left", padx=(0, 13))
-        ttk.Label(cut, text="Länge").pack(side="left", padx=(0, 5))
-        self.length_entry = ttk.Entry(cut, textvariable=self.length, width=11)
-        self.length_entry.pack(side="left", padx=(0, 14))
+        ttk.Label(form, text="Testausschnitt").grid(row=7, column=0, sticky="w", padx=(0, gap), pady=(group, 0))
+        cut = ttk.Frame(form)
+        cut.grid(row=7, column=1, columnspan=3, sticky="ew", pady=(group, 0))
         self.full_box = checkbox(cut, "Ganzes Video", variable=self.full, command=self.cut_state)
-        self.full_box.pack(side="left")
-        self.controls += [self.start_entry, self.length_entry, self.full_box]
-        ttk.Label(cut, text="MP4 · H.264", style="Muted.TLabel").pack(side="right")
+        self.full_box.pack(side="left", padx=(0, group))
+        ttk.Label(cut, text="Start").pack(side="left", padx=(0, small))
+        self.start_entry = ttk.Entry(cut, textvariable=self.start, width=11, style="Form.TEntry")
+        self.start_entry.pack(side="left", padx=(0, gap))
+        ttk.Label(cut, text="Länge").pack(side="left", padx=(0, small))
+        self.length_entry = ttk.Entry(cut, textvariable=self.length, width=11, style="Form.TEntry")
+        self.length_entry.pack(side="left")
+        self.controls += [self.full_box, self.start_entry, self.length_entry]
 
-        self.results = ttk.Treeview(body, columns=("model", "time", "out"), show="headings", height=3)
+        self.results = ttk.Treeview(body, columns=("model", "time", "out"), show="headings",
+                                    height=2 if self.compact_layout else 3)
         self.results.heading("model", text="Verfahren")
         self.results.heading("time", text="Rechenzeit")
         self.results.heading("out", text="Ausgabe")
-        self.results.column("model", width=285, minwidth=202, stretch=False)
-        self.results.column("time", width=89, anchor="center", stretch=False)
-        self.results.column("out", width=319, minwidth=190)
-        self.results.grid(row=4, column=0, sticky="nsew")
+        self.results.column("model", width=self.layout_px(286), minwidth=self.layout_px(202), stretch=False)
+        self.results.column("time", width=self.layout_px(112), anchor="center", stretch=False)
+        self.results.column("out", width=self.layout_px(288), minwidth=self.layout_px(190))
+        self.results.grid(row=2, column=0, sticky="nsew", pady=(group, 0))
         self.results.bind("<Double-1>", self.show_result)
         self.result_details = {}
         self.result_labels = {}
 
-        status = ttk.Frame(body)
-        status.grid(row=5, column=0, sticky="ew", pady=(8, 5))
+        export = ttk.Frame(body)
+        export.grid(row=3, column=0, sticky="ew", pady=(row_gap, 0))
+        export.columnconfigure(0, weight=1)
+        status = ttk.Frame(export)
+        status.grid(row=0, column=0, sticky="ew", pady=(0, self.layout_px(4)))
         status.columnconfigure(0, weight=1)
+        status.rowconfigure(0, minsize=2 * tkfont.nametofont("TkDefaultFont", root=self.root).metrics("linespace"))
         self.status_label = ttk.Label(status, textvariable=self.status, style="Gold.TLabel",
                                       width=1, anchor="w", justify="left")
-        self.status_label.grid(row=0, column=0, sticky="ew", padx=(0, 12))
+        self.status_label.grid(row=0, column=0, sticky="new", padx=(0, gap))
         self.status_label.bind("<Configure>", self.wrap_label)
         ttk.Label(status, textvariable=self.remaining, style="Muted.TLabel").grid(row=0, column=1, sticky="ne")
-        self.bar = ttk.Progressbar(body, mode="determinate", maximum=100)
-        self.bar.grid(row=6, column=0, sticky="ew")
+        self.bar = ttk.Progressbar(export, mode="determinate", maximum=100)
+        self.bar.grid(row=1, column=0, sticky="ew")
 
-        footer = ttk.Frame(body)
-        footer.grid(row=7, column=0, sticky="ew", pady=(10, 0))
-        ttk.Label(footer, text="Nach dem Export").pack(side="left", padx=(0, 8))
-        completion = ttk.Combobox(footer, state="readonly", width=25)
+        footer = ttk.Frame(export)
+        footer.grid(row=2, column=0, sticky="ew", pady=(row_gap, 0))
+        ttk.Label(footer, text="Nach dem Export").pack(side="left", padx=(0, small))
+        completion = ttk.Combobox(footer, state="readonly", width=25, style="Form.TCombobox")
         completion.pack(side="left")
         self.choices += (ChoiceLabels(completion, self.completion.choice, CHOICES),)
         self.controls.append(completion)
-        self.export_button = ttk.Button(footer, text="Start", command=self.start_export, style="Primary.TButton")
-        self.export_button.pack(side="right")
-        self.cancel_button = ttk.Button(footer, text="Abbrechen", command=self.stop, state="disabled")
-        self.cancel_button.pack(side="right", padx=(0, 7))
-        self.pause_button = ttk.Button(footer, text="Pausieren", command=self.toggle_pause, state="disabled")
-        self.pause_button.pack(side="right", padx=(0, 7))
+        actions = ttk.Frame(footer)
+        actions.pack(side="right")
+        self.pause_button = ttk.Button(actions, text="Pausieren", command=self.toggle_pause, state="disabled")
+        self.pause_button.pack(side="left", padx=(0, small))
+        self.cancel_button = ttk.Button(actions, text="Abbrechen", command=self.stop, state="disabled")
+        self.cancel_button.pack(side="left", padx=(0, small))
+        self.export_button = ttk.Button(actions, text="Start", command=self.start_export, style="Primary.TButton")
+        self.export_button.pack(side="left")
 
     def change_language(self, _event=None):
         code = next(code for code, label in LANGUAGES.items() if label == self.language_name.get())
@@ -457,7 +475,7 @@ class App:
     def update_framing_controls(self):
         custom = self.aspect.get() == ASPECT_CHOICES[-1]
         if custom and not self.custom_aspect_entry.winfo_manager():
-            self.custom_aspect_entry.pack(side="left", padx=(8, 0), before=self.adjust_combo)
+            self.custom_aspect_entry.pack(side="left", padx=(self.layout_px(8), 0), before=self.adjust_combo)
         elif not custom:
             self.custom_aspect_entry.pack_forget()
         manual = self.aspect.get() != ASPECT_CHOICES[0]

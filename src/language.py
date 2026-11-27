@@ -122,6 +122,7 @@ ENGLISH = {
     "Downloadgröße noch unbekannt": "Download size not yet known",
     "Bis zu {}": "Up to {}",
     "Python-Pakete und Modellcode": "Python packages and model code",
+    "Modellcode": "Model code",
     "Schlüsselbild-Modell wird geladen …": "Loading the keyframe model …",
     "Schlüsselbilder werden restauriert …": "Restoring keyframes …",
     "Modellgewichte": "Model weights",

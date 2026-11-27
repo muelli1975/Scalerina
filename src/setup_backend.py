@@ -1,5 +1,6 @@
 """Automatic, app-local preparation for the selected video processing methods."""
 from dataclasses import dataclass
+from hashlib import sha256
 import http.client
 import json
 import os
@@ -556,12 +557,26 @@ def missing_sparkvsr_weights(weights):
                  if not valid_size(weights / filename, size))
 
 
+def missing_sparkvsr_sources(source):
+    wrapper = source / "sparkvsr_wrapper"
+    return tuple((filename, size, digest) for filename, size, digest in sparkvsr_setup.SOURCES
+                 if not valid_size(wrapper / filename, size)
+                 or sha256((wrapper / filename).read_bytes()).hexdigest() != digest)
+
+
+def install_sparkvsr_sources(source, files, cancel, update):
+    for filename, size, digest in files:
+        download(f"{sparkvsr_setup.SOURCE_ROOT}/{filename}", source / "sparkvsr_wrapper" / filename,
+                 digest, cancel, update, size, allow_text=True)
+
+
 def install_video_model(method, cancel, update):
     config = VIDEO_MODELS[method]
     runtime, source, weights = video_model_paths(APP_DIR, method)
     name = METHODS[method].name.removesuffix(" (CUDA)")
     environment = runtime / "python"
-    if not model_environment_ready(environment, shared_python(APP_DIR)):
+    install_runtime = not model_environment_ready(environment, shared_python(APP_DIR))
+    if install_runtime:
         if runtime.exists():
             shutil.rmtree(runtime)
         runtime.mkdir(parents=True)
@@ -571,14 +586,7 @@ def install_video_model(method, cancel, update):
             if method == RECAVSR:
                 install_recavsr_sources(source, cancel, update)
             elif method == SPARKVSR:
-                for filename, size, digest in sparkvsr_setup.SOURCES:
-                    destination = source / "sparkvsr_wrapper" / filename
-                    if size:
-                        download(f"{sparkvsr_setup.SOURCE_ROOT}/{filename}", destination,
-                                 digest, cancel, update, size, allow_text=True)
-                    else:
-                        destination.parent.mkdir(parents=True, exist_ok=True)
-                        destination.touch()
+                install_sparkvsr_sources(source, missing_sparkvsr_sources(source), cancel, update)
                 update(None, None, f"{name} · Laufzeit wird geprüft …")
                 capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
             else:
@@ -608,12 +616,14 @@ def install_video_model(method, cancel, update):
             for destination, remote, size, digest in files:
                 download(f"https://huggingface.co/{remote}", destination, digest, cancel, update, size)
     elif method == SPARKVSR:
+        sources = () if install_runtime else missing_sparkvsr_sources(source)
         files = missing_sparkvsr_weights(weights)
-        if files:
+        if sources or (files and not install_runtime):
+            install_sparkvsr_sources(source, sources, cancel, update)
             update(None, None, f"{name} · Laufzeit wird geprüft …")
             capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
-            for url, filename, size, digest in files:
-                download(url, weights / filename, digest, cancel, update, size, allow_text=True)
+        for url, filename, size, digest in files:
+            download(url, weights / filename, digest, cancel, update, size, allow_text=True)
     elif any(not (weights / name).is_file() for name in config.files):
         fetch_video_weights(method, name, weights, cancel, update)
         if any(not (weights / name).is_file() for name in config.files):
@@ -625,10 +635,14 @@ def pending_downloads(methods, flash_files):
         yield "PyTorch · CUDA 13.2", None
     for method in methods:
         if method in VIDEO_MODELS:
-            runtime, _, weights = video_model_paths(APP_DIR, method)
+            runtime, source, weights = video_model_paths(APP_DIR, method)
             name = METHODS[method].name
             if not model_environment_ready(runtime / "python", shared_python(APP_DIR)):
                 yield f"{name} · Python-Pakete und Modellcode", None
+            elif method == SPARKVSR:
+                source_size = sum(size for _, size, _ in missing_sparkvsr_sources(source))
+                if source_size:
+                    yield f"{name} · Modellcode", source_size
             if method == RECAVSR:
                 files = missing_recavsr_weights(weights)
                 if files:

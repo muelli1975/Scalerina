@@ -1,5 +1,6 @@
 """Exercise optional video model setup and export without loading their weights."""
 from contextlib import nullcontext
+from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path, PureWindowsPath
@@ -149,7 +150,7 @@ def verify_recavsr_scene_reset():
 
 
 def verify_sparkvsr_setup(root, cancel):
-    runtime, _, weights = setup_backend.video_model_paths(root, SPARKVSR)
+    runtime, source, weights = setup_backend.video_model_paths(root, SPARKVSR)
     mock_installed_runtime(root, runtime)
     files = setup_backend.missing_sparkvsr_weights(weights)
     expected = sum(size for _, _, size, _ in files)
@@ -157,15 +158,57 @@ def verify_sparkvsr_setup(root, cancel):
           patch.object(setup_backend, "capture") as preflight,
           patch.object(setup_backend, "download") as download):
         assert tuple(setup_backend.pending_downloads((SPARKVSR,), ())) == (
+            ("SparkVSR · Modellcode", sum(size for _, size, _ in sparkvsr_setup.SOURCES)),
             ("SparkVSR · Modellgewichte", expected),
         )
         setup_backend.install_video_model(SPARKVSR, cancel, Mock())
     preflight.assert_called_once()
     assert "check" in preflight.call_args.args[0]
-    assert [(call.args[0], call.args[1].relative_to(weights).as_posix(), call.args[5], call.args[2])
-            for call in download.call_args_list] == list(files)
+    model_code = [(f"{sparkvsr_setup.SOURCE_ROOT}/{filename}", source / "sparkvsr_wrapper" / filename, size, digest)
+                  for filename, size, digest in sparkvsr_setup.SOURCES]
+    model_weights = [(url, weights / filename, size, digest) for url, filename, size, digest in files]
+    assert [(call.args[0], call.args[1], call.args[5], call.args[2])
+            for call in download.call_args_list] == model_code + model_weights
     assert {filename for _, filename, *_ in files} == set(setup_backend.VIDEO_MODELS[SPARKVSR].files)
     assert all(url.startswith(sparkvsr_setup.WEIGHT_ROOT + "/") for url, *_ in files)
+
+
+def verify_sparkvsr_repair(root, cancel):
+    runtime, source, _ = setup_backend.video_model_paths(root, SPARKVSR)
+    mock_installed_runtime(root, runtime)
+    wrapper = source / "sparkvsr_wrapper"
+    wrapper.mkdir(parents=True)
+    code = {"__init__.py": b"# package\n", "infer.py": b"# inference\n", "preprocess.py": b"# preprocessing\n"}
+    sources = tuple((name, len(data), sha256(data).hexdigest()) for name, data in code.items())
+    for name in ("__init__.py", "infer.py"):
+        (wrapper / name).write_bytes(code[name])
+
+    def repair(url, destination, digest, token, update, size, *, allow_text):
+        assert url == sparkvsr_setup.SOURCE_ROOT + "/preprocess.py"
+        assert destination == wrapper / "preprocess.py"
+        data = code[destination.name]
+        assert (size, digest) == (len(data), sha256(data).hexdigest())
+        assert allow_text and token is cancel
+        destination.write_bytes(data)
+
+    with (patch.object(setup_backend, "APP_DIR", root),
+          patch.object(sparkvsr_setup, "SOURCES", sources),
+          patch.object(setup_backend, "missing_sparkvsr_weights", return_value=()),
+          patch.object(setup_backend, "install_model_packages") as packages,
+          patch.object(setup_backend, "capture") as preflight,
+          patch.object(setup_backend, "download", side_effect=repair) as download):
+        assert tuple(setup_backend.pending_downloads((SPARKVSR,), ())) == (
+            ("SparkVSR · Modellcode", len(code["preprocess.py"])),
+        )
+        setup_backend.install_video_model(SPARKVSR, cancel, Mock())
+        assert (wrapper / "preprocess.py").read_bytes() == code["preprocess.py"]
+        assert tuple(setup_backend.pending_downloads((SPARKVSR,), ())) == ()
+        setup_backend.install_video_model(SPARKVSR, cancel, Mock())
+        download.assert_called_once()
+        preflight.assert_called_once()
+        packages.assert_not_called()
+        (wrapper / "preprocess.py").write_bytes(b"X" * len(code["preprocess.py"]))
+        assert setup_backend.missing_sparkvsr_sources(source) == (sources[-1],)
 
 
 def verify_sparkvsr_reference():
@@ -243,6 +286,8 @@ def main():
         verify_recavsr_setup(Path(folder), cancel)
     with TemporaryDirectory(prefix="scalerina SparkVSR setup ") as folder:
         verify_sparkvsr_setup(Path(folder), cancel)
+    with TemporaryDirectory(prefix="scalerina SparkVSR repair ") as folder:
+        verify_sparkvsr_repair(Path(folder), cancel)
     verify_sparkvsr_windows()
     verify_sparkvsr_reference()
     verify_recavsr_loader_paths()
