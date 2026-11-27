@@ -224,7 +224,7 @@ class App:
         self.adjustment.trace_add("write", self.update_second_pass_state)
         self.update_second_pass_state()
         self.cut_state()
-        for field in self.controls:
+        for field in (*self.controls, self.completion_selector):
             if isinstance(field, ttk.Entry):
                 field.configure(exportselection=False)
                 field.bind("<FocusOut>", self.clear_selection, add="+")
@@ -402,10 +402,9 @@ class App:
         footer = ttk.Frame(export)
         footer.grid(row=2, column=0, sticky="ew", pady=(gap, 0))
         ttk.Label(footer, text="Nach dem Export").pack(side="left", padx=(0, gap))
-        completion = ttk.Combobox(footer, state="readonly", width=25)
-        completion.pack(side="left")
-        self.choices += (ChoiceLabels(completion, self.completion.choice, CHOICES),)
-        self.controls.append(completion)
+        self.completion_selector = ttk.Combobox(footer, state="readonly", width=25)
+        self.completion_selector.pack(side="left")
+        self.choices += (ChoiceLabels(self.completion_selector, self.completion.choice, CHOICES),)
         actions = ttk.Frame(footer)
         actions.pack(side="right")
         self.pause_button = ttk.Button(actions, text="Pausieren", command=self.toggle_pause, state="disabled")

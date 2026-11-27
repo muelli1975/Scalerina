@@ -40,7 +40,7 @@ Generative methods reload the model per section and use up to 16 preceding frame
 
 Select **Folder …** to process the videos directly inside a folder in sequence. Subfolders are skipped. If the output folder is blank, the MP4 files go into the `output` subfolder. The export settings apply to the entire batch. Scalerina processes each full video and shows active, completed, and failed exports. Invalid input videos are skipped.
 
-Use **After export** to close Scalerina or shut down the computer. The choice applies to the next export. The action runs upon complete success. You can cancel shutdown during its 30-second countdown.
+Use **After export** to close Scalerina or shut down the computer. You can change the choice while an export is running. The latest choice takes effect after the entire job succeeds. You can cancel shutdown during its 30-second countdown.
 
 When Scalerina detects a variable input frame rate, it displays that the output will use a constant frame rate.
 

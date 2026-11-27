@@ -13,7 +13,7 @@ from unittest.mock import patch
 application = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(application / "_internal"))
 import app as gui
-from completion import CLOSE, NOTHING, SHUTDOWN
+from completion import CHOICES, CLOSE, NOTHING, SHUTDOWN
 from engine import Cancelled, ModelResult, capture, commit_result, probe, tool
 from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS
 from workflows import CPU_DEVICE, LANCZOS
@@ -211,14 +211,18 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
             assert app.methods() == ("liveaction",)
             root.update()
             info = app.source_info_label
+            width, height = root.winfo_width(), root.winfo_height()
+            root.geometry(f"{root.minsize()[0]}x{height}")
+            root.update()
             one_line = info.winfo_reqheight()
-            description = ("7680 × 4320 · Ausschnitt 6160 × 3890 · 29.970 fps · 00:47:58"
+            description = ("7680 × 4320 · Ausschnitt 6160 × 3890 · 119.880 fps · 12:47:58"
                            " · HDR · Variable Bildrate → Export mit konstanter Bildrate")
             app.info.set(description)
             root.update()
             assert app.info.get() == description
             assert info.winfo_height() >= info.winfo_reqheight() > one_line
             app.info.set("")
+            root.geometry(f"{width}x{height}")
             app.device.set(CPU_DEVICE)
             app.height.set("2×")
             app.source.set(str(source))
@@ -282,10 +286,17 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
             app.source.set(str(source / "C normal.mp4"))
             app.full.set(True)
             app.method.set("pulse_fast")
-            app.completion.choice.set(CLOSE)
-            with patch.object(app, "close") as close:
+            with patch.object(app, "close") as close, patch("completion.request_shutdown") as shutdown:
                 app.start_export()
-                wait(root, lambda: close.called)
+                assert app.busy and str(app.completion_selector.cget("state")) == "readonly"
+                for action in (SHUTDOWN, CLOSE):
+                    app.completion_selector.current(CHOICES.index(action))
+                    app.completion_selector.event_generate("<<ComboboxSelected>>")
+                    assert app.completion.choice.get() == action
+                wait(root, lambda: not app.busy)
+                close.assert_called_once()
+                shutdown.assert_not_called()
+                assert app.completion.dialog is None
             assert gui.load_settings()["method"] == "pulse_fast"
             assert app.completion.choice.get() == NOTHING
         finally:
