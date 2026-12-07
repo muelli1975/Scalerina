@@ -1,5 +1,7 @@
-name: Prepare verified release draft
+name: Verified release packages
 on:
+  push:
+    branches: ['release-candidate/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -7,14 +9,56 @@ concurrency:
   group: scalerina-release
   cancel-in-progress: false
 jobs:
+  prepare:
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Refresh verified release '))
+    runs-on: ubuntu-24.04
+    outputs:
+      main_sha: ${{ steps.plan.outputs.main_sha }}
+      version: ${{ steps.plan.outputs.version }}
+      refresh: ${{ steps.plan.outputs.refresh }}
+      checksums: ${{ steps.plan.outputs.checksums }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate release intent and source
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          version=$(PYTHONPATH=src python3 -Bc 'from version import VERSION; print(VERSION)')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "main_sha=$main_sha" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF_NAME" == "release-candidate/$version" ]]
+            pattern='^Refresh verified release v([0-9.]+) from checksum ([0-9a-f]{64})$'
+            [[ "$MESSAGE" =~ $pattern ]]
+            [[ "${BASH_REMATCH[1]}" == "$version" ]]
+            checksums="${BASH_REMATCH[2]}"
+            gh api "repos/$GITHUB_REPOSITORY/compare/$main_sha...$GITHUB_SHA" --jq .status | grep -Fx ahead
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" | jq -e --arg digest "sha256:$checksums" '(.draft | not) and (.immutable | not) and any(.assets[]; .name == "SHA256SUMS.txt" and .digest == $digest and .state == "uploaded")'
+            echo "refresh=true" >> "$GITHUB_OUTPUT"
+            echo "checksums=$checksums" >> "$GITHUB_OUTPUT"
+          else
+            [[ "$main_sha" == "$GITHUB_SHA" ]]
+            if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "Release already exists; use an explicit release candidate to refresh it."
+              exit 1
+            fi
+            echo "refresh=false" >> "$GITHUB_OUTPUT"
+          fi
   windows:
-    if: github.ref == 'refs/heads/main'
+    needs: prepare
     uses: ./.github/workflows/portable-windows.yml
   unix:
-    if: github.ref == 'refs/heads/main'
+    needs: prepare
     uses: ./.github/workflows/unix-preview.yml
-  draft:
-    needs: [windows, unix]
+  publish:
+    needs: [prepare, windows, unix]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -27,19 +71,41 @@ jobs:
           pattern: scalerina-packages-*
           path: packages
           merge-multiple: true
-      - name: Verify and stage new release
+      - name: Verify and publish the three packages
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          MAIN_SHA: ${{ needs.prepare.outputs.main_sha }}
+          REFRESH: ${{ needs.prepare.outputs.refresh }}
+          EXPECTED: ${{ needs.prepare.outputs.checksums }}
         run: |
           set -euo pipefail
-          version=$(PYTHONPATH=src python3 -Bc 'from version import VERSION; print(VERSION)')
-          [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
-          tag="v$version"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release already exists; refusing to overwrite it."
-            exit 1
+          tag="v$VERSION"
+          test "$(find packages -maxdepth 1 -type f | wc -l)" = 3
+          (cd packages && sha256sum "Scalerina_${VERSION}_Linux_x64.tar.gz" "Scalerina_${VERSION}_macOS_AppleSilicon.zip" "Scalerina_${VERSION}_Windows_x64.zip" > SHA256SUMS.txt)
+          cat packages/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$MAIN_SHA"
+          if [[ "$REFRESH" == true ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" = "$GITHUB_SHA"
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > release.json
+            jq -e --arg digest "sha256:$EXPECTED" '(.draft | not) and (.immutable | not) and any(.assets[]; .name == "SHA256SUMS.txt" and .digest == $digest and .state == "uploaded")' release.json
+            jq '{id,assets:(.assets | map({key:.name,value:.digest}) | from_entries)}' release.json > refresh-plan.json
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir previous
+            test "$(sha256sum previous/SHA256SUMS.txt | cut -d' ' -f1)" = "$EXPECTED"
+            python3 - <<'PY'
+          import json
+          from pathlib import Path
+          plan = json.loads(Path("refresh-plan.json").read_text())
+          checksums = {}
+          for line in Path("previous/SHA256SUMS.txt").read_text().splitlines():
+              digest, name = line.split(maxsplit=1)
+              checksums[name.strip().lstrip("*")] = "sha256:" + digest
+          assert checksums == {name: digest for name, digest in plan["assets"].items() if name != "SHA256SUMS.txt"}
+          assert set(plan["assets"]) == {p.name for p in Path("packages").iterdir()}
+          PY
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false --jq .object.sha | grep -Fx "$GITHUB_SHA"
+            python3 .github/scripts/replace-release-assets.py "$tag" refresh-plan.json packages
+          else
+            test "$MAIN_SHA" = "$GITHUB_SHA"
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Scalerina $VERSION" --notes "Verified source: https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA. See SHA256SUMS.txt." packages/Scalerina_* packages/SHA256SUMS.txt
           fi
-          cd packages
-          test "$(find . -maxdepth 1 -type f | wc -l)" = 3
-          sha256sum "Scalerina_${version}_Linux_x64.tar.gz" "Scalerina_${version}_macOS_AppleSilicon.zip" "Scalerina_${version}_Windows_x64.zip" > SHA256SUMS.txt
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Scalerina $version" --notes "Verified source: $GITHUB_SHA. See SHA256SUMS.txt." Scalerina_* SHA256SUMS.txt

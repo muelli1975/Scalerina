@@ -48,13 +48,14 @@ for name, expected in plan["assets"].items():
     verify(original[name], expected)
 
 replacements = sorted(path for path in folder.iterdir() if path.is_file())
-assert replacements
-assert all(path.name in original for path in replacements)
+assert {path.name for path in replacements} == set(original)
 pending = {}
 retired = {}
 promoted = {}
 old_body = release["body"] or ""
 body = old_body
+source_line = f"Package source / Paket-Quellstand: https://github.com/{repo}/commit/{os.environ['GITHUB_SHA']}"
+body = "\n".join(line for line in body.splitlines() if not line.startswith("Package source / Paket-Quellstand: ")).rstrip() + "\n\n" + source_line + "\n"
 for path in replacements:
     previous = original[path.name]["digest"].split(":", 1)[1]
     body = body.replace(previous, digest(path).split(":", 1)[1])

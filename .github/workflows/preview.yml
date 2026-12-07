@@ -1,7 +1,5 @@
 name: Verified portable packages
 on:
-  push:
-    branches: ['release-candidate/**']
   workflow_dispatch:
     inputs:
       platform:
@@ -13,10 +11,10 @@ permissions:
   contents: read
 jobs:
   windows:
-    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'windows'
+    if: inputs.platform == 'all' || inputs.platform == 'windows'
     uses: ./.github/workflows/portable-windows.yml
   unix:
-    if: github.event_name == 'push' || inputs.platform != 'windows'
+    if: inputs.platform != 'windows'
     uses: ./.github/workflows/unix-preview.yml
     with:
-      platform: ${{ (github.event_name == 'push' || inputs.platform == 'all') && 'both' || inputs.platform }}
+      platform: ${{ inputs.platform == 'all' && 'both' || inputs.platform }}
