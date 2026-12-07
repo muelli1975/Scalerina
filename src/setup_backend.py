@@ -139,13 +139,21 @@ def hash_matches(path, expected, cancel):
     return file_sha256(path, cancel) == expected
 
 
+def format_download_size(size):
+    if size < 1000:
+        return f"{size} Byte"
+    if size < 1e6:
+        return f"{size / 1e3:.1f} kB"
+    return f"{size / 1e6:.1f} MB" if size < 1e9 else f"{size / 1e9:.1f} GB"
+
+
 def download_progress(name, written, total, update):
-    amount = f"{written / 2**20:.1f}"
+    amount = format_download_size(written)
     percentage = ""
     if total:
-        amount += f" / {total / 2**20:.1f}"
+        amount += f" / {format_download_size(total)}"
         percentage = f" · {min(written * 100 // total, 100)} %"
-    update(written, total, f"{name} · {amount.replace('.', ',')} MiB geladen{percentage}")
+    update(written, total, f"{name} · {amount} geladen{percentage}")
 
 
 def receive(url, partial, size, cancel, update, use_asset_api, *, allow_text=False):
