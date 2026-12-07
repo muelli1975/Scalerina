@@ -26,7 +26,7 @@ from crop_preview import CropPreview
 from language import ChoiceLabels, DisplayText, LANGUAGES, set_language, static_labels, translate
 from model_hints import ModelHints, position_tooltip
 from selection_menu import SelectionMenu
-from setup_backend import provision
+from setup_backend import format_download_size, provision
 from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, MUTED, PANEL_BG, SECONDARY_BG, TEXT,
                    apply_theme, checkbox, set_control_state)
 from titlebar import install_tk_titlebars
@@ -923,11 +923,7 @@ class App:
             if size is None:
                 amount = translate("Downloadgröße noch unbekannt")
             else:
-                unit = "GiB" if size >= 2**30 else "MiB"
-                value = f"{size / (2**30 if unit == 'GiB' else 2**20):.1f}"
-                if self.language == "de":
-                    value = value.replace(".", ",")
-                amount = translate("Bis zu {}").format(f"{value} {unit}")
+                amount = translate("Bis zu {}").format(format_download_size(size))
             details.append(f"• {translate(name)} ({amount})")
         message = (
             translate("Für den gewählten Export werden zusätzliche Dateien benötigt.")
