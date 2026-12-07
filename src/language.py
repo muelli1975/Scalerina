@@ -174,7 +174,7 @@ TEMPLATES = (
     ("NVEncC konnte TensorRT für {} nicht aktivieren. Details stehen im Exportprotokoll.", "NVEncC could not enable TensorRT for {}. See the export log."),
     ("{}-Modell wird geladen …", "Loading {} model …"), ("{} wird geprüft …", "Verifying {} …"),
     ("{} wird geladen …", "Downloading {} …"), ("{} wird eingerichtet …", "Setting up {} …"),
-    ("{} MiB geladen", "{} MiB downloaded"), ("Download wird erneut versucht ({}/3) …", "Retrying download ({}/3) …"),
+    ("{} geladen", "{} downloaded"), ("Download wird erneut versucht ({}/3) …", "Retrying download ({}/3) …"),
     ("Windows konnte das Download-Zertifikat für {} nicht prüfen.", "Windows could not verify the download certificate for {}."),
     ("Der Server liefert {} anstelle der erwarteten Datei.", "The server returned {} instead of the expected file."),
     ("Unerwarteter HTTP-Status {}.", "Unexpected HTTP status {}."),
@@ -206,7 +206,7 @@ def translate(text):
         match = pattern.fullmatch(text)
         if match and (" · " not in text or text.startswith("Ausschnitt: ")):
             values = match.groups()
-            if target in ("{} FPS", "{} MiB downloaded"):
+            if target in ("{} FPS", "{} downloaded"):
                 values = tuple(value.replace(",", ".") for value in values)
             return target.format(*values)
     if " · " in text:
