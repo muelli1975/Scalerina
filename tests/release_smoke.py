@@ -80,8 +80,10 @@ def verify_progress_layout(root, app):
     remaining, = label.master.grid_slaves(row=0, column=1)
     line_height = label.winfo_reqheight()
     initial_status = app.status.original
-    app.status.set("Video 123 von 456 · 2× NomosUni Compact OTF Medium (TensorRT) · "
+    status_text = ("Video 123 von 456 · 2× NomosUni Compact OTF Medium (TensorRT) · "
                    "Video wird berechnet und kodiert … · 7542 / 24324 Frames · 23,4 FPS")
+    # One sample can fit on a single line at the default width with Windows fonts.
+    app.status.set(" · ".join((status_text, status_text)))
     app.remaining.set("Noch ca. 01:23:45")
     root.update()
     assert label.winfo_height() >= label.winfo_reqheight() > line_height
