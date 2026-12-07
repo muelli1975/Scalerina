@@ -86,7 +86,7 @@ class StreamingVideoWriter:
 def main():
     command, method, repository, *args = sys.argv[1:]
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from video_diffusion_config import RECAVSR, VIDEO_MODELS
+    from video_diffusion_config import RECAVSR, SEEDVR2, VIDEO_MODELS
     if method not in VIDEO_MODELS:
         raise ValueError(f"Unknown video model: {method}")
     sys.path.insert(0, repository)
@@ -108,11 +108,18 @@ def main():
                             token=False, tqdm_class=DownloadProgress)
         return
 
+    if command == "check-import" and method == SEEDVR2:
+        from seedvr2_inference import check_runtime
+        check_runtime(require_cuda=False)
+        return
+
     if command == "check":
         from importlib import import_module
 
         if method == RECAVSR:
             import_module("recavsr_inference").check_runtime(Path(repository))
+        elif method == SEEDVR2:
+            import_module("seedvr2_inference").check_runtime()
         else:
             import_module("fastvr.inference.runner")
         return
@@ -130,6 +137,13 @@ def main():
         cuts = json.loads(Path(cuts_path).read_text(encoding="utf-8"))
         writer = StreamingVideoWriter(Path(folder) / Path(source).name, None, None, **encoder)
         render(Path(repository), Path(weights), source, int(count), writer, cuts)
+        return
+
+    if method == SEEDVR2:
+        from seedvr2_inference import render
+        print("\nscalerina_stage=loading", flush=True)
+        writer = StreamingVideoWriter(Path(folder) / Path(source).name, None, None, **encoder)
+        render(Path(weights), source, writer)
         return
 
     import torch
