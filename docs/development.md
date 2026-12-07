@@ -1,4 +1,6 @@
-# Development
+# Earlier development snapshot
+
+These notes describe the early preview source on this branch. See the [Scalerina 1.0 development notes](https://github.com/muelli1975/Scalerina/blob/f83da3954fd3570f6ec3e36d7fdb89a3d4a8b316/docs/development.md) for the published packages.
 
 ## Source layout
 
