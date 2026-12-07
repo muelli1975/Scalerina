@@ -1,109 +1,45 @@
-name: Build Scalerina 1.0
+name: Prepare verified release draft
 on:
-  push:
-    branches: ['codex/scalerina-1.0']
   workflow_dispatch:
-
-concurrency:
-  group: scalerina-1-0-${{ github.ref }}
-  cancel-in-progress: false
-
 permissions:
   contents: read
-
+concurrency:
+  group: scalerina-release
+  cancel-in-progress: false
 jobs:
-  prepare:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build 1.0]')
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - name: Prepare the release draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          repo="$GITHUB_REPOSITORY"
-          existing=$(gh api "repos/$repo/releases" --paginate --slurp | jq -cer '
-            [.[][] | select(.tag_name == "v1.0" or (.draft and .name == "Scalerina 1.0"))]
-            | if length > 1 then error("Multiple Scalerina 1.0 releases") else .[0] // {} end')
-          if jq -e '.id' <<<"$existing" >/dev/null; then
-            jq -e '.draft and .name == "Scalerina 1.0"' <<<"$existing" >/dev/null
-            target=$(jq -r '.target_commitish' <<<"$existing")
-            if [[ "$target" != "$GITHUB_SHA" || $(jq -r '.tag_name' <<<"$existing") != v1.0 ]]; then
-              [[ "$GITHUB_REF_NAME" == codex/scalerina-1.0 ]]
-              if [[ "$target" != "$GITHUB_SHA" ]]; then
-                [[ "$(gh api "repos/$repo/compare/$target...$GITHUB_SHA" --jq .status)" == ahead ]]
-              fi
-              draft_id=$(jq -r '.id' <<<"$existing")
-              gh api --method PATCH "repos/$repo/releases/$draft_id" -f tag_name=v1.0 -f "target_commitish=$GITHUB_SHA" \
-                -f 'body=Updated builds and verification in progress.' | jq -e --arg sha "$GITHUB_SHA" \
-                '.draft and .tag_name == "v1.0" and .target_commitish == $sha'
-            fi
-          else
-            gh release create v1.0 --repo "$repo" --target "$GITHUB_SHA" --draft \
-              --title 'Scalerina 1.0' --notes 'Builds and verification in progress.'
-          fi
-
   windows:
-    needs: prepare
-    permissions:
-      contents: write
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/portable-windows.yml
-    with:
-      release_tag: v1.0
-
   unix:
-    needs: prepare
-    permissions:
-      contents: write
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/unix-preview.yml
-    with:
-      release_tag: v1.0
-
-  verified-draft:
+  draft:
     needs: [windows, unix]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - name: Record and check the verified packages
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scalerina-packages-*
+          path: packages
+          merge-multiple: true
+      - name: Verify and stage new release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          repo="$GITHUB_REPOSITORY"
-          gh api "repos/$repo/releases" --paginate --jq '.[] | select(.tag_name == "v1.0")' > release.json
-          jq -e --arg sha "$GITHUB_SHA" '.draft and .target_commitish == $sha' release.json
-          for name in Scalerina_1.0_Windows_x64.zip Scalerina_1.0_macOS_AppleSilicon.zip Scalerina_1.0_Linux_x64.tar.gz; do
-            jq -e --arg name "$name" 'any(.assets[]; .name == $name and .state == "uploaded")' release.json
-          done
-          # Retire the previous draft's standalone Turbo edition after the
-          # unified Windows package has passed its first-use setup test.
-          for id in $(jq -r '.assets[] | select(.name | test("^Scalerina_1[.]0_Windows_x64_FlashVSR_Turbo[.]zip([.][0-9]{3})?$")) | .id' release.json); do
-            gh api --method DELETE "repos/$repo/releases/assets/$id"
-          done
-          gh api "repos/$repo/releases" --paginate --jq '.[] | select(.tag_name == "v1.0")' > release.json
-          jq -r '.assets | sort_by(.name)[] | select(.name | startswith("Scalerina_1.0_")) |
-            "\(.digest | sub("^sha256:"; ""))  \(.name)"' release.json > SHA256SUMS.txt
-          cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
-          gh release upload v1.0 SHA256SUMS.txt --repo "$repo" --clobber
-          cat > notes.md <<'NOTES'
-          **Scalerina 1.0**
-
-          Portable Pakete für Windows x64, Ubuntu 24.04 x64 und macOS 15+ auf Apple Silicon. Jedes Paket enthält die deutsche und die englische Anleitung.
-
-          Fortsetzen nach einem Neustart auch innerhalb eines Videos, Ordnerstapel, Abschlussaktionen, nach Einsatzgebiet gruppierte Modelle, Lanczos und 2× LiveActionV1 SPAN als Vorgabe beim ersten Start.
-
-          Portable packages for Windows x64, Ubuntu 24.04 x64 and Apple Silicon macOS 15+. Both German and English guides are in each package.
-
-          Resume within a video after restarting, folder batches, post-export actions, models grouped by use case, Lanczos, and 2× LiveActionV1 SPAN as the first-launch default.
-
-          Die Windows-Ausgabe richtet die Laufzeiten und Gewichte für FastVR, FlashVSR+ Turbo und ReCaVSR INT8 beim ersten Einsatz ein.
-
-          On Windows, FastVR, FlashVSR+ Turbo and ReCaVSR INT8 download their required runtimes and weights on first use.
-
-          SHA-256: `SHA256SUMS.txt`
-          NOTES
-          gh release edit v1.0 --repo "$repo" --notes-file notes.md
-          gh release view v1.0 --repo "$repo" --json url,isDraft,assets --jq '{url,isDraft,files:[.assets[].name]}'
+          version=$(PYTHONPATH=src python3 -Bc 'from version import VERSION; print(VERSION)')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          tag="v$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite it."
+            exit 1
+          fi
+          cd packages
+          test "$(find . -maxdepth 1 -type f | wc -l)" = 3
+          sha256sum "Scalerina_${version}_Linux_x64.tar.gz" "Scalerina_${version}_macOS_AppleSilicon.zip" "Scalerina_${version}_Windows_x64.zip" > SHA256SUMS.txt
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Scalerina $version" --notes "Verified source: $GITHUB_SHA. See SHA256SUMS.txt." Scalerina_* SHA256SUMS.txt

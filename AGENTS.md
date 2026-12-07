@@ -13,3 +13,7 @@ Place the portable tools, licenses and bundled ONNX models beside the launcher i
 Treat Christoph's explicit decisions as requirements for implementation, test builds and releases. Preserve their intent when choosing tools or languages. Before editing, check the relevant agreements. Before building, check the actual diff, entry point and build command against them. If a concrete technical obstacle requires a departure, explain the conflict and obtain Christoph's agreement before implementing it.
 
 Follow the Windows packaging instructions above, including the distinction between the GUI executable and the processing runtime. Introducing an additional application starter, wrapper or bootstrap process requires Christoph's prior agreement in any language.
+
+## GitHub Actions storage
+
+Keep routine CI checks free of downloadable build artifacts. Start portable package builds only on explicit request (manual preview or intentional release-candidate push). Build only requested platforms and retain preview artifacts for three days. Verify all platforms before updating a release. Keep published tags unchanged, record the exact package source revision, and use checksum-verified on-demand downloads for optional runtimes and model weights. Discuss large bundled dependencies with Christoph before building them.

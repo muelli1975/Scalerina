@@ -32,12 +32,12 @@ jobs:
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Path src/models/onnx | Out-Null
           $archive = Join-Path $env:RUNNER_TEMP "ffmpeg.7z"
-          Invoke-WebRequest "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.7z" -OutFile $archive
-          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ine "4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077") {
+          Invoke-WebRequest "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.7z" -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ine "835b9a733445ba7a56a37a26cf7bde84e2f3ce7da2a8ec984276bb2abb1b922c") {
               throw "Unexpected FFmpeg archive checksum"
           }
           New-Item -ItemType Directory -Path src/tools -Force | Out-Null
-          tar -xf $archive -C src/tools --strip-components 2 ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe ffmpeg-9.0.2-essentials_build/bin/ffprobe.exe
+          tar -xf $archive -C src/tools --strip-components 2 ffmpeg-9.1-essentials_build/bin/ffmpeg.exe ffmpeg-9.1-essentials_build/bin/ffprobe.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $model = "src/models/onnx/4xPurePhoto-Span.onnx"
           Invoke-WebRequest "https://github.com/starinspace/StarinspaceUpscale/releases/download/Models/4xPurePhoto-Span.onnx" -OutFile $model

@@ -1,26 +1,7 @@
 name: Portable Windows build
 
 on:
-  push:
-    branches: ['codex/scalerina-cuda13-test']
-  pull_request:
-    paths:
-      - '.github/workflows/portable-windows.yml'
-      - 'docs/portable/**'
-      - 'tests/portable_guides.py'
-      - 'src/**'
-      - 'tests/windows_cpu_export.py'
-      - 'tests/windows_launcher.ps1'
-      - 'tools/build_portable_preview.py'
-      - 'tests/windows_flashvsr_export.py'
-      - 'tests/windows_video_diffusion_export.py'
-      - 'tests/resume_export.py'
   workflow_call:
-    inputs:
-      release_tag:
-        type: string
-        default: ''
-  workflow_dispatch:
 
 jobs:
   portable-preview:
@@ -60,34 +41,9 @@ jobs:
           "| Package | Bytes | SHA-256 |" >> $env:GITHUB_STEP_SUMMARY
           "| --- | ---: | --- |" >> $env:GITHUB_STEP_SUMMARY
           "| $($archive.Name) | $($archive.Length) | $sha256 |" >> $env:GITHUB_STEP_SUMMARY
-      - name: Attach the verified Windows package
-        if: inputs.release_tag != ''
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-        run: |
-          $archive = Get-Item dist/Scalerina_*_Windows_x64*.zip
-          python tools/upload_release_package.py $env:RELEASE_TAG $archive.FullName
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Attach the CUDA 13 test ZIP to a private draft
-        if: github.ref_name == 'codex/scalerina-cuda13-test' && inputs.release_tag == ''
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $archive = Get-Item dist/Scalerina_*_Windows_x64_CUDA13_Test.zip
-          $tag = "scalerina-1.0-cuda13-test-$($env:GITHUB_SHA.Substring(0, 7))"
-          $title = 'Scalerina 1.0 · Windows CUDA 13.2 Test'
-          $checksum = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-          $notes = "Portable Windows x64 test build. Extract the ZIP into an empty folder.`n`nSHA-256: $checksum"
-          gh release create $tag $archive.FullName --repo $env:GITHUB_REPOSITORY --draft --prerelease --target $env:GITHUB_SHA --title $title --notes $notes
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
-        if: github.ref_name == 'codex/refresh-ffmpeg-9.1'
         with:
           name: scalerina-packages-windows
-          path: dist/Scalerina_1.0_Windows_x64.zip
-          retention-days: 1
+          path: dist/Scalerina_*_Windows_x64.zip
+          retention-days: 3
           if-no-files-found: error
