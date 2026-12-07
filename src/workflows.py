@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import os
 
-from video_diffusion_config import RECAVSR, SEEDVR2, VIDEO_MODELS
+from video_diffusion_config import RECAVSR, SEEDVR2, SEEDVR2_Q4, VIDEO_MODELS
 
 GPU_DEVICE = "NVIDIA"
 LANCZOS = "lanczos"
@@ -91,7 +91,8 @@ if os.name == "nt":
 
     METHODS["fastvr"] = Method("FastVR", "FastVR", 4)
     METHODS[RECAVSR] = Method("ReCaVSR INT8", "ReCaVSR-INT8", 4)
-    METHODS[SEEDVR2] = Method("SeedVR2 3B Q8", "SeedVR2-3B-Q8", 4)
+    METHODS[SEEDVR2] = Method("SeedVR2 3B Q8_0", "SeedVR2-3B-Q8", 4)
+    METHODS[SEEDVR2_Q4] = Method("SeedVR2 3B Q4_K_M", "SeedVR2-3B-Q4", 4)
 
 
 METHODS[LANCZOS] = Method("Lanczos", "Lanczos", 1)
@@ -105,7 +106,7 @@ METHOD_GROUPS = (
     ("Bereinigung bei Originalgröße", ("remaster_drunet", "rgb_max_denoise")),
     ("Detailrekonstruktion", ("nomos_uni", "nerve", "nomos", "nomos_strong")),
     ("Zeichnungen und Anime", ("anisd",)),
-    ("Generative Videorestaurierung", ("fastvr", FLASHVSR_TURBO, RECAVSR, SEEDVR2)),
+    ("Generative Videorestaurierung", ("fastvr", FLASHVSR_TURBO, RECAVSR, SEEDVR2, SEEDVR2_Q4)),
 )
 
 

@@ -16,10 +16,10 @@ def check_runtime(*, require_cuda=True):
     return inference_cli
 
 
-def arguments(source, weights, target, width, height):
+def arguments(source, weights, target, width, height, dit=config.DIT):
     return [
         str(source), "--output", str(target), "--output_format", "mp4",
-        "--model_dir", str(weights), "--dit_model", config.DIT,
+        "--model_dir", str(weights), "--dit_model", dit,
         "--resolution", str(min(width, height)), "--max_resolution", str(max(width, height)),
         "--batch_size", str(config.BATCH_FRAMES), "--uniform_batch_size",
         "--chunk_size", str(config.CHUNK_FRAMES), "--temporal_overlap", str(config.TEMPORAL_OVERLAP),
@@ -32,12 +32,12 @@ def arguments(source, weights, target, width, height):
     ]
 
 
-def render(weights, source, output, runner_cache=None):
+def render(weights, source, output, runner_cache=None, dit=config.DIT):
     cli = check_runtime()
     import torch
     if runner_cache is None:
         runner_cache = {}
-    for filename, _, size, _ in config.WEIGHTS:
+    for filename, _, size, _ in config.weights_for(dit):
         path = Path(weights) / filename
         if not path.is_file() or path.stat().st_size != size:
             raise RuntimeError(f"Missing or incomplete SeedVR2 weight: {filename}")
@@ -65,7 +65,7 @@ def render(weights, source, output, runner_cache=None):
 
     original_argv, original_save = sys.argv, cli.save_frames_to_video
     try:
-        sys.argv = ["inference_cli.py", *arguments(source, weights, target, output.width, output.height)]
+        sys.argv = ["inference_cli.py", *arguments(source, weights, target, output.width, output.height, dit)]
         args = cli.parse_arguments()
         cli.save_frames_to_video = save_frames
         print("\nscalerina_stage=processing", flush=True)

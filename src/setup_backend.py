@@ -29,7 +29,7 @@ from workflows import (ANISD_MODEL, CLEARREALITY_MODEL,
                        NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL, PULSE_FAST_MODEL,
                        PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL, REMASTER_DRUNET_MODEL,
                        RGB_MAX_DENOISE_MODEL, SPANKENDATA_MODEL)
-from video_diffusion_config import FASTVR_FILES, RECAVSR, SEEDVR2, VIDEO_MODELS, video_model_paths, video_worker_command
+from video_diffusion_config import FASTVR_FILES, RECAVSR, SEEDVR2_METHODS, VIDEO_MODELS, seedvr2_dit, video_model_paths, video_worker_command
 
 DOWNLOADS = APP_DIR / "downloads"
 NVENC_ARCHIVE = "NVEncC_9.41_x64.7z"
@@ -557,9 +557,9 @@ def install_seedvr2_sources(source, cancel, update):
         raise JobError("SeedVR2 source archive is incomplete.")
 
 
-def missing_seedvr2_weights(weights):
+def missing_seedvr2_weights(weights, method):
     return tuple((weights / filename, remote, size, digest)
-                 for filename, remote, size, digest in seedvr2_setup.WEIGHTS
+                 for filename, remote, size, digest in seedvr2_setup.weights_for(seedvr2_dit(method))
                  if not valid_size(weights / filename, size))
 
 
@@ -579,11 +579,11 @@ def install_video_model(method, cancel, update):
             shutil.rmtree(runtime)
         runtime.mkdir(parents=True)
         try:
-            packages = config.requirements if method in (RECAVSR, SEEDVR2) else ("huggingface_hub", *config.requirements)
+            packages = config.requirements if (method == RECAVSR or method in SEEDVR2_METHODS) else ("huggingface_hub", *config.requirements)
             install_model_packages(environment, packages, name, cancel, update)
             if method == RECAVSR:
                 install_recavsr_sources(source, cancel, update)
-            elif method == SEEDVR2:
+            elif method in SEEDVR2_METHODS:
                 install_seedvr2_sources(source, cancel, update)
                 update(None, None, f"{name} · Laufzeit wird geprüft …")
                 capture(video_worker_command(APP_DIR, ROOT, method, "check-import"), cancel)
@@ -613,9 +613,9 @@ def install_video_model(method, cancel, update):
             capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
             for destination, remote, size, digest in files:
                 download(f"https://huggingface.co/{remote}", destination, digest, cancel, update, size)
-    elif method == SEEDVR2:
+    elif method in SEEDVR2_METHODS:
         capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
-        for destination, remote, size, digest in missing_seedvr2_weights(weights):
+        for destination, remote, size, digest in missing_seedvr2_weights(weights, method):
             download(f"https://huggingface.co/{remote}", destination, digest, cancel, update, size)
     elif any(not (weights / name).is_file() for name in config.files):
         fetch_video_weights(method, name, weights, cancel, update)
@@ -632,8 +632,8 @@ def pending_downloads(methods, flash_files):
             name = METHODS[method].name
             if not model_environment_ready(runtime / "python", shared_python(APP_DIR)):
                 yield f"{name} · Python-Pakete und Modellcode", None
-            if method in (RECAVSR, SEEDVR2):
-                files = missing_recavsr_weights(weights) if method == RECAVSR else missing_seedvr2_weights(weights)
+            if (method == RECAVSR or method in SEEDVR2_METHODS):
+                files = missing_recavsr_weights(weights) if method == RECAVSR else missing_seedvr2_weights(weights, method)
                 if files:
                     yield f"{name} · Modellgewichte", sum(size for _, _, size, _ in files)
             else:

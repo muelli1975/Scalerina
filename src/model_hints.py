@@ -2,7 +2,7 @@
 import tkinter as tk
 
 from workflows import LANCZOS
-from video_diffusion_config import RECAVSR, SEEDVR2
+from video_diffusion_config import RECAVSR, SEEDVR2, SEEDVR2_Q4
 
 # Keep descriptions for shared models identical in both portable apps.
 DESCRIPTIONS = {
@@ -21,6 +21,9 @@ DESCRIPTIONS = {
     SEEDVR2: (
         "Experimentelle generative Videorestaurierung mit zeitlichem Kontext und 8-Bit-Gewichten (Q8_0). Benötigt eine BF16-fähige NVIDIA-GPU. Rund 4,2 GB Modellgewichte werden beim ersten Einsatz geladen. Zunächst einen kurzen Ausschnitt testen.",
         "Experimental temporal video restoration with 8-bit Q8_0 weights. Requires a BF16-capable NVIDIA GPU. Downloads about 4.2 GB of model weights on first use. Start with a short clip."),
+    SEEDVR2_Q4: (
+        "Experimentelle 4-Bit-Variante (Q4_K_M) für den Vergleich mit Q8_0. Benötigt weniger Gewichtsspeicher; Qualität und Geschwindigkeit bitte vergleichen. Rund 2,5 GB Modellgewichte einschließlich gemeinsamem VAE.",
+        "Experimental 4-bit variant (Q4_K_M) for comparison with Q8_0. Uses less weight memory; compare quality and speed. About 2.5 GB of model weights including the shared VAE."),
     RECAVSR: (
         "Für weitgehend saubere Videos. Bei starkem Rauschen oder Kompressionsblöcken können störende Muster entstehen. Benötigt eine NVIDIA-GPU ab der RTX-30-Serie. Beim ersten Einsatz lädt Scalerina die Laufzeit und rund 6,5 GB Modellgewichte.",
         "For fairly clean footage. Heavy noise or compression blocks can produce distracting patterns. Requires an NVIDIA RTX 30-series GPU or newer. Scalerina downloads the runtime and about 6.5 GB of weights on first use."),

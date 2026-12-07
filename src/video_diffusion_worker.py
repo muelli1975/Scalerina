@@ -83,7 +83,7 @@ class StreamingVideoWriter:
                 self.target.unlink(missing_ok=True)
 
 
-def render_seedvr2(args, runner_cache):
+def render_seedvr2(args, runner_cache, dit):
     from seedvr2_inference import render
     weights, source, folder, input_width, input_height, width, height, ffmpeg, fps, quality, skip_context, *extra = args
     os.environ["IMAGEIO_FFMPEG_EXE"] = ffmpeg
@@ -91,21 +91,21 @@ def render_seedvr2(args, runner_cache):
     writer = StreamingVideoWriter(Path(folder) / Path(source).name, None, None,
         ffmpeg=ffmpeg, fps=fps, width=int(width), height=int(height), quality=quality, skip_context=int(skip_context))
     print("\nscalerina_stage=loading" if not runner_cache else "\nscalerina_stage=processing", flush=True)
-    render(Path(weights), source, writer, runner_cache=runner_cache)
+    render(Path(weights), source, writer, runner_cache=runner_cache, dit=dit)
     return writer.frame_count
 
 
 def main():
     command, method, repository, *args = sys.argv[1:]
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from video_diffusion_config import RECAVSR, SEEDVR2, VIDEO_MODELS
+    from video_diffusion_config import RECAVSR, SEEDVR2_METHODS, VIDEO_MODELS, seedvr2_dit
     if method not in VIDEO_MODELS:
         raise ValueError(f"Unknown video model: {method}")
     sys.path.insert(0, repository)
-    if command == "serve" and method == SEEDVR2:
+    if command == "serve" and method in SEEDVR2_METHODS:
         from worker_session import serve_requests
         runner_cache = {}
-        serve_requests(lambda payload: render_seedvr2(payload["args"], runner_cache))
+        serve_requests(lambda payload: render_seedvr2(payload["args"], runner_cache, seedvr2_dit(method)))
         return
     if command == "download":
         from huggingface_hub import hf_hub_download
@@ -125,7 +125,7 @@ def main():
                             token=False, tqdm_class=DownloadProgress)
         return
 
-    if command == "check-import" and method == SEEDVR2:
+    if command == "check-import" and method in SEEDVR2_METHODS:
         from seedvr2_inference import check_runtime
         check_runtime(require_cuda=False)
         return
@@ -135,7 +135,7 @@ def main():
 
         if method == RECAVSR:
             import_module("recavsr_inference").check_runtime(Path(repository))
-        elif method == SEEDVR2:
+        elif method in SEEDVR2_METHODS:
             import_module("seedvr2_inference").check_runtime()
         else:
             import_module("fastvr.inference.runner")
@@ -156,8 +156,8 @@ def main():
         render(Path(repository), Path(weights), source, int(count), writer, cuts)
         return
 
-    if method == SEEDVR2:
-        render_seedvr2(args, {})
+    if method in SEEDVR2_METHODS:
+        render_seedvr2(args, {}, seedvr2_dit(method))
         return
 
     import torch

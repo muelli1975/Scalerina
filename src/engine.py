@@ -25,7 +25,7 @@ from export_control import ExportControl, paused_time, stop_process, track_proce
 from worker_session import WorkerSession
 from framing import FrameGeometry, frame_geometry
 import seedvr2_setup
-from video_diffusion_config import RECAVSR, SEEDVR2, VIDEO_MODELS, video_model_paths, video_worker_command
+from video_diffusion_config import RECAVSR, SEEDVR2_METHODS, VIDEO_MODELS, video_model_paths, video_worker_command
 
 ROOT = Path(__file__).resolve().parent
 APP_DIR = ROOT.parent if ROOT.name == "_internal" else ROOT
@@ -760,7 +760,7 @@ def export_video_model(source, video, start, duration, size, target, work, cance
                 written = int(match[1])
                 report(written)
 
-        session = active_worker.get() if method == SEEDVR2 else None
+        session = active_worker.get() if method in SEEDVR2_METHODS else None
         if session is None:
             output = run_logged_process(args, cancel, folder / "model.log", on_line)
             LOG.info("%s", output.decode("utf-8", "replace").strip())
@@ -1203,7 +1203,7 @@ def render_nvenc_recording(source, video, start, duration, size, target, work, c
 
 def render_checked_parts(source, video, start, duration, size, target, work, cancel, update,
                          method, quality, passes, device, checkpoint):
-    if (device == CPU_DEVICE and method in NVENC_ONNX_MODELS) or method == SEEDVR2:
+    if (device == CPU_DEVICE and method in NVENC_ONNX_MODELS) or method in SEEDVR2_METHODS:
         with WorkerSession(work, cancel, check_cancel, track_process, stop_process, NO_WINDOW) as session:
             token = active_worker.set(session)
             try:
@@ -1219,8 +1219,8 @@ def _render_checked_parts(source, video, start, duration, size, target, work, ca
                           method, quality, passes, device, checkpoint):
     checkpoint.mkdir(parents=True, exist_ok=True)
     manifest = checkpoint / "parts.json"
-    part_frames = seedvr2_setup.PART_FRAMES if method == SEEDVR2 else PART_FRAMES
-    context_frames = seedvr2_setup.CONTEXT_FRAMES if method == SEEDVR2 else CONTEXT_FRAMES
+    part_frames = seedvr2_setup.PART_FRAMES if method in SEEDVR2_METHODS else PART_FRAMES
+    context_frames = seedvr2_setup.CONTEXT_FRAMES if method in SEEDVR2_METHODS else CONTEXT_FRAMES
     stat = source.stat()
     identity = [1, str(source.resolve()), stat.st_size, stat.st_mtime_ns, start, duration, video.fps_arg,
                 repr(video.geometry), list(size), method, quality, passes, device, part_frames, context_frames]
