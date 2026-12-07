@@ -22,7 +22,8 @@ from workflows import (CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE,
                        NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, RELATIVE_TARGETS, model_name)
 from export_control import ExportControl, paused_time, stop_process, track_process
 from framing import FrameGeometry, frame_geometry
-from video_diffusion_config import RECAVSR, VIDEO_MODELS, video_model_paths, video_worker_command
+import seedvr2_setup
+from video_diffusion_config import RECAVSR, SEEDVR2, VIDEO_MODELS, video_model_paths, video_worker_command
 
 ROOT = Path(__file__).resolve().parent
 APP_DIR = ROOT.parent if ROOT.name == "_internal" else ROOT
@@ -1175,9 +1176,11 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
                          method, quality, passes, device, checkpoint):
     checkpoint.mkdir(parents=True, exist_ok=True)
     manifest = checkpoint / "parts.json"
+    part_frames = seedvr2_setup.PART_FRAMES if method == SEEDVR2 else PART_FRAMES
+    context_frames = seedvr2_setup.CONTEXT_FRAMES if method == SEEDVR2 else CONTEXT_FRAMES
     stat = source.stat()
     identity = [1, str(source.resolve()), stat.st_size, stat.st_mtime_ns, start, duration, video.fps_arg,
-                repr(video.geometry), list(size), method, quality, passes, device, PART_FRAMES, CONTEXT_FRAMES]
+                repr(video.geometry), list(size), method, quality, passes, device, part_frames, context_frames]
     if manifest.is_file():
         state = json.loads(manifest.read_text(encoding="utf-8"))
         if state["source"] != identity:
@@ -1202,9 +1205,9 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
     previous_seconds = 0.0
     processed_seconds = 0.0
     concat = []
-    for index, first in enumerate(range(0, total, PART_FRAMES)):
+    for index, first in enumerate(range(0, total, part_frames)):
         check_cancel(cancel)
-        stop = min(total, first + PART_FRAMES)
+        stop = min(total, first + part_frames)
         name = f"part-{index:08d}.mp4"
         part = checkpoint / name
         saved = parts[index] if index < len(parts) else None
@@ -1213,7 +1216,7 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
             processed_seconds += saved["seconds"]
         else:
             started = export_time()
-            warmup = min(first, CONTEXT_FRAMES) if temporal else 0
+            warmup = min(first, context_frames) if temporal else 0
             window = FrameWindow(start, first - warmup, stop, warmup)
             section = replace(video, window=window)
             visible = first

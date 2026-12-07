@@ -14,7 +14,7 @@ import export_control
 import recavsr_inference
 import recavsr_setup
 import setup_backend
-from video_diffusion_config import RECAVSR
+from video_diffusion_config import RECAVSR, SEEDVR2
 from cuda_runtime import model_python, shared_python
 from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, Method, methods_for_device
 
@@ -147,10 +147,11 @@ def verify_recavsr_scene_reset():
 def main():
     verify_worker_shutdown_waits_for_inherited_handles()
     cancel = Event()
-    methods = ("fastvr", RECAVSR)
+    methods = ("fastvr", RECAVSR, SEEDVR2)
     # Allow the same export smoke test to run with system FFmpeg on Linux.
     METHODS.setdefault("fastvr", Method("FastVR", "FastVR", 4))
     METHODS.setdefault(RECAVSR, Method("ReCaVSR INT8", "ReCaVSR-INT8", 4))
+    METHODS.setdefault(SEEDVR2, Method("SeedVR2 3B Q8", "SeedVR2-3B-Q8", 4))
     assert set(methods) <= set(methods_for_device(GPU_DEVICE))
     assert not set(methods).intersection(methods_for_device(CPU_DEVICE))
     assert "swiftvr" not in METHODS and "swiftvr" not in setup_backend.VIDEO_MODELS
@@ -288,14 +289,16 @@ assert not list(output.parent.rglob('*.png'))
 
         # Exercise overlap removal on both worker routes using the real encoder.
         with (patch.object(engine, "video_worker_command", side_effect=mock_worker),
-              patch.object(engine, "PART_FRAMES", 7), patch.object(engine, "CONTEXT_FRAMES", 3)):
+              patch.object(engine, "PART_FRAMES", 7), patch.object(engine, "CONTEXT_FRAMES", 3),
+              patch.object(engine.seedvr2_setup, "PART_FRAMES", 7),
+              patch.object(engine.seedvr2_setup, "CONTEXT_FRAMES", 3)):
             for method in methods:
                 checked = []
                 engine.run_job(source, work / "parts-output", (method,), "2×", .2, .48, cancel, lambda *event: None,
                                lambda name: None, checked.append, checkpoint=work / method)
                 assert checked[0].output, checked[0].error
                 assert engine.probe(checked[0].output, cancel, count=True)[1] == 12
-    print("FastVR and ReCaVSR setup and streaming exports verified with simulated inference.")
+    print("FastVR, ReCaVSR and SeedVR2 setup and streaming exports verified with simulated inference.")
 
 
 if __name__ == "__main__":
