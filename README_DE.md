@@ -1,6 +1,6 @@
-# Scalerina 1.0
+# Scalerina 1.1 (Test)
 
-[English](README.md) · [Scalerina 1.0 herunterladen](https://github.com/muelli1975/Scalerina/releases/tag/v1.0) · [Bedienungsanleitung](docs/portable/README_DE.md)
+[English](README.md) · [Stabile Scalerina 1.0 herunterladen](https://github.com/muelli1975/Scalerina/releases/tag/v1.0) · [Bedienungsanleitung](docs/portable/README_DE.md)
 
 Scalerina vergrößert Videos lokal und exportiert progressives SDR-Material als H.264-MP4. Verarbeite eine Datei oder einen Videoordner und wähle Modell, Zielgröße und Seitenverhältnis. Für Einzelvideos stehen eine Beschnittvorschau und kurze Testexporte zur Verfügung.
 
@@ -14,7 +14,7 @@ Scalerina vergrößert Videos lokal und exportiert progressives SDR-Material als
 
 Auf der **CPU** stehen 18 mitgelieferte ONNX-Modelle zur Verfügung, darunter zwei zur Bereinigung bei Originalgröße. Dazu kommt die Lanczos-Skalierung. Der CPU-Export funktioniert offline und verwendet x264.
 
-Mit **NVIDIA unter Windows** laufen dieselben ONNX-Modelle mit TensorRT und kodieren über NVEncC. **FastVR, FlashVSR+ Turbo und ReCaVSR INT8** sind zusätzliche Videomodelle für CUDA. Diese CUDA-Modelle kodieren das fertige Video mit x264. Scalerina lädt ihre Laufzeiten und Gewichte beim ersten Einsatz. Die drei Modelle brauchen einen CUDA-13.2-fähigen Treiber. FlashVSR+ Turbo setzt BF16-Unterstützung voraus, ReCaVSR INT8 eine GPU ab der RTX-30-Serie.
+Mit **NVIDIA unter Windows** laufen dieselben ONNX-Modelle mit TensorRT und kodieren über NVEncC. **FastVR, FlashVSR+ Turbo, ReCaVSR INT8 und SeedVR2 3B Q8 (experimentell)** sind zusätzliche Videomodelle für CUDA. Diese CUDA-Modelle kodieren das fertige Video mit x264. Scalerina lädt ihre Laufzeiten und Gewichte beim ersten Einsatz. Die Modelle brauchen einen CUDA-13.2-fähigen Treiber. FlashVSR+ Turbo und SeedVR2 setzen BF16-Unterstützung voraus, ReCaVSR INT8 eine GPU ab der RTX-30-Serie.
 
 Bild und Ton werden lokal verarbeitet.
 

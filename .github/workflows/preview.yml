@@ -1,5 +1,8 @@
 name: Verified portable packages
 on:
+  push:
+    branches: ['feature/seedvr2-3b']
+    paths: ['.github/workflows/preview.yml']
   workflow_dispatch:
     inputs:
       platform:
@@ -11,10 +14,10 @@ permissions:
   contents: read
 jobs:
   windows:
-    if: inputs.platform == 'all' || inputs.platform == 'windows'
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'windows'
     uses: ./.github/workflows/portable-windows.yml
   unix:
-    if: inputs.platform != 'windows'
+    if: github.event_name == 'push' || inputs.platform != 'windows'
     uses: ./.github/workflows/unix-preview.yml
     with:
-      platform: ${{ inputs.platform == 'all' && 'both' || inputs.platform }}
+      platform: ${{ (github.event_name == 'push' || inputs.platform == 'all') && 'both' || inputs.platform }}

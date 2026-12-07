@@ -1,0 +1,12 @@
+SeedVR2 (ByteDance Seed), standalone implementation numz / AInVFX,
+Q8_0 GGUF conversion cmeka. Apache License 2.0.
+
+Original project: https://github.com/ByteDance-Seed/SeedVR
+Runtime source: https://github.com/numz/ComfyUI-SeedVR2_VideoUpscaler/tree/f7362118d67db1045f4374428a0f5c814c7d0b7a
+Q8_0 model: https://huggingface.co/AInVFX/SeedVR2_comfyUI/tree/6976119d8d33fd832a2655d214280922c97d0fc5
+VAE: https://huggingface.co/numz/SeedVR2_comfyUI/tree/0de17b6c1cf41a234f525775f77df24b992c4246
+
+The runtime and model files are optional downloads; their source license
+is retained with the installed runtime. The portable app includes a
+Scalerina adapter only; upstream source and weights are not bundled.
+https://www.apache.org/licenses/LICENSE-2.0

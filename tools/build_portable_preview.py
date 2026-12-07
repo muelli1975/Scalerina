@@ -298,6 +298,8 @@ finally:
                     str(internal)], cwd=application, check=True)
     subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_flashvsr_runtime.py"),
                     str(internal)], cwd=application, check=True)
+    subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_seedvr2_runtime.py"),
+                    str(internal)], cwd=application, check=True)
 
 
 def main():

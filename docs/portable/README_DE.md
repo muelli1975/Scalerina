@@ -1,4 +1,4 @@
-# Scalerina 1.0
+# Scalerina 1.1 (Test)
 
 [English](README_EN.md)
 
@@ -34,7 +34,7 @@ Wenn du Scalerina während der Pause schließt, kannst du den Auftrag speichern.
 
 Bei TensorRT läuft NVEncC pro Video durch und schreibt eine temporäre MP4 im Ausgabeordner. Nach dem Neustart setzt Scalerina hinter dem letzten vollständig geschriebenen MP4-Fragment fort. Andere Verfahren sichern jeweils bis zu 240 fertige Ausgabebilder als Abschnitt. Beim Abschluss entfernt Scalerina den Auftragsstand und die Zwischendateien.
 
-Die generativen Verfahren laden das Modell für jeden Abschnitt und verarbeiten bis zu 16 vorherige Bilder als Kontext. Im fertigen Video erscheint jedes Ausgabebild einmal. Abschnittsgrenzen können das Ergebnis gegenüber einem einzigen durchgehenden Modelllauf verändern.
+Die generativen Verfahren laden das Modell für jeden Abschnitt und verarbeiten bis zu 16 vorherige Bilder als Kontext. SeedVR2 sichert Abschnitte von bis zu 33 Bildern und verwendet bis zu vier vorherige Bilder als Kontext. Im fertigen Video erscheint jedes Ausgabebild einmal. Abschnittsgrenzen können das Ergebnis gegenüber einem einzigen durchgehenden Modelllauf verändern.
 
 ## Einen Ordner verarbeiten
 
@@ -50,7 +50,7 @@ Unter Windows ist beim ersten Start NVIDIA vorausgewählt. Beim ersten NVIDIA-Ex
 
 [Quellen und Lizenzhinweise](licenses/)
 
-FastVR, FlashVSR+ Turbo und ReCaVSR INT8 teilen sich PyTorch mit CUDA 13.2. Scalerina lädt diese Basis einmal und installiert anschließend die Zusatzpakete für das gewählte Modell. Du brauchst einen NVIDIA-Treiber, der CUDA 13.2 unterstützt.
+FastVR, FlashVSR+ Turbo, ReCaVSR INT8 und SeedVR2 3B Q8 teilen sich PyTorch mit CUDA 13.2. Scalerina lädt diese Basis einmal und installiert anschließend die Zusatzpakete für das gewählte Modell. Du brauchst einen NVIDIA-Treiber, der CUDA 13.2 unterstützt.
 
 ## FlashVSR+ Turbo unter Windows
 
@@ -70,3 +70,7 @@ Das Modell verarbeitet das Video mit dem FlashDecoder blockweise in der gewählt
 
 [ReCaVSR-Quellcode und Modellgewichte](https://github.com/kopperx/ReCaVSR) · [INT8-Laufzeit und Lizenzhinweise](https://github.com/AmesianX/comfyui-recavsr)
 
+
+## SeedVR2 3B Q8 unter Windows (Test)
+
+**SeedVR2 3B Q8** ist ein experimentelles generatives Videomodell für eine BF16-fähige NVIDIA-GPU. Es verwendet 8-Bit-Q8_0-GGUF-Gewichte und den Standalone-Inferenzpfad ohne separate ComfyUI-Anwendung. Beim ersten Einsatz fragt Scalerina vor dem Download der Laufzeit und rund 4,2 GB Modellgewichte nach. Das Modell verarbeitet mehrere Bilder gemeinsam mit zeitlichem Kontext. Teste zunächst einen kurzen Ausschnitt und eine kleine Zielauflösung. Qualität, Laufzeit und Grafikspeicherbedarf müssen noch auf einer echten GPU geprüft werden.

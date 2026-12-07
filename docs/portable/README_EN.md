@@ -1,4 +1,4 @@
-# Scalerina 1.0
+# Scalerina 1.1 (Test)
 
 [Deutsch](README_DE.md)
 
@@ -34,7 +34,7 @@ If you close Scalerina while paused, you can save the export. Select **Resume** 
 
 For TensorRT, NVEncC runs continuously for each video and writes a temporary MP4 in the output folder. After restarting, Scalerina resumes after the last complete MP4 fragment. Other methods save sections of up to 240 completed output frames. Scalerina removes the saved export and its temporary files on completion.
 
-Generative methods reload the model per section and use up to 16 preceding frames for context. Each output frame is included once. Section boundaries may affect the result compared with a single continuous model run.
+Generative methods reload the model per section and use up to 16 preceding frames for context. SeedVR2 saves sections of up to 33 frames, using up to four preceding frames for context. Each output frame is included once. Section boundaries may affect the result compared with a single continuous model run.
 
 ## Processing a folder
 
@@ -50,7 +50,7 @@ On Windows, NVIDIA is selected on first launch. For the first NVIDIA export usin
 
 [Third-party sources and licenses](licenses/)
 
-FastVR, FlashVSR+ Turbo and ReCaVSR INT8 share PyTorch with CUDA 13.2. Scalerina downloads the shared runtime once, then installs the additional packages for the selected model. You need an NVIDIA driver that supports CUDA 13.2.
+FastVR, FlashVSR+ Turbo, ReCaVSR INT8 and SeedVR2 3B Q8 share PyTorch with CUDA 13.2. Scalerina downloads the shared runtime once, then installs the additional packages for the selected model. You need an NVIDIA driver that supports CUDA 13.2.
 
 ## FlashVSR+ Turbo on Windows
 
@@ -70,3 +70,7 @@ ReCaVSR processes the video in blocks at the selected output size and uses the F
 
 [ReCaVSR source and weights](https://github.com/kopperx/ReCaVSR) · [INT8 runtime and license notices](https://github.com/AmesianX/comfyui-recavsr)
 
+
+## SeedVR2 3B Q8 on Windows (preview)
+
+**SeedVR2 3B Q8** is an experimental generative video model for BF16-capable NVIDIA GPUs. It uses 8-bit Q8_0 GGUF weights and the standalone inference path without a separate ComfyUI application. Scalerina asks before downloading the runtime and about 4.2 GB of model weights. Multiple frames are processed together with temporal context. Start with a short clip and a small target size. Quality, speed and VRAM use still need verification on a real GPU.
