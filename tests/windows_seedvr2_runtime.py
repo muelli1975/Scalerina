@@ -13,10 +13,11 @@ internal = Path(sys.argv[1])
 sys.path.insert(0, str(internal))
 import setup_backend
 import seedvr2_setup
-from video_diffusion_config import SEEDVR2, video_model_paths, video_worker_command
+from video_diffusion_config import SEEDVR2, SEEDVR2_Q4, video_model_paths, video_worker_command
 from cuda_runtime import model_python, shared_python
 
 runtime, source, weights = video_model_paths(internal.parent, SEEDVR2)
+assert video_model_paths(internal.parent, SEEDVR2_Q4) == (runtime, source, weights)
 assert not runtime.exists()
 assert setup_backend.shared_runtime_ready()
 runtime.mkdir(parents=True)
@@ -48,11 +49,12 @@ output = StreamingVideoWriter(target, 25, None, ffmpeg=sys.argv[5], fps="25/1",
                               width=64, height=48, quality="18", skip_context=1)
 
 def fake_process(input_path, args, device_list, output_path, runner_cache):
-    assert args.dit_model == config.DIT and args.batch_size == 5
+    assert args.dit_model in (config.DIT, config.DIT_Q4) and args.batch_size == 5
     assert args.temporal_overlap == 2 and args.chunk_size == 9
     assert args.resolution == 48 and args.max_resolution == 64
     assert args.cache_dit and args.cache_vae and args.uniform_batch_size
-    assert device_list == ["0"] and runner_cache == {}
+    assert device_list == ["0"]
+    seen.append((args.dit_model, runner_cache))
     frames = torch.zeros((3, 48, 64, 3))
     frames[0, :, :, 1] = 1.0  # warmup frame: must not be encoded
     frames[1, :, :, 0] = 1.0
@@ -62,10 +64,18 @@ def fake_process(input_path, args, device_list, output_path, runner_cache):
     writer.release()
     return 3
 
-with (patch.object(config, "WEIGHTS", ((tiny.name, "", 4, ""),)),
+seen = []
+cache = {}
+with (patch.object(config, "weights_for", return_value=((tiny.name, "", 4, ""),)),
       patch.object(adapter, "check_runtime", return_value=cli),
       patch.object(cli, "process_single_file", side_effect=fake_process)):
-    adapter.render(root, source, output)
+    adapter.render(root, source, output, runner_cache=cache)
+    second = StreamingVideoWriter(root / "encoded-q4.mp4", 25, None, ffmpeg=sys.argv[5], fps="25/1",
+                                  width=64, height=48, quality="18", skip_context=1)
+    adapter.render(root, source, second, runner_cache={}, dit=config.DIT_Q4)
+assert [name for name, _ in seen] == [config.DIT, config.DIT_Q4]
+assert seen[0][1] is cache
+assert second.frame_count == 3
 assert output.frame_count == 3 and target.is_file()
 import subprocess
 raw = subprocess.check_output([sys.argv[5], "-v", "error", "-i", str(target),

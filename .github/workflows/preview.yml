@@ -1,4 +1,5 @@
 name: Verified portable packages
+# Test candidate: persistent workers and Q4/Q8 comparison
 on:
   push:
     branches: ['feature/seedvr2-3b']

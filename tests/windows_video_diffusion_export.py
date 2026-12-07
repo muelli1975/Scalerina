@@ -14,7 +14,7 @@ import export_control
 import recavsr_inference
 import recavsr_setup
 import setup_backend
-from video_diffusion_config import RECAVSR, SEEDVR2
+from video_diffusion_config import RECAVSR, SEEDVR2, SEEDVR2_Q4
 from cuda_runtime import model_python, shared_python
 from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, Method, methods_for_device
 
@@ -147,11 +147,12 @@ def verify_recavsr_scene_reset():
 def main():
     verify_worker_shutdown_waits_for_inherited_handles()
     cancel = Event()
-    methods = ("fastvr", RECAVSR, SEEDVR2)
+    methods = ("fastvr", RECAVSR, SEEDVR2, SEEDVR2_Q4)
     # Allow the same export smoke test to run with system FFmpeg on Linux.
     METHODS.setdefault("fastvr", Method("FastVR", "FastVR", 4))
     METHODS.setdefault(RECAVSR, Method("ReCaVSR INT8", "ReCaVSR-INT8", 4))
-    METHODS.setdefault(SEEDVR2, Method("SeedVR2 3B Q8", "SeedVR2-3B-Q8", 4))
+    METHODS.setdefault(SEEDVR2, Method("SeedVR2 3B Q8_0", "SeedVR2-3B-Q8", 4))
+    METHODS.setdefault(SEEDVR2_Q4, Method("SeedVR2 3B Q4_K_M", "SeedVR2-3B-Q4", 4))
     assert set(methods) <= set(methods_for_device(GPU_DEVICE))
     assert not set(methods).intersection(methods_for_device(CPU_DEVICE))
     assert "swiftvr" not in METHODS and "swiftvr" not in setup_backend.VIDEO_MODELS
@@ -219,7 +220,7 @@ def main():
     def mock_worker(app, root, method, command, weights=None, prepped=None,
                     output=None, input_width=None, input_height=None, width=None, height=None, ffmpeg=None, fps=None, quality=None, skip_context=None, *extra):
         if command == "serve":
-            assert method == SEEDVR2
+            assert method in (SEEDVR2, SEEDVR2_Q4)
             return [sys.executable, "-u", "-X", "utf8", "-c", """
 import subprocess, sys
 from pathlib import Path

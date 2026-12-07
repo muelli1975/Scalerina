@@ -34,7 +34,7 @@ If you close Scalerina while paused, you can save the export. Select **Resume** 
 
 For TensorRT, NVEncC runs continuously for each video and writes a temporary MP4 in the output folder. After restarting, Scalerina resumes after the last complete MP4 fragment. Other methods save sections of up to 240 completed output frames. Scalerina removes the saved export and its temporary files on completion.
 
-Generative methods reload the model per section and use up to 16 preceding frames for context. SeedVR2 saves sections of up to 33 frames, using up to four preceding frames for context. Each output frame is included once. Section boundaries may affect the result compared with a single continuous model run.
+CPU ONNX and SeedVR2 keep their model worker alive across sections during an export. Other generative methods reload per section and use up to 16 preceding frames for context. SeedVR2 saves sections of up to 33 frames, using up to four preceding frames for context. Restarting Scalerina reloads the model and resumes from the last verified section; model RAM/VRAM is not saved to disk. Each output frame is included once. Section boundaries may affect the result compared with a single continuous model run.
 
 ## Processing a folder
 
@@ -71,6 +71,6 @@ ReCaVSR processes the video in blocks at the selected output size and uses the F
 [ReCaVSR source and weights](https://github.com/kopperx/ReCaVSR) · [INT8 runtime and license notices](https://github.com/AmesianX/comfyui-recavsr)
 
 
-## SeedVR2 3B Q8 on Windows (preview)
+## SeedVR2 3B on Windows (preview)
 
-**SeedVR2 3B Q8** is an experimental generative video model for BF16-capable NVIDIA GPUs. It uses 8-bit Q8_0 GGUF weights and the standalone inference path without a separate ComfyUI application. Scalerina asks before downloading the runtime and about 4.2 GB of model weights. Multiple frames are processed together with temporal context. Start with a short clip and a small target size. Quality, speed and VRAM use still need verification on a real GPU.
+**SeedVR2 3B Q8_0** and **SeedVR2 3B Q4_K_M** are experimental generative video models for BF16-capable NVIDIA GPUs. They use 8-bit or 4-bit GGUF weights and the standalone inference path without a separate ComfyUI application. Scalerina asks before downloading the runtime and about 4.2 GB (Q8_0) or 2.5 GB (Q4_K_M) of model weights, including the shared VAE. Multiple frames are processed together with temporal context. Start with a short clip and a small target size. Quality, speed and VRAM use still need verification on a real GPU.
