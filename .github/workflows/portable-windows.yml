@@ -25,7 +25,7 @@ on:
 jobs:
   portable-preview:
     permissions:
-      contents: write
+      contents: read
     runs-on: windows-2025
     timeout-minutes: 55
     steps:
@@ -46,7 +46,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Path build/preview-inputs -Force | Out-Null
-          Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.7z' -OutFile build/preview-inputs/ffmpeg.7z
+          Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.7z' -OutFile build/preview-inputs/ffmpeg.7z
       - name: Build the ZIP and test the extracted copy
         run: |
           python -m pip install PyInstaller==6.22.2 Pillow==13.0.0 customtkinter==5.2.2 darkdetect==0.8.0 packaging==26.0 truststore==0.10.5 psutil==7.2.2
@@ -85,7 +85,7 @@ jobs:
           gh release create $tag $archive.FullName --repo $env:GITHUB_REPOSITORY --draft --prerelease --target $env:GITHUB_SHA --title $title --notes $notes
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v7
-        if: inputs.release_tag == '' && github.ref_name != 'codex/scalerina-cuda13-test'
+        if: inputs.release_tag == '' && github.ref_name != 'codex/scalerina-cuda13-test' && github.ref_name != 'codex/test-ffmpeg-9.1'
         with:
           path: dist/Scalerina_*_Windows_x64*.zip
           archive: false

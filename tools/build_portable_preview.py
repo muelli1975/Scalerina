@@ -63,11 +63,11 @@ def sha256(path):
 
 def bundle_ffmpeg(application):
     archive = INPUTS / "ffmpeg.7z"
-    if sha256(archive) != "4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077":
+    if sha256(archive) != "835b9a733445ba7a56a37a26cf7bde84e2f3ce7da2a8ec984276bb2abb1b922c":
         raise ValueError("Unexpected SHA-256 for the FFmpeg archive")
     target = application / "tools"
     target.mkdir(exist_ok=True)
-    member = "ffmpeg-9.0.2-essentials_build/bin/"
+    member = "ffmpeg-9.1-essentials_build/bin/"
     names = ("ffmpeg.exe", "ffprobe.exe")
     with TemporaryDirectory(dir=ROOT / "build") as folder:
         subprocess.run([tar_command(), "-xf", str(archive), "-C", folder,

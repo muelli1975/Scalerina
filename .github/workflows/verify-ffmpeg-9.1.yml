@@ -1,0 +1,16 @@
+name: Check FFmpeg 9.1 with the Scalerina 1.0 package tests
+on:
+  push:
+    branches: ['codex/test-ffmpeg-9.1']
+    paths:
+      - '.github/workflows/verify-ffmpeg-9.1.yml'
+      - '.github/workflows/portable-windows.yml'
+      - '.github/workflows/unix-preview.yml'
+      - 'tools/build_portable_preview.py'
+permissions:
+  contents: read
+jobs:
+  windows:
+    uses: ./.github/workflows/portable-windows.yml
+  unix:
+    uses: ./.github/workflows/unix-preview.yml

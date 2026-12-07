@@ -29,12 +29,12 @@ jobs:
         id: media
         with:
           path: build/native-media
-          key: scalerina-${{ runner.os }}-${{ runner.arch }}-ffmpeg-946fcce-x264-c24e06c-${{ hashFiles('tools/build_native_media.sh') }}
+          key: scalerina-${{ runner.os }}-${{ runner.arch }}-ffmpeg-74e4393-x264-c24e06c-${{ hashFiles('tools/build_native_media.sh') }}
       - if: steps.media.outputs.cache-hit != 'true'
         uses: actions/checkout@v6
         with:
           repository: FFmpeg/FFmpeg
-          ref: 946fcce07b6dcd0331c8cc609192aeff5e1924f8
+          ref: 74e4393595cf2b5857f0da925c4e0dd74ea306e5
           path: build/ffmpeg
           persist-credentials: false
       - if: steps.media.outputs.cache-hit != 'true'
@@ -79,7 +79,7 @@ jobs:
         shell: bash
         run: python3 tools/upload_release_package.py "$RELEASE_TAG" dist/Scalerina_*
       - uses: actions/upload-artifact@v7
-        if: inputs.release_tag == ''
+        if: inputs.release_tag == '' && github.ref_name != 'codex/test-ffmpeg-9.1'
         with:
           path: dist/Scalerina_*
           archive: false
