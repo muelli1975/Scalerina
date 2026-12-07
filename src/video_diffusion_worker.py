@@ -83,6 +83,18 @@ class StreamingVideoWriter:
                 self.target.unlink(missing_ok=True)
 
 
+def render_seedvr2(args, runner_cache):
+    from seedvr2_inference import render
+    weights, source, folder, input_width, input_height, width, height, ffmpeg, fps, quality, skip_context, *extra = args
+    os.environ["IMAGEIO_FFMPEG_EXE"] = ffmpeg
+    os.environ["FFMPEG_PATH"] = ffmpeg
+    writer = StreamingVideoWriter(Path(folder) / Path(source).name, None, None,
+        ffmpeg=ffmpeg, fps=fps, width=int(width), height=int(height), quality=quality, skip_context=int(skip_context))
+    print("\nscalerina_stage=loading" if not runner_cache else "\nscalerina_stage=processing", flush=True)
+    render(Path(weights), source, writer, runner_cache=runner_cache)
+    return writer.frame_count
+
+
 def main():
     command, method, repository, *args = sys.argv[1:]
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -90,6 +102,11 @@ def main():
     if method not in VIDEO_MODELS:
         raise ValueError(f"Unknown video model: {method}")
     sys.path.insert(0, repository)
+    if command == "serve" and method == SEEDVR2:
+        from worker_session import serve_requests
+        runner_cache = {}
+        serve_requests(lambda payload: render_seedvr2(payload["args"], runner_cache))
+        return
     if command == "download":
         from huggingface_hub import hf_hub_download
         from huggingface_hub.utils import tqdm
@@ -140,10 +157,7 @@ def main():
         return
 
     if method == SEEDVR2:
-        from seedvr2_inference import render
-        print("\nscalerina_stage=loading", flush=True)
-        writer = StreamingVideoWriter(Path(folder) / Path(source).name, None, None, **encoder)
-        render(Path(weights), source, writer)
+        render_seedvr2(args, {})
         return
 
     import torch

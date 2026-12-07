@@ -6,8 +6,8 @@ import seedvr2_setup as config
 
 
 def check_runtime(*, require_cuda=True):
-    import torch
     import inference_cli
+    import torch
     if require_cuda and (not torch.cuda.is_available()
                          or not torch.cuda.is_bf16_supported(including_emulation=False)):
         raise RuntimeError("SeedVR2 requires a CUDA-capable NVIDIA GPU with native BF16 support.")
@@ -32,9 +32,11 @@ def arguments(source, weights, target, width, height):
     ]
 
 
-def render(weights, source, output):
-    import torch
+def render(weights, source, output, runner_cache=None):
     cli = check_runtime()
+    import torch
+    if runner_cache is None:
+        runner_cache = {}
     for filename, _, size, _ in config.WEIGHTS:
         path = Path(weights) / filename
         if not path.is_file() or path.stat().st_size != size:
@@ -67,7 +69,7 @@ def render(weights, source, output):
         args = cli.parse_arguments()
         cli.save_frames_to_video = save_frames
         print("\nscalerina_stage=processing", flush=True)
-        count = cli.process_single_file(str(source), args, ["0"], str(target), runner_cache={})
+        count = cli.process_single_file(str(source), args, ["0"], str(target), runner_cache=runner_cache)
         if count <= 0 or count != output.frame_count:
             raise RuntimeError("SeedVR2 did not return the expected frame sequence.")
     except BaseException:

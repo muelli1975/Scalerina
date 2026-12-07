@@ -60,6 +60,6 @@ def video_model_paths(app_dir, method):
 
 def video_worker_command(app_dir, root, method, command, *args):
     runtime, source, _ = video_model_paths(app_dir, method)
-    return [str(model_python(runtime / "python")), "-I", "-u",
+    return [str(model_python(runtime / "python")), "-I", "-u", "-X", "utf8",
             str(root / "video_diffusion_worker.py"), command, method, str(source),
             *map(str, args)]

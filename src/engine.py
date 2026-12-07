@@ -1,5 +1,6 @@
 """Local video exports with NVEncC or CPU ONNX Runtime and FFmpeg."""
 from contextlib import ExitStack
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from errno import EACCES, ENOSYS, ENOTSUP, EPERM, EXDEV
 from fractions import Fraction
@@ -21,6 +22,7 @@ from cuda_runtime import model_python
 from workflows import (CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS, METHODS,
                        NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, RELATIVE_TARGETS, model_name)
 from export_control import ExportControl, paused_time, stop_process, track_process
+from worker_session import WorkerSession
 from framing import FrameGeometry, frame_geometry
 import seedvr2_setup
 from video_diffusion_config import RECAVSR, SEEDVR2, VIDEO_MODELS, video_model_paths, video_worker_command
@@ -40,6 +42,7 @@ ONNX_MATRICES = {"bt709", "smpte170m", "bt470bg", "bt2020nc"}
 WINDOWS = os.name == "nt"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
 LOG = logging.getLogger("scalerina")
+active_worker = ContextVar("active_worker", default=None)
 NVENC_PROGRESS = re.compile(rb"(?<![\d/])(\d+)(?:/\d+)? frames: \d+(?:[.,]\d+)? fps,")
 FFMPEG_FRAMES = re.compile(rb"^frame=\s*(\d+)\r?$", re.MULTILINE)
 TENSORRT_FALLBACK = b"TensorRT provider is unavailable; falling back to CUDA"
@@ -757,8 +760,19 @@ def export_video_model(source, video, start, duration, size, target, work, cance
                 written = int(match[1])
                 report(written)
 
-        output = run_logged_process(args, cancel, folder / "model.log", on_line)
-        LOG.info("%s", output.decode("utf-8", "replace").strip())
+        session = active_worker.get() if method == SEEDVR2 else None
+        if session is None:
+            output = run_logged_process(args, cancel, folder / "model.log", on_line)
+            LOG.info("%s", output.decode("utf-8", "replace").strip())
+        else:
+            command = video_worker_command(APP_DIR, ROOT, method, "serve")
+            payload = {"args": list(map(str, (weights, prepared, worker_output, input_video.width,
+                input_video.height, width, height, tool("ffmpeg"), video.fps_arg, quality,
+                video.window.warmup if video.window else 0, *extra)))}
+            try:
+                written = session.request(command, payload, on_line)
+            except RuntimeError as exc:
+                raise JobError(str(exc)) from exc
         if written != frames or not encoded.is_file():
             raise JobError("Das Modell hat nicht alle Eingabeframes ausgegeben.")
         finish_export(encoded, source, video, start, frames, size, target, cancel, update, method)
@@ -825,6 +839,21 @@ def export_cpu(source, video, start, duration, size, target, work, cancel, updat
     report_frames(update, method, 0, total, None, "CPU-Modell wird geladen …", approximate=True,
                   device=CPU_DEVICE)
     LOG.info("MP4 · H.264 High (libx264, CRF %d) · 8 Bit 4:2:0", quality)
+    session = active_worker.get()
+    if session is not None:
+        report = frame_reporter(update, method, total, "Video wird berechnet und kodiert …")
+        def on_line(line):
+            if match := FFMPEG_FRAMES.fullmatch(line):
+                report(int(match[1]))
+            elif line == b"scalerina_stage=encoding":
+                report_export_stage(update, method, "MP4 wird abgeschlossen …", frames=total)
+        try:
+            frames = session.request([*infer, "--serve"],
+                {"decode": list(map(str, decode)), "encode": list(map(str, encode))}, on_line)
+        except RuntimeError as exc:
+            raise JobError(str(exc)) from exc
+        finish_export(encoded, source, video, start, frames, size, target, cancel, update, method)
+        return frames
     with ExitStack() as stack:
         processes = []
         for stage, args in (("decode", decode), ("onnx-cpu", infer), ("encode", encode)):
@@ -1174,6 +1203,20 @@ def render_nvenc_recording(source, video, start, duration, size, target, work, c
 
 def render_checked_parts(source, video, start, duration, size, target, work, cancel, update,
                          method, quality, passes, device, checkpoint):
+    if (device == CPU_DEVICE and method in NVENC_ONNX_MODELS) or method == SEEDVR2:
+        with WorkerSession(work, cancel, check_cancel, track_process, stop_process, NO_WINDOW) as session:
+            token = active_worker.set(session)
+            try:
+                return _render_checked_parts(source, video, start, duration, size, target, work, cancel, update,
+                    method, quality, passes, device, checkpoint)
+            finally:
+                active_worker.reset(token)
+    return _render_checked_parts(source, video, start, duration, size, target, work, cancel, update,
+                                 method, quality, passes, device, checkpoint)
+
+
+def _render_checked_parts(source, video, start, duration, size, target, work, cancel, update,
+                          method, quality, passes, device, checkpoint):
     checkpoint.mkdir(parents=True, exist_ok=True)
     manifest = checkpoint / "parts.json"
     part_frames = seedvr2_setup.PART_FRAMES if method == SEEDVR2 else PART_FRAMES

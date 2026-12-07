@@ -27,7 +27,7 @@ setup_backend.install_seedvr2_sources(source, Event(), update)
 setup_backend.capture(video_worker_command(internal.parent, internal, SEEDVR2, "check-import"), Event())
 assert not weights.exists()
 with TemporaryDirectory(prefix="scalerina-seedvr2-rgb-") as folder:
-    subprocess.run([str(model_python(environment)), "-I", "-B", "-c", """
+    subprocess.run([str(model_python(environment)), "-I", "-B", "-X", "utf8", "-c", """
 import sys
 from pathlib import Path
 from unittest.mock import patch

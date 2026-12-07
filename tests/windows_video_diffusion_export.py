@@ -216,8 +216,38 @@ def main():
     assert (2097152, 4194304, "FastVR · torch-2.10.0+cu128.whl · 2,0 / 4,0 MiB geladen · 50 %") in setup_updates
     assert setup_updates[-1] == (None, None, "FastVR · Pakete werden installiert …")
 
-    def mock_worker(app, root, method, command, weights, prepped,
-                    output, input_width, input_height, width, height, ffmpeg, fps, quality, skip_context, *extra):
+    def mock_worker(app, root, method, command, weights=None, prepped=None,
+                    output=None, input_width=None, input_height=None, width=None, height=None, ffmpeg=None, fps=None, quality=None, skip_context=None, *extra):
+        if command == "serve":
+            assert method == SEEDVR2
+            return [sys.executable, "-u", "-X", "utf8", "-c", """
+import subprocess, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from video_diffusion_worker import StreamingVideoWriter
+from worker_session import serve_requests
+
+def render(payload):
+    weights, source, output, iw, ih, width, height, ffmpeg, fps, quality, skip_context = payload["args"]
+    writer = StreamingVideoWriter(Path(output) / Path(source).name, None, None,
+        ffmpeg=ffmpeg, fps=fps, width=int(width), height=int(height), quality=quality, skip_context=int(skip_context))
+    pixels = subprocess.check_output([ffmpeg, "-v", "error", "-i", source, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+    iw, ih = int(iw), int(ih)
+    frame_size = iw * ih * 3
+    assert len(pixels) % frame_size == 0
+    try:
+        for offset in range(0, len(pixels), frame_size):
+            writer.write((iw, ih), pixels[offset:offset+frame_size])
+        writer.report()
+    except BaseException:
+        writer.close(commit=False)
+        raise
+    else:
+        writer.close()
+    return writer.frame_count
+
+serve_requests(render)
+""", str(root)]
         assert command == "render" and (width, height) == (320, 240)
         assert (input_width, input_height) == (160, 120)
         assert method in methods

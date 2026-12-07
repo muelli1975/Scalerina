@@ -4,7 +4,7 @@ import sys
 import time
 
 
-def main(model_path, width, height, output_width, output_height):
+def load_model(model_path):
     try:
         import numpy as np
         import onnxruntime as ort
@@ -20,9 +20,12 @@ def main(model_path, width, height, output_width, output_height):
     if model_input.type != "tensor(float)" or model_output.type != "tensor(float)":
         raise RuntimeError("Das Modell muss RGB-Daten als FP32 verarbeiten.")
     print("model_ready=1", file=sys.stderr, flush=True)
+    return session, model_input.name, model_output.name
 
-    source = sys.stdin.buffer
-    dest = sys.stdout.buffer
+
+def process_frames(model, width, height, output_width, output_height, source, dest):
+    import numpy as np
+    session, input_name, output_name = model
     frame = bytearray(width * height * 6)
     rgb = np.frombuffer(frame, dtype="<u2").reshape(height, width, 3)
     tensor = np.empty((1, 3, height, width), dtype=np.float32)
@@ -33,7 +36,7 @@ def main(model_path, width, height, output_width, output_height):
         if size != len(frame):
             raise RuntimeError("FFmpeg hat ein unvollständiges Bild geliefert.")
         np.multiply(rgb.transpose(2, 0, 1), np.float32(1 / 65535), out=tensor[0], dtype=np.float32)
-        result, = session.run([model_output.name], {model_input.name: tensor})
+        result, = session.run([output_name], {input_name: tensor})
         if result.shape != output_shape or not np.isfinite(result).all():
             raise RuntimeError("Das CPU-Modell hat ein ungültiges Ausgabebild geliefert.")
         np.clip(result, 0, 1, out=result)
@@ -48,11 +51,62 @@ def main(model_path, width, height, output_width, output_height):
             last_report = now
     dest.flush()
     print(f"frame={count}", file=sys.stderr, flush=True)
+    return count
+
+
+def main(model_path, width, height, output_width, output_height):
+    model = load_model(model_path)
+    return process_frames(model, width, height, output_width, output_height, sys.stdin.buffer, sys.stdout.buffer)
+
+
+def serve(model_path, width, height, output_width, output_height):
+    import subprocess
+    import re
+    import tempfile
+    from contextlib import ExitStack
+    from worker_session import serve_requests
+
+    model = load_model(model_path)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+    def stop(process):
+        if process.poll() is None:
+            process.kill()
+        process.wait()
+
+    def handle(payload):
+        with ExitStack() as stack:
+            decode_log = stack.enter_context(tempfile.TemporaryFile())
+            encode_log = stack.enter_context(tempfile.TemporaryFile())
+            decoder = stack.enter_context(subprocess.Popen(payload["decode"], stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=decode_log, creationflags=flags))
+            stack.callback(stop, decoder)
+            encoder = stack.enter_context(subprocess.Popen(payload["encode"], stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL, stderr=encode_log, creationflags=flags))
+            stack.callback(stop, encoder)
+            count = process_frames(model, width, height, output_width, output_height, decoder.stdout, encoder.stdin)
+            encoder.stdin.close()
+            print("scalerina_stage=encoding", flush=True)
+            decode_code = decoder.wait()
+            encode_code = encoder.wait()
+            decode_log.seek(0)
+            encode_log.seek(0)
+            decoded = decode_log.read()
+            encoded = encode_log.read()
+            frames = re.findall(rb"^frame=\\s*(\\d+)\\r?$", decoded, re.MULTILINE)
+            if decode_code or encode_code or not frames or int(frames[-1]) != count or not count:
+                raise RuntimeError("CPU section failed: " + (decoded + b"\\n" + encoded).decode("utf-8", "replace")[-2000:])
+            return count
+
+    serve_requests(handle)
 
 
 if __name__ == "__main__":
     try:
-        main(sys.argv[1], *map(int, sys.argv[2:]))
+        if sys.argv[-1] == "--serve":
+            serve(sys.argv[1], *map(int, sys.argv[2:-1]))
+        else:
+            main(sys.argv[1], *map(int, sys.argv[2:]))
     except BrokenPipeError:
         # The parent surfaces the downstream FFmpeg error.
         os._exit(2)
