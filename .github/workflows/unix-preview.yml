@@ -78,10 +78,10 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
         shell: bash
         run: python3 tools/upload_release_package.py "$RELEASE_TAG" dist/Scalerina_*
-      - uses: actions/upload-artifact@v7
-        if: inputs.release_tag == '' && github.ref_name != 'codex/test-ffmpeg-9.1'
+      - uses: actions/upload-artifact@v4
+        if: github.ref_name == 'codex/refresh-ffmpeg-9.1'
         with:
-          path: dist/Scalerina_*
-          archive: false
+          name: scalerina-packages-${{ matrix.os }}
+          path: dist/Scalerina_1.0_*
+          retention-days: 1
           if-no-files-found: error
-          retention-days: 30
