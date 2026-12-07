@@ -1,5 +1,5 @@
 name: Verified portable packages
-# Test candidate: persistent workers and Q4/Q8 comparison
+# Test candidate: corrected CPU frame-count validation
 on:
   push:
     branches: ['feature/seedvr2-3b']

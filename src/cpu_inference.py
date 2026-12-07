@@ -93,9 +93,9 @@ def serve(model_path, width, height, output_width, output_height):
             encode_log.seek(0)
             decoded = decode_log.read()
             encoded = encode_log.read()
-            frames = re.findall(rb"^frame=\\s*(\\d+)\\r?$", decoded, re.MULTILINE)
+            frames = re.findall(rb"^frame=\s*(\d+)\r?$", decoded, re.MULTILINE)
             if decode_code or encode_code or not frames or int(frames[-1]) != count or not count:
-                raise RuntimeError("CPU section failed: " + (decoded + b"\\n" + encoded).decode("utf-8", "replace")[-2000:])
+                raise RuntimeError("CPU section failed: " + (decoded + b"\n" + encoded).decode("utf-8", "replace")[-2000:])
             return count
 
     serve_requests(handle)
