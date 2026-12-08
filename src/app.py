@@ -25,6 +25,7 @@ from framing import ADJUSTMENTS, ASPECT_CHOICES, Framing, parse_ratio
 from crop_preview import CropPreview
 from language import ChoiceLabels, DisplayText, LANGUAGES, set_language, static_labels, translate
 from model_hints import ModelHints, position_tooltip
+from onnx_backends import device_choices
 from selection_menu import SelectionMenu
 from setup_backend import format_download_size, provision
 from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, MUTED, PANEL_BG, SECONDARY_BG, TEXT,
@@ -34,10 +35,10 @@ from version import VERSION
 from workflows import (CPU_DEVICE, GPU_DEVICE, LANCZOS, METHODS, METHOD_GROUPS, NVENC_ONNX_TWO_PASS_MODELS,
                        RELATIVE_TARGETS, methods_for_device, model_name)
 
-DEFAULT_METHOD = "liveaction"
+DEFAULT_METHOD = "nomos_strong"
 VIDEO_EXTENSIONS = (".mp4", ".mkv", ".mov", ".m4v", ".avi", ".wmv", ".asf", ".webm",
                     ".m2ts", ".mts", ".mpg", ".mpeg")
-DEVICES = (GPU_DEVICE, CPU_DEVICE) if os.name == "nt" else (CPU_DEVICE,)
+DEVICES = device_choices()
 HEIGHTS = (*RELATIVE_TARGETS, "720", "1080", "1440", "2160")
 SETTINGS = APP_DIR / "settings.json"
 RUN_LOG_NAME = re.compile(r"(?:Export|ComfyUI)-(\d{8}-\d{6}-\d{6})\.log")
@@ -618,9 +619,15 @@ class App:
 
     def leave_field_on_click(self, event):
         target = event.widget
+        if not isinstance(target, tk.Misc) or target.winfo_toplevel() is not self.root:
+            return
+        if target is not self.results:
+            self.results.selection_remove(*self.results.selection())
+            self.results.focus("")
+            if self.root.focus_get() is self.results:
+                self.root.focus_set()
         focused = self.root.focus_get()
-        if (isinstance(focused, ttk.Entry) and isinstance(target, tk.Misc)
-                and target.winfo_toplevel() is self.root and not isinstance(target, ttk.Entry)):
+        if isinstance(focused, ttk.Entry) and not isinstance(target, ttk.Entry):
             self.root.focus_set()
 
     def inspect(self, _event=None):

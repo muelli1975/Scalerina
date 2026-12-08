@@ -15,7 +15,8 @@ from urllib.request import Request
 from zipfile import ZipFile
 
 from download_https import open_download
-from cuda_runtime import INDEX, TORCH, model_environment_ready, model_python, shared_python
+from onnx_backends import WHEELS, runtime_path
+from cuda_runtime import INDEX, TORCH, TRITON, model_environment_ready, model_python, shared_python
 import flashvsr_setup
 import recavsr_setup
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
@@ -531,9 +532,21 @@ def install_shared_runtime(cancel, update):
 
 def install_model_packages(environment, packages, name, cancel, update):
     python = install_shared_runtime(cancel, update)
+    if TRITON in packages:
+        marker = python.parent / (TRITON.replace("==", "-") + ".ready")
+        if not marker.is_file():
+            pip = [str(python), "-I", "-u", "-X", "utf8", "-m", "pip", "--isolated", "install",
+                   "--only-binary=:all:", "--no-cache-dir", "--disable-pip-version-check", "--progress-bar", "raw"]
+            install_video_packages(pip, "https://pypi.org/simple", (TRITON,), "Triton",
+                                   "Weitere Python-Pakete werden geladen …", cancel, update)
+            capture([str(python), "-I", "-c",
+                     "import triton; from importlib.metadata import version; "
+                     f"assert version('triton-windows') == {TRITON.split('==')[1]!r}"], cancel)
+            marker.touch()
+        packages = tuple(package for package in packages if package != TRITON)
     capture([str(python), "-I", "-m", "venv", "--without-pip", "--system-site-packages", str(environment)], cancel)
     constraints = environment / "torch-constraints.txt"
-    constraints.write_text("\n".join(TORCH) + "\n", encoding="ascii")
+    constraints.write_text("\n".join((*TORCH, TRITON)) + "\n", encoding="ascii")
     pip = [str(python), "-I", "-u", "-X", "utf8", "-m", "pip", "--isolated", "--python", str(environment),
            "install", "--only-binary=:all:", "--no-cache-dir", "--disable-pip-version-check", "--progress-bar", "raw",
            "--constraint", str(constraints)]
@@ -631,6 +644,27 @@ def pending_downloads(methods, flash_files):
             yield "ONNX- und TensorRT-Laufzeit", NVENC_ONNX_SIZE
 
 
+def install_onnx_backend(device, cancel, update):
+    url, digest = WHEELS[device]
+    target = runtime_path(ROOT, device)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".onnx-", dir=target.parent) as temp:
+        wheel = Path(temp) / url.rsplit("/", 1)[-1]
+        download(url, wheel, digest, cancel, update)
+        stage = Path(temp) / "provider"
+        with ZipFile(wheel) as package:
+            for entry in package.infolist():
+                check_cancel(cancel)
+                package.extract(entry, stage)
+        (stage / "ready").touch()
+        check_cancel(cancel)
+        try:
+            stage.rename(target)
+        except OSError:
+            if not (target / "ready").is_file():
+                raise
+
+
 def provision(methods, cancel, update, *, approve_downloads, second_pass=False, device=GPU_DEVICE):
     if device != GPU_DEVICE:
         if FLASHVSR_TURBO in methods:
@@ -639,11 +673,18 @@ def provision(methods, cancel, update, *, approve_downloads, second_pass=False, 
             raise JobError("Diese Videoverfahren benötigen eine NVIDIA-GPU.")
     flash_files = tuple(flashvsr_downloads(cancel, update)) if FLASHVSR_TURBO in methods else ()
     downloads = tuple(pending_downloads(methods, flash_files)) if device == GPU_DEVICE else ()
+    needs_provider = (device in WHEELS and any(method in ONNX_WEIGHTS for method in methods)
+                      and not (runtime_path(ROOT, device) / "ready").is_file())
+    if needs_provider:
+        downloads += ((f"ONNX Runtime · {device}", None),)
     check_cancel(cancel)
     if downloads and not approve_downloads(downloads):
         cancel.set()
         raise Cancelled
     check_cancel(cancel)
+
+    if needs_provider:
+        install_onnx_backend(device, cancel, update)
 
     for method in methods:
         if method == LANCZOS:

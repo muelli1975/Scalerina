@@ -210,8 +210,18 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
         try:
             app = gui.App(root)
             root.deiconify()
-            assert app.methods() == ("liveaction",)
+            assert app.methods() == ("nomos_strong",)
             root.update()
+            assert app.height.get() == "1080" and app.full.get()
+            row = app.results.insert("", "end", values=("Test", "-", "test.mp4"))
+            app.results.selection_set(row)
+            app.results.focus(row)
+            app.results.focus_force()
+            root.event_generate("<Button-1>", x=0, y=0)
+            root.update()
+            assert not app.results.selection() and not app.results.focus()
+            assert root.focus_get() is not app.results
+            app.results.delete(row)
             info = app.source_info_label
             width, height = root.winfo_width(), root.winfo_height()
             root.geometry(f"{root.minsize()[0]}x{height}")

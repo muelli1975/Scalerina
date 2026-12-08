@@ -1,4 +1,4 @@
-# Scalerina 1.0
+# Scalerina 1.1
 
 [English](README_EN.md)
 
@@ -8,15 +8,17 @@ Entpacke das gesamte Archiv in einen beschreibbaren Ordner.
 
 | System | Start | Verarbeitung |
 |---|---|---|
-| Windows x64 | `Scalerina.exe` | NVIDIA oder CPU |
-| Ubuntu 24.04 x64 | `./Start.sh` | CPU |
-| macOS ab 15, Apple Silicon | `Scalerina.app` im entpackten Ordner öffnen | CPU |
+| Windows x64 | `Scalerina.exe` | NVIDIA, DirectML, CPU |
+| Ubuntu 24.04 x64 | `./Start.sh` | CPU, CUDA |
+| macOS ab 15, Apple Silicon | `Scalerina.app` im entpackten Ordner öffnen | CPU, CoreML |
 
 Die macOS-App ist ad hoc signiert. Python, FFmpeg, FFprobe und die Gewichte der Upscaler sind enthalten. FFmpeg und FFprobe liegen in `tools`, die mitgelieferten ONNX-Modelle in `models/onnx`. Der CPU-Export funktioniert offline und kodiert H.264 mit x264.
 
+DirectML (Windows), CoreML (Apple Silicon) und CUDA (Linux mit NVIDIA-GPU) verwenden dieselben Dateien in `models/onnx` und kodieren mit x264. DirectML und Linux-CUDA laden ihre ONNX-Laufzeit beim ersten Einsatz. Linux-CUDA benötigt kompatible CUDA-12- und cuDNN-9-Bibliotheken. Ein inkompatibles Modell oder eine fehlende Laufzeit führt zu einer Fehlermeldung. Für einen CPU-Export wähle CPU.
+
 ## Video vergrößern
 
-Wähle eine Videodatei, einen Ausgabeordner, ein Verfahren und die Zielgröße. Scalerina exportiert progressives SDR-Material als H.264-MP4. Beim ersten Start sind **2× LiveActionV1 SPAN** und **Ganzes Video** ausgewählt. Für einen kurzen Test deaktiviere **Ganzes Video** und gib Start und Länge ein. Die Statuszeile zeigt die Verarbeitungsgeschwindigkeit in Bildern pro Sekunde.
+Wähle eine Videodatei, einen Ausgabeordner, ein Verfahren und die Zielgröße. Scalerina exportiert progressives SDR-Material als H.264-MP4. Beim ersten Start sind **4× Nomos8k SPAN OTF Strong**, **1080p** und **Ganzes Video** ausgewählt. Für einen kurzen Test deaktiviere **Ganzes Video** und gib Start und Länge ein. Die Statuszeile zeigt die Verarbeitungsgeschwindigkeit in Bildern pro Sekunde.
 
 Wähle **Lanczos** für eine klassische Skalierung auf die gewählte Ausgabegröße. Das Verfahren benötigt keinen Modelldownload.
 

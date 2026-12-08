@@ -4,7 +4,11 @@ import sys
 import time
 
 
-def main(model_path, width, height, output_width, output_height):
+def load_model(model_path, device="CPU"):
+    from pathlib import Path
+    from onnx_backends import PROVIDERS, WHEELS, runtime_path
+    if device in WHEELS:
+        sys.path.insert(0, str(runtime_path(Path(__file__).resolve().parent, device)))
     try:
         import numpy as np
         import onnxruntime as ort
@@ -14,15 +18,30 @@ def main(model_path, width, height, output_width, output_height):
     ort.disable_telemetry_events()
     options = ort.SessionOptions()
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    session = ort.InferenceSession(model_path, sess_options=options, providers=["CPUExecutionProvider"])
+    provider = PROVIDERS[device]
+    if provider not in ort.get_available_providers():
+        raise RuntimeError(f"{device}: {provider} is unavailable.")
+    if device == "DirectML":
+        options.enable_mem_pattern = False
+        options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    if device != "CPU":
+        options.add_session_config_entry("session.disable_cpu_ep_fallback", "1")
+    providers = [(provider, {"ModelFormat": "MLProgram"})] if device == "CoreML" else [provider]
+    session = ort.InferenceSession(model_path, sess_options=options, providers=providers)
+    session.disable_fallback()
+    if session.get_providers()[0] != provider:
+        raise RuntimeError(f"{device}: ONNX Runtime could not activate {provider}.")
     model_input, = session.get_inputs()
     model_output, = session.get_outputs()
     if model_input.type != "tensor(float)" or model_output.type != "tensor(float)":
         raise RuntimeError("Das Modell muss RGB-Daten als FP32 verarbeiten.")
     print("model_ready=1", file=sys.stderr, flush=True)
+    return session, model_input.name, model_output.name
 
-    source = sys.stdin.buffer
-    dest = sys.stdout.buffer
+
+def process_frames(model, width, height, output_width, output_height, source, dest):
+    import numpy as np
+    session, input_name, output_name = model
     frame = bytearray(width * height * 6)
     rgb = np.frombuffer(frame, dtype="<u2").reshape(height, width, 3)
     tensor = np.empty((1, 3, height, width), dtype=np.float32)
@@ -33,7 +52,7 @@ def main(model_path, width, height, output_width, output_height):
         if size != len(frame):
             raise RuntimeError("FFmpeg hat ein unvollständiges Bild geliefert.")
         np.multiply(rgb.transpose(2, 0, 1), np.float32(1 / 65535), out=tensor[0], dtype=np.float32)
-        result, = session.run([model_output.name], {model_input.name: tensor})
+        result, = session.run([output_name], {input_name: tensor})
         if result.shape != output_shape or not np.isfinite(result).all():
             raise RuntimeError("Das CPU-Modell hat ein ungültiges Ausgabebild geliefert.")
         np.clip(result, 0, 1, out=result)
@@ -48,11 +67,56 @@ def main(model_path, width, height, output_width, output_height):
             last_report = now
     dest.flush()
     print(f"frame={count}", file=sys.stderr, flush=True)
+    return count
+
+
+
+def serve(model_path, device, width, height, output_width, output_height):
+    import subprocess
+    import re
+    import tempfile
+    from contextlib import ExitStack
+    from worker_session import serve_requests
+
+    model = load_model(model_path, device)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+    def stop(process):
+        if process.poll() is None:
+            process.kill()
+        process.wait()
+
+    def handle(payload):
+        with ExitStack() as stack:
+            decode_log = stack.enter_context(tempfile.TemporaryFile())
+            encode_log = stack.enter_context(tempfile.TemporaryFile())
+            decoder = stack.enter_context(subprocess.Popen(payload["decode"], stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=decode_log, creationflags=flags))
+            stack.callback(stop, decoder)
+            encoder = stack.enter_context(subprocess.Popen(payload["encode"], stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL, stderr=encode_log, creationflags=flags))
+            stack.callback(stop, encoder)
+            print("scalerina_stage=processing", flush=True)
+            count = process_frames(model, width, height, output_width, output_height, decoder.stdout, encoder.stdin)
+            encoder.stdin.close()
+            print("scalerina_stage=encoding", flush=True)
+            decode_code = decoder.wait()
+            encode_code = encoder.wait()
+            decode_log.seek(0)
+            encode_log.seek(0)
+            decoded = decode_log.read()
+            encoded = encode_log.read()
+            frames = re.findall(rb"^frame=\s*(\d+)\r?$", decoded, re.MULTILINE)
+            if decode_code or encode_code or not frames or int(frames[-1]) != count or not count:
+                raise RuntimeError("CPU section failed: " + (decoded + b"\n" + encoded).decode("utf-8", "replace")[-2000:])
+            return count
+
+    serve_requests(handle)
 
 
 if __name__ == "__main__":
     try:
-        main(sys.argv[1], *map(int, sys.argv[2:]))
+        serve(sys.argv[1], sys.argv[2], *map(int, sys.argv[3:]))
     except BrokenPipeError:
         # The parent surfaces the downstream FFmpeg error.
         os._exit(2)

@@ -1,4 +1,4 @@
-# Scalerina 1.0
+# Scalerina 1.1
 
 [Deutsch](README_DE.md) · [Download Scalerina 1.0](https://github.com/muelli1975/Scalerina/releases/tag/v1.0) · [User guide](docs/portable/README_EN.md)
 
@@ -6,9 +6,9 @@ Scalerina upscales videos locally and exports progressive SDR footage as H.264 M
 
 ## Platforms and processing
 
-| Platform | CPU | NVIDIA |
+| Platform | CPU | Additional backends in 1.1 |
 | --- | --- | --- |
-| Windows x64 | Yes | TensorRT and CUDA |
+| Windows x64 | Yes | TensorRT, CUDA, DirectML |
 | Ubuntu 24.04 x64 | Yes | — |
 | macOS 15+ (Apple Silicon) | Yes | — |
 

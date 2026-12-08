@@ -25,6 +25,7 @@ with TemporaryDirectory(prefix="scalerina-turbo-rgb-") as folder:
 import sys
 from pathlib import Path
 import torch
+import triton
 from flashvsr_attn import stream_block_sparse_attention
 from inference.output import IncrementalVideoWriter
 from inference.request import InferenceResult
@@ -32,6 +33,7 @@ from inference.presets import stream_config_for_mode
 
 assert torch.__version__ == "2.14.1+cu132"
 assert Path(torch.__file__).is_relative_to(Path(sys.argv[2]))
+assert Path(triton.__file__).is_relative_to(Path(sys.argv[2]))
 assert callable(stream_block_sparse_attention)
 assert InferenceResult(None, None, 2, 24).frames == 2
 preset = stream_config_for_mode("turbo", hardware_profile="generic")

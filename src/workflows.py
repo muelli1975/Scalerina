@@ -55,6 +55,8 @@ def model_name(method, device):
             return f"{name} (TensorRT)"
         if method == FLASHVSR_TURBO or method in VIDEO_MODELS:
             return f"{name} (CUDA)"
+    if method in NVENC_ONNX_MODELS:
+        return f"{name} ({device})"
     return name
 
 

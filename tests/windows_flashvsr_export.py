@@ -53,21 +53,20 @@ def main():
         nvenc.assert_not_called()
         tensorrt.assert_not_called()
 
-    run_process = engine.run_logged_process
-
-    def simulate_inference(args, token, log, on_line, **kwargs):
-        if log.name != "flashvsr.log":
-            return run_process(args, token, log, on_line, **kwargs)
-        prepared, rendered, width, height, _ffmpeg = args[-5:]
-        video, actual_frames = engine.probe(prepared, token, count=True)
+    def simulate_inference(command, payload, on_line, **options):
+        prepared, rendered, width, height = payload
+        video, actual_frames = engine.probe(Path(prepared), cancel, count=True)
         assert (video.width, video.height) == (int(width), int(height)) == (640, 512)
         assert actual_frames in (7, 8, 12)
         on_line(b"scalerina_flashvsr=loading")
         on_line(b"scalerina_flashvsr=processing")
+        # Emulate elapsed processing time between the two real worker messages.
+        from time import sleep
+        sleep(0.25)
         shutil.copyfile(prepared, rendered)
         on_line(f"Decode segment 1/1 · 3 latent · {actual_frames} output frames".encode("utf-8"))
         on_line(b"TinyDecoder complete")
-        return b"TinyDecoder complete"
+        return actual_frames
 
     with TemporaryDirectory(prefix="flashvsr CI ") as folder:
         folder = Path(folder)
@@ -78,7 +77,7 @@ def main():
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", source
         ), cancel)
         results, updates = [], []
-        with patch.object(engine, "run_logged_process", side_effect=simulate_inference):
+        with patch.object(engine.WorkerSession, "request", side_effect=simulate_inference):
             engine.run_job(source, folder / "output", (key,), "4×", .083, .5, cancel,
                            lambda *event: updates.append(event), lambda method: None, results.append)
         assert any(done == 12 and "Ausschnitt wird vorbereitet" in label for done, _, label, *_ in updates)
@@ -105,7 +104,7 @@ def main():
         assert (video.width, video.height, count) == (640, 480, 12)
         assert video.audio and video.fps_arg == "24000/1001", video
         assert "FlashVSR-Plus-Turbo" in results[0].output.name
-        with (patch.object(engine, "run_logged_process", side_effect=simulate_inference),
+        with (patch.object(engine.WorkerSession, "request", side_effect=simulate_inference),
               patch.object(engine, "PART_FRAMES", 7), patch.object(engine, "CONTEXT_FRAMES", 3)):
             checked = []
             updates = []

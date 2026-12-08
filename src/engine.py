@@ -18,9 +18,11 @@ import tempfile
 import time
 
 from cuda_runtime import model_python
-from workflows import (CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS, METHODS,
+from onnx_backends import PROVIDERS
+from workflows import (FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS, METHODS,
                        NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, RELATIVE_TARGETS, model_name)
 from export_control import ExportControl, paused_time, stop_process, track_process
+from worker_session import WorkerError, WorkerSession
 from framing import FrameGeometry, frame_geometry
 from video_diffusion_config import RECAVSR, VIDEO_MODELS, video_model_paths, video_worker_command
 
@@ -126,10 +128,10 @@ def subprocess_error(args, error):
     return JobError(f"{Path(args[0]).stem}: {(error or '').strip()[-700:] or 'Fehler bei der Ausführung.'}")
 
 
-def capture(args, cancel):
+def capture(args, cancel, *, cwd=None):
     LOG.debug("%r", args)
     with (subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           creationflags=NO_WINDOW, stdin=subprocess.DEVNULL) as process,
+                           creationflags=NO_WINDOW, stdin=subprocess.DEVNULL, cwd=cwd) as process,
           track_process(cancel, process)):
         try:
             while True:
@@ -335,15 +337,16 @@ def verify_video(dest, video, size, frames, cancel):
 
 def attach_audio(source_video, original, video, start, duration, dest, cancel, *, concat_clock=None):
     inputs = ["-f", "concat", "-safe", "1"] if concat_clock else []
-    inputs += ["-i", str(source_video)]
+    inputs += ["-i", source_video.name if concat_clock else str(source_video)]
     output = ["-map", "0:v:0", "-c:v", "copy"]
     if concat_clock:
         output += ["-bsf:v", concat_clock, "-video_track_timescale", video.fps.numerator]
     if video.audio:
-        inputs += ["-ss", f"{start:.9f}", "-i", str(original)]
+        inputs += ["-ss", f"{start:.9f}", "-i", str(original.resolve())]
         output += ["-map", "1:a?", "-c:a", "aac", "-b:a", "192k"]
     capture(ffmpeg(*inputs, *output,
-                   "-t", f"{duration:.9f}", "-movflags", "+faststart", dest), cancel)
+                   "-t", f"{duration:.9f}", "-movflags", "+faststart", dest.resolve()), cancel,
+            cwd=source_video.parent if concat_clock else None)
 
 
 def export_time():
@@ -592,7 +595,7 @@ def run_logged_process(args, cancel, log_path, on_line, *, on_poll=None, **optio
     return output
 
 
-def frame_reporter(update, method, total, stage, *, approximate=False):
+def frame_reporter(update, method, total, stage, *, approximate=False, device=GPU_DEVICE):
     previous = 0
     sample_time, sample_frame = None, 0
 
@@ -605,7 +608,7 @@ def frame_reporter(update, method, total, stage, *, approximate=False):
         previous = done
         count = max(done, total) if total is not None else None
         report_frames(update, method, done, count, sample_time, stage,
-                      approximate=approximate, start_frame=sample_frame)
+                      approximate=approximate, start_frame=sample_frame, device=device)
 
     return report
 
@@ -622,12 +625,11 @@ def run_flashvsr_ffmpeg(args, cancel, log_path, update, total, stage, *, approxi
     run_logged_process(ffmpeg("-progress", "pipe:1", "-nostats", *args), cancel, log_path, on_line)
 
 
-def render_flashvsr_turbo(prepared, rendered, padded_size, work, frames, cancel, update):
+def render_flashvsr_turbo(prepared, rendered, padded_size, frames, session, update):
     python = model_python(FLASHVSR_RUNTIME / "runtime")
     worker = ROOT / "flashvsr_inference.py"
     args = [str(python), "-E", "-s", "-X", "utf8", "-u", str(worker),
-            str(FLASHVSR_RUNTIME), str(MODELS / "flashvsr-plus"), str(prepared), str(rendered),
-            *map(str, padded_size), tool("ffmpeg")]
+            str(FLASHVSR_RUNTIME), str(MODELS / "flashvsr-plus"), tool("ffmpeg")]
     env = dict(os.environ, TRITON_CACHE_DIR=str(APP_DIR / "models" / "flashvsr-plus" / "triton-cache"))
     report = frame_reporter(update, FLASHVSR_TURBO, frames, "Video wird berechnet …")
     phases = {
@@ -647,14 +649,16 @@ def render_flashvsr_turbo(prepared, rendered, padded_size, work, frames, cancel,
             done = min(frames, done + int(match[1]))
             report(done)
 
-    report_export_stage(update, FLASHVSR_TURBO, "CUDA wird gestartet …")
-    output = run_logged_process(args, cancel, work / "flashvsr.log", on_line,
-                                cwd=FLASHVSR_RUNTIME, env=env)
-    LOG.info("%s", output.decode("utf-8", "replace").strip())
+    if session.process is None:
+        report_export_stage(update, FLASHVSR_TURBO, "CUDA wird gestartet …")
+    count = session.request(args, list(map(str, (prepared, rendered, *padded_size))), on_line,
+                            cwd=FLASHVSR_RUNTIME, env=env)
+    if count != frames:
+        raise JobError("Das Modell hat nicht alle Eingabeframes ausgegeben.")
 
 
 def export_flashvsr_turbo(source, video, start, duration, size, target, work, cancel, update,
-                          *, quality=DEFAULT_QUALITY):
+                          *, session, quality=DEFAULT_QUALITY):
     width, height = size
     padded_width, padded_height = ((edge + 127) // 128 * 128 for edge in size)
     right, bottom = padded_width - width, padded_height - height
@@ -679,7 +683,7 @@ def export_flashvsr_turbo(source, video, start, duration, size, target, work, ca
             raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
         LOG.info("FlashVSR+ Turbo · Ziel %s · ausgerichtet %d × %d · %d Frames",
                  size, padded_width, padded_height, frames)
-        render_flashvsr_turbo(prepared, rendered, (padded_width, padded_height), work, frames, cancel, update)
+        render_flashvsr_turbo(prepared, rendered, (padded_width, padded_height), frames, session, update)
         report_export_stage(update, FLASHVSR_TURBO, "Zwischenvideo wird geprüft …")
         result, rendered_frames = probe(rendered, cancel, count=True)
         if rendered_frames != frames or (result.width, result.height) != (padded_width, padded_height):
@@ -706,7 +710,7 @@ def export_flashvsr_turbo(source, video, start, duration, size, target, work, ca
 
 
 def export_video_model(source, video, start, duration, size, target, work, cancel, update, *,
-                       method, quality=DEFAULT_QUALITY):
+                       method, session, quality=DEFAULT_QUALITY):
     width, height = size
     with tempfile.TemporaryDirectory(prefix=method + "-", dir=work) as temp:
         folder = Path(temp)
@@ -736,10 +740,12 @@ def export_video_model(source, video, start, duration, size, target, work, cance
             cuts_path = folder / "scene-cuts.json"
             cuts_path.write_text(json.dumps(cuts), encoding="utf-8")
             extra = (frames, cuts_path)
-        args = video_worker_command(APP_DIR, ROOT, method, "render", weights, prepared,
-                                    worker_output, input_video.width, input_video.height, width, height, tool("ffmpeg"),
-                                    video.fps_arg, quality, video.window.warmup if video.window else 0, *extra)
-        report_export_stage(update, method, "CUDA wird gestartet …")
+        args = video_worker_command(APP_DIR, ROOT, method, "serve", weights)
+        request = list(map(str, (prepared, worker_output, input_video.width, input_video.height,
+                                 width, height, tool("ffmpeg"), video.fps_arg, quality,
+                                 video.window.warmup if video.window else 0, *extra)))
+        if session.process is None:
+            report_export_stage(update, method, "CUDA wird gestartet …")
         report = frame_reporter(update, method, frames, "Video wird berechnet und kodiert …")
         phases = {
             b"scalerina_stage=loading": "Modell wird geladen …",
@@ -756,9 +762,8 @@ def export_video_model(source, video, start, duration, size, target, work, cance
                 written = int(match[1])
                 report(written)
 
-        output = run_logged_process(args, cancel, folder / "model.log", on_line)
-        LOG.info("%s", output.decode("utf-8", "replace").strip())
-        if written != frames or not encoded.is_file():
+        completed = session.request(args, request, on_line)
+        if completed != frames or written != frames or not encoded.is_file():
             raise JobError("Das Modell hat nicht alle Eingabeframes ausgegeben.")
         finish_export(encoded, source, video, start, frames, size, target, cancel, update, method)
         return frames
@@ -794,8 +799,8 @@ def export_lanczos(source, video, start, duration, size, target, work, cancel, u
     return frames
 
 
-def export_cpu(source, video, start, duration, size, target, work, cancel, update, *,
-               method, quality=DEFAULT_QUALITY, passes=1):
+def export_onnx(source, video, start, duration, size, target, work, cancel, update, *,
+               method, session, device, quality=DEFAULT_QUALITY, passes=1):
     weights = NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS
     model = MODELS / "onnx" / weights[method]
     factor = METHODS[method].scale ** passes
@@ -810,7 +815,7 @@ def export_cpu(source, video, start, duration, size, target, work, cancel, updat
     python = Path(sys.executable).with_name("python.exe") if WINDOWS else Path(sys.executable)
     if getattr(sys, "frozen", False):
         python = ROOT / "runtime" / "python" / "python.exe"
-    infer = [str(python), "-u", str(ROOT / "cpu_inference.py"), str(model), str(video.width),
+    infer = [str(python), "-u", str(ROOT / "cpu_inference.py"), str(model), device, str(video.width),
              str(video.height), str(model_width), str(model_height)]
     to_yuv = (f"scale={size[0]}:{size[1]}:flags=lanczos+accurate_rnd:in_range=pc:"
               "out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1")
@@ -821,60 +826,22 @@ def export_cpu(source, video, start, duration, size, target, work, cancel, updat
                     "-profile:v", "high", "-colorspace", "bt709", "-color_range", "tv",
                     "-color_primaries", "bt709", "-color_trc", "bt709", encoded)
     total = estimated_frames(video, start, duration)
-    report_frames(update, method, 0, total, None, "CPU-Modell wird geladen …", approximate=True,
-                  device=CPU_DEVICE)
+    if session.process is None:
+        report_frames(update, method, 0, total, None, f"{device}-Modell wird geladen …", approximate=True,
+                      device=device)
     LOG.info("MP4 · H.264 High (libx264, CRF %d) · 8 Bit 4:2:0", quality)
-    with ExitStack() as stack:
-        processes = []
-        for stage, args in (("decode", decode), ("onnx-cpu", infer), ("encode", encode)):
-            log_path = work / f"{stage}.log"
-            log_stream = stack.enter_context(log_path.open("wb"))
-            stdin = processes[-1][0].stdout if processes else subprocess.DEVNULL
-            LOG.debug("%r", args)
-            process = subprocess.Popen(args, stdin=stdin, stderr=log_stream,
-                stdout=subprocess.DEVNULL if stage == "encode" else subprocess.PIPE, creationflags=NO_WINDOW)
-            stack.enter_context(track_process(cancel, process))
-            stack.callback(stop_process, process)
-            processes.append((process, args, log_path))
-            if stdin != subprocess.DEVNULL:
-                stdin.close()
-        progress = stack.enter_context((work / "onnx-cpu.log").open("rb"))
-        tail = b""
-        last_done = -1
-        finalizing = False
-        sample_time, sample_frame = None, 0
-        while any(process.poll() is None for process, _, _ in processes):
-            check_cancel(cancel)
-            data = tail + progress.read(64 * 1024)
-            ready = b"model_ready=1" in data
-            tail = data[-64:]
-            done = max((int(n) for n in FFMPEG_FRAMES.findall(data)), default=0)
-            if not finalizing and done > last_done and (ready or done):
-                last_done = done
-                if done and sample_time is None:
-                    sample_time, sample_frame = export_time(), done
-                count = max(done, total) if total is not None else None
-                report_frames(update, method, done, count, sample_time, "Video wird berechnet und kodiert …", approximate=True,
-                              start_frame=sample_frame, device=CPU_DEVICE)
-            if not finalizing and processes[1][0].poll() == 0 and processes[2][0].poll() is None:
-                report_export_stage(update, method, "MP4 wird abgeschlossen …", frames=max(0, last_done))
-                finalizing = True
-            cancel.wait(0.1)
-        check_cancel(cancel)
-        # A substantive model error can also make FFmpeg report an empty input.
-        # Prefer the model diagnostic, unless FFmpeg closed the output pipe.
-        model_failed = processes[1][0].returncode == 1
-        for index in ((1, 0, 2) if model_failed else (2, 0, 1)):
-            process, args, log_path = processes[index]
-            if process.returncode:
-                raise subprocess_error(args, log_path.read_bytes())
-        input_counts = FFMPEG_FRAMES.findall(processes[0][2].read_bytes())
-        model_counts = FFMPEG_FRAMES.findall(processes[1][2].read_bytes())
-        if not input_counts or int(input_counts[-1]) == 0:
-            raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
-        frames = int(input_counts[-1])
-        if not model_counts or int(model_counts[-1]) != frames:
-            raise JobError("Die CPU-Verarbeitung hat nicht alle Eingabeframes ausgegeben.")
+    report = frame_reporter(update, method, total, "Video wird berechnet und kodiert …",
+                            approximate=True, device=device)
+
+    def on_line(line):
+        if line == b"scalerina_stage=processing":
+            report_export_stage(update, method, "Video wird berechnet und kodiert …")
+        elif match := FFMPEG_FRAMES.fullmatch(line):
+            report(int(match[1]))
+        elif line == b"scalerina_stage=encoding":
+            report_export_stage(update, method, "MP4 wird abgeschlossen …")
+
+    frames = session.request(infer, {"decode": list(map(str, decode)), "encode": list(map(str, encode))}, on_line)
     finish_export(encoded, source, video, start, frames, size, target, cancel, update, method)
     return frames
 
@@ -975,17 +942,17 @@ def inspect_export(source, height, start, duration, cancel, *, framing=None):
     return video, output_size(video, height)
 
 
-def render_video(source, video, start, duration, size, result, work, cancel, update, method, quality, passes, device):
+def render_video(source, video, start, duration, size, result, work, cancel, update, method, quality, passes, device, session):
     if method == LANCZOS:
         return export_lanczos(source, video, start, duration, size, result, work, cancel, update, quality=quality)
     if method == FLASHVSR_TURBO:
-        return export_flashvsr_turbo(source, video, start, duration, size, result, work, cancel, update, quality=quality)
+        return export_flashvsr_turbo(source, video, start, duration, size, result, work, cancel, update, quality=quality, session=session)
     if method in VIDEO_MODELS:
         return export_video_model(source, video, start, duration, size, result, work, cancel, update,
-                                  method=method, quality=quality)
-    if device == CPU_DEVICE:
-        return export_cpu(source, video, start, duration, size, result, work, cancel, update,
-                          method=method, passes=passes, quality=quality)
+                                  method=method, quality=quality, session=session)
+    if device in PROVIDERS:
+        return export_onnx(source, video, start, duration, size, result, work, cancel, update,
+                          method=method, passes=passes, quality=quality, session=session, device=device)
     scale = METHODS[method].scale ** passes
     return export_nvenc(source, video, start, duration, size, result, work, cancel, update,
                         method=method, passes=passes, native_size=size == (video.width * scale, video.height * scale),
@@ -1172,7 +1139,7 @@ def render_nvenc_recording(source, video, start, duration, size, target, work, c
 
 
 def render_checked_parts(source, video, start, duration, size, target, work, cancel, update,
-                         method, quality, passes, device, checkpoint):
+                         method, quality, passes, device, checkpoint, session):
     checkpoint.mkdir(parents=True, exist_ok=True)
     manifest = checkpoint / "parts.json"
     stat = source.stat()
@@ -1193,14 +1160,15 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
     temporal = method == FLASHVSR_TURBO or method in VIDEO_MODELS
 
     def report_progress(done, fps, stage="Wird verarbeitet …"):
-        label = f"{stage} · {done} / {total} Frames"
+        backend = "x264" if method == LANCZOS else device
+        label = f"{backend} · {stage} · {done} / {total} Frames"
         if fps:
             label += f" · {format_fps(fps)}"
         remaining = (total - done) / fps if fps and done < total else None
         update(done, total, label, remaining, stage)
 
     previous_seconds = 0.0
-    processed_seconds = 0.0
+    compute_seconds = 0.0
     concat = []
     for index, first in enumerate(range(0, total, PART_FRAMES)):
         check_cancel(cancel)
@@ -1210,24 +1178,30 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
         saved = parts[index] if index < len(parts) else None
         if saved and part.is_file() and file_sha256(part, cancel) == saved["sha256"]:
             previous_seconds += saved["seconds"]
-            processed_seconds += saved["seconds"]
+            compute_seconds += saved.get("compute_seconds", saved["seconds"])
         else:
             started = export_time()
             warmup = min(first, CONTEXT_FRAMES) if temporal else 0
             window = FrameWindow(start, first - warmup, stop, warmup)
             section = replace(video, window=window)
             visible = first
-            fps = first / processed_seconds if processed_seconds > 0 else 0
+            fps = first / compute_seconds if compute_seconds >= 0.2 else 0
+            compute_start = None
+            section_time = 0.0
 
             def progress(done, count, _message, _seconds=None, stage="Wird verarbeitet …"):
-                nonlocal visible, fps
-                if done and count and (stage in ("Video wird berechnet …", "Video wird berechnet und kodiert …")
-                                       or method == LANCZOS and stage == "MP4 wird kodiert …"):
-                    frame = min(stop, first + max(0, done - warmup))
-                    if frame > visible:
-                        visible = frame
-                        elapsed = processed_seconds + export_time() - started
-                        if elapsed > 0:
+                nonlocal visible, fps, compute_start, section_time
+                computing = (stage in ("Video wird berechnet …", "Video wird berechnet und kodiert …")
+                             or method == LANCZOS and stage == "MP4 wird kodiert …")
+                if computing:
+                    now = export_time()
+                    if compute_start is None:
+                        compute_start = now
+                    if done and count:
+                        visible = max(visible, min(stop, first + max(0, done - warmup)))
+                        section_time = now - compute_start
+                        elapsed = compute_seconds + section_time
+                        if elapsed >= 0.2 and visible:
                             fps = visible / elapsed
                 if first and stage in ("Ausschnitt wird vorbereitet …", "Vorbereiteter Ausschnitt wird geprüft …",
                                        "CUDA wird gestartet …", "FFmpeg-Eingabe", "NVDEC"):
@@ -1236,19 +1210,20 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
 
             pending = work / "part.mp4"
             written = render_video(source, section, start, None, size, pending, work, cancel,
-                                   progress, method, quality, passes, device)
+                                   progress, method, quality, passes, device, session)
             if written != stop - first + warmup:
                 raise JobError(f"Exportprüfung fehlgeschlagen: {written} statt {stop - first + warmup} Frames.")
             pending.replace(part)
             record = {"sha256": file_sha256(part, cancel), "delay": initial_decode_delay(part, video.fps, cancel),
                       "seconds": export_time() - started}
-            processed_seconds += record["seconds"]
+            record["compute_seconds"] = max(section_time, 0.0)
+            compute_seconds += record["compute_seconds"]
             parts[index:index + 1] = [record]
             write_part_state(manifest, state)
         # Use cumulative boundaries to avoid rounding drift over long exports.
         length_us = round(stop * 1_000_000 / video.fps) - round(first * 1_000_000 / video.fps)
         concat.extend((f"file {name}", f"duration {length_us / 1_000_000:.6f}"))
-        report_progress(stop, stop / processed_seconds if processed_seconds > 0 else 0)
+        report_progress(stop, stop / compute_seconds if compute_seconds >= 0.2 else 0)
 
     if len(parts) == 1:
         finish_export(part, source, video, start, total, size, target, cancel, update, method)
@@ -1275,7 +1250,7 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
         raise JobError("Diese Videoverfahren benötigen eine NVIDIA-GPU.")
     if not methods:
         raise JobError("Bitte ein Verfahren auswählen.")
-    if device not in {CPU_DEVICE, GPU_DEVICE}:
+    if device != GPU_DEVICE and device not in PROVIDERS:
         raise JobError("Bitte ein gültiges Verarbeitungsgerät auswählen.")
     video, size = media or inspect_export(source, height, start, duration, cancel, framing=framing)
     export_fps = ffmpeg_frame_rate(video.fps)
@@ -1313,22 +1288,23 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
                     def job_update(done, total, message, *estimate):
                         update(done, total, message + " · 2 KI-Durchläufe", *estimate)
                 previous_seconds = 0.0
-                if checkpoint is None:
-                    frames = render_video(source, video, start, duration, size, result, work, cancel,
-                                          job_update, method, quality, passes, device)
-                else:
-                    parts = checkpoint if len(methods) == 1 else checkpoint / method
-                    if device == GPU_DEVICE and method in NVENC_ONNX_MODELS and not (parts / "parts.json").is_file():
-                        frames, previous_seconds = render_nvenc_recording(
-                            source, video, start, duration, size, result, work, cancel, job_update,
-                            method, quality, passes, parts)
+                with WorkerSession(work, cancel, check_cancel, track_process, stop_process, NO_WINDOW) as session:
+                    if checkpoint is None:
+                        frames = render_video(source, video, start, duration, size, result, work, cancel,
+                                              job_update, method, quality, passes, device, session)
                     else:
-                        frames, previous_seconds = render_checked_parts(
-                            source, video, start, duration, size, result, work, cancel, job_update,
-                            method, quality, passes, device, parts)
+                        parts = checkpoint if len(methods) == 1 else checkpoint / method
+                        if device == GPU_DEVICE and method in NVENC_ONNX_MODELS and not (parts / "parts.json").is_file():
+                            frames, previous_seconds = render_nvenc_recording(
+                                source, video, start, duration, size, result, work, cancel, job_update,
+                                method, quality, passes, parts)
+                        else:
+                            frames, previous_seconds = render_checked_parts(
+                                source, video, start, duration, size, result, work, cancel, job_update,
+                                method, quality, passes, device, parts, session)
                 report_export_stage(update, method, "Ausgabedatei wird abgelegt …", frames=frames)
                 dest = commit_result(result, output, source.stem, method, size[1], passes=passes)
-            except (JobError, OSError, ValueError) as exc:
+            except (JobError, OSError, ValueError, WorkerError) as exc:
                 LOG.exception("Modell %s", method)
                 on_result(ModelResult(method, None, export_time() - started, str(exc)))
             else:

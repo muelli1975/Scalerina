@@ -1,4 +1,4 @@
-# Scalerina 1.0
+# Scalerina 1.1
 
 [English](README.md) · [Scalerina 1.0 herunterladen](https://github.com/muelli1975/Scalerina/releases/tag/v1.0) · [Bedienungsanleitung](docs/portable/README_DE.md)
 
@@ -6,9 +6,9 @@ Scalerina vergrößert Videos lokal und exportiert progressives SDR-Material als
 
 ## Plattformen und Verarbeitung
 
-| Plattform | CPU | NVIDIA |
+| Plattform | CPU | Zusätzliche Backends in 1.1 |
 | --- | --- | --- |
-| Windows x64 | Ja | TensorRT und CUDA |
+| Windows x64 | Ja | TensorRT, CUDA, DirectML |
 | Ubuntu 24.04 x64 | Ja | — |
 | macOS 15+ (Apple Silicon) | Ja | — |
 

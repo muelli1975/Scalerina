@@ -1,4 +1,4 @@
-# Scalerina 1.0
+# Scalerina 1.1
 
 [Deutsch](README_DE.md)
 
@@ -8,15 +8,17 @@ Extract the entire archive into a writable folder.
 
 | System | Launch | Processing |
 |---|---|---|
-| Windows x64 | `Scalerina.exe` | NVIDIA or CPU |
-| Ubuntu 24.04 x64 | `./Start.sh` | CPU |
-| macOS 15 or later, Apple Silicon | Open `Scalerina.app` in the extracted folder | CPU |
+| Windows x64 | `Scalerina.exe` | NVIDIA, DirectML, CPU |
+| Ubuntu 24.04 x64 | `./Start.sh` | CPU, CUDA |
+| macOS 15 or later, Apple Silicon | Open `Scalerina.app` in the extracted folder | CPU, CoreML |
 
 The macOS app is ad hoc signed. Python, FFmpeg, FFprobe and the model weights are included. FFmpeg and FFprobe are in `tools`, and the bundled ONNX models are in `models/onnx`. CPU export works offline and encodes H.264 with x264.
 
+DirectML (Windows), CoreML (Apple Silicon) and CUDA (Linux with an NVIDIA GPU) use the same files in `models/onnx` and encode with x264. DirectML and Linux CUDA download their ONNX Runtime on first use. Linux CUDA requires compatible CUDA 12 and cuDNN 9 libraries. An unsupported model or unavailable provider produces an error. Choose CPU to process it with the CPU backend.
+
 ## Upscaling a video
 
-Choose a video file, an output folder, an upscaler and a target size. Scalerina exports progressive SDR footage as H.264 MP4. **2× LiveActionV1 SPAN** and **Entire video** are selected on first launch. To export a short test clip, clear **Entire video** and set its start time and length. The status bar shows the processing speed in frames per second.
+Choose a video file, an output folder, an upscaler and a target size. Scalerina exports progressive SDR footage as H.264 MP4. **4× Nomos8k SPAN OTF Strong**, **1080p** and **Entire video** are selected on first launch. To export a short test clip, clear **Entire video** and set its start time and length. The status bar shows the processing speed in frames per second.
 
 Choose **Lanczos** for traditional scaling to the selected output size. This method requires no model download.
 

@@ -38,10 +38,13 @@ def main():
         print("FlashVSR+ Turbo: Triton block-sparse CUDA kernel verified.", flush=True)
         return
 
-    weights, source, output, width, height, ffmpeg = args
+    weights, ffmpeg = args
     weights = Path(weights)
     os.environ["IMAGEIO_FFMPEG_EXE"] = ffmpeg
 
+    # Keep the model environment ahead of the GUI's bundled extensions.
+    sys.path.append(str(Path(__file__).resolve().parent))
+    from worker_session import serve_requests
     import torch
     from inference import InferenceRequest, build_inference_pipeline
     from inference.presets import model_paths_for_mode, stream_config_for_mode
@@ -55,17 +58,23 @@ def main():
     print("scalerina_flashvsr=loading", flush=True)
     pipeline = build_inference_pipeline(config, paths)
     torch.cuda.synchronize(device)
-    torch.cuda.reset_peak_memory_stats(device)
-    print("scalerina_flashvsr=processing", flush=True)
-    started = perf_counter()
-    result = pipeline.infer(
-        InferenceRequest(input_path=source, output_path=output, width=int(width), height=int(height)),
-        progress=lambda message: print(message, flush=True),
-    )
-    torch.cuda.synchronize(device)
-    seconds = perf_counter() - started
-    peak = torch.cuda.max_memory_allocated(device) / 1024 ** 3
-    print(f"Inference: {result.frames} frames, {seconds:.2f} s, {peak:.2f} GiB peak CUDA memory")
+
+    def render(request):
+        source, output, width, height = request
+        torch.cuda.reset_peak_memory_stats(device)
+        print("scalerina_flashvsr=processing", flush=True)
+        started = perf_counter()
+        result = pipeline.infer(
+            InferenceRequest(input_path=source, output_path=output, width=int(width), height=int(height)),
+            progress=lambda message: print(message, flush=True),
+        )
+        torch.cuda.synchronize(device)
+        seconds = perf_counter() - started
+        peak = torch.cuda.max_memory_allocated(device) / 1024 ** 3
+        print(f"Inference: {result.frames} frames, {seconds:.2f} s, {peak:.2f} GiB peak CUDA memory")
+        return result.frames
+
+    serve_requests(render)
 
 
 if __name__ == "__main__":

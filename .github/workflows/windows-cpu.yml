@@ -46,3 +46,8 @@ jobs:
           }
       - name: Verify CPU video and audio export
         run: python tests/windows_cpu_export.py
+      - name: Compare ONNX Runtime and OpenVINO on the same CPU model
+        run: |
+          python -m pip install openvino==2026.1.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/openvino_comparison.py src/models/onnx/4xPurePhoto-Span.onnx

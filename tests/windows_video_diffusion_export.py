@@ -226,20 +226,8 @@ def main():
     assert updates[-1] == (1000000000, None, "Model · 1.0 GB geladen")
 
 
-    def mock_worker(app, root, method, command, weights, prepped,
-                    output, input_width, input_height, width, height, ffmpeg, fps, quality, skip_context, *extra):
-        assert command == "render" and (width, height) == (320, 240)
-        assert (input_width, input_height) == (160, 120)
-        assert method in methods
-        if method == RECAVSR:
-            frame_count, cuts_path = extra
-            cuts = json.loads(cuts_path.read_text(encoding="utf-8"))
-            if frame_count == 12:
-                assert cuts == [6]
-            else:
-                assert all(0 < frame < frame_count for frame in cuts)
-        else:
-            assert extra == ()
+    def mock_worker(app, root, method, command, weights):
+        assert command == "serve" and method in methods
         # Replace only GPU inference. The real worker writer still passes RGB
         # frames directly to FFmpeg and reports its actual frame count.
         return [sys.executable, "-c", """
@@ -247,28 +235,41 @@ import subprocess
 import sys
 from pathlib import Path
 from PIL import Image
-source, output, ffmpeg, fps, quality = sys.argv[1:6]
-sys.path.insert(0, sys.argv[6])
+import json
+sys.path.insert(0, sys.argv[1])
 from video_diffusion_worker import StreamingVideoWriter
-source, output = Path(source), Path(output)
-pixels = subprocess.check_output(
-    [ffmpeg, '-v', 'error', '-i', str(source), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
-)
-writer = StreamingVideoWriter(output / source.name, 25, None, ffmpeg=ffmpeg, fps=fps,
-                              width=320, height=240, quality=quality, skip_context=int(sys.argv[7]))
-frame_size = 160 * 120 * 3
-assert len(pixels) % frame_size == 0
-try:
-    for offset in range(0, len(pixels), frame_size):
-        writer.append([Image.frombytes('RGB', (160, 120), pixels[offset:offset + frame_size])])
-except BaseException:
-    writer.close(commit=False)
-    raise
-else:
-    writer.close()
-assert not list(output.parent.rglob('*.png'))
-""", str(prepped), str(output), ffmpeg,
-                fps, str(quality), str(root), str(skip_context)]
+from worker_session import serve_requests
+
+def render(payload):
+    source, output, input_width, input_height, width, height, ffmpeg, fps, quality, skip, *extra = payload
+    assert (int(input_width), int(input_height), int(width), int(height)) == (160, 120, 320, 240)
+    if sys.argv[2] == "recavsr":
+        count, path = extra
+        cuts = json.loads(Path(path).read_text(encoding="utf-8"))
+        assert cuts == [6] if int(count) == 12 else all(0 < n < int(count) for n in cuts)
+    else:
+        assert not extra
+    source, output = Path(source), Path(output)
+    pixels = subprocess.check_output(
+        [ffmpeg, '-v', 'error', '-i', str(source), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
+    )
+    writer = StreamingVideoWriter(output / source.name, 25, None, ffmpeg=ffmpeg, fps=fps,
+                                  width=320, height=240, quality=quality, skip_context=int(skip))
+    frame_size = 160 * 120 * 3
+    assert len(pixels) % frame_size == 0
+    try:
+        for offset in range(0, len(pixels), frame_size):
+            writer.append([Image.frombytes('RGB', (160, 120), pixels[offset:offset + frame_size])])
+    except BaseException:
+        writer.close(commit=False)
+        raise
+    else:
+        writer.close()
+    assert not list(output.parent.rglob('*.png'))
+    return writer.frame_count
+
+serve_requests(render)
+""", str(root), method]
 
     with TemporaryDirectory(prefix="scalerina video models ") as temp:
         work = Path(temp)

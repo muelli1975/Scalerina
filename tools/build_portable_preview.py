@@ -161,16 +161,17 @@ from pathlib import Path
 import tkinter as tk
 
 sys.path.insert(0, str(Path.cwd() / "_internal"))
-from app import App
+from app import App, DEVICES
 from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, methods_for_device
 
 root = tk.Tk()
 root.withdraw()
 try:
     app = App(root)
-    assert app.device.get() == GPU_DEVICE, app.device.get()
+    assert app.device.get() == DEVICES[0], app.device.get()
+    app.device.set(GPU_DEVICE)
     assert set(app.method_menu.choices) == set(methods_for_device(GPU_DEVICE))
-    assert app.methods() == ("liveaction",), app.methods()
+    assert app.methods() == ("nomos_strong",), app.methods()
     assert app.full.get()
     assert app.start.get() == "00:00:00", app.start.get()
     assert app.length.get() == "00:00:10", app.length.get()
@@ -180,13 +181,13 @@ try:
     assert str(app.length_entry.cget("state")) == "normal"
     app.device.set(CPU_DEVICE)
     assert set(app.method_menu.choices) == set(methods_for_device(CPU_DEVICE))
-    assert app.methods() == ("liveaction",), app.methods()
+    assert app.methods() == ("nomos_strong",), app.methods()
     from model_hints import DESCRIPTIONS
     from unittest.mock import patch
     from app import load_settings
     from language import translate
     last_method = tuple(app.method_menu.choices)[-1]
-    assert set(METHODS) <= set(DESCRIPTIONS)
+    assert set(METHODS) == set(DESCRIPTIONS)
     assert "flashvsr_turbo" in METHODS and "flashvsr_turbo" not in app.method_menu.choices
     app.device.set(GPU_DEVICE)
     assert "flashvsr_turbo" in app.method_menu.choices
@@ -204,7 +205,7 @@ try:
         assert app.choices[0].display.get() == quality
         assert app.crop_rect == (160, 120, 12, 6)
         assert app.current_framing().mode == "Beschneiden"
-        assert app.methods() == ("liveaction",)
+        assert app.methods() == ("nomos_strong",)
         menu, item = app.method_menu.choices[last_method]
         menu.activate(item)
         menu.event_generate("<<MenuSelect>>")

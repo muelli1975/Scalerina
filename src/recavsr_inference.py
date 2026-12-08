@@ -118,22 +118,31 @@ def write_blocks(packets, blocks, size, device, prepare_block, stream, decoder, 
         writer.report()
 
 
-def render(source_root, weights, source, count, writer, cuts):
+def load_model(source_root, weights):
     logging.basicConfig(level=logging.INFO)
     memory, device = load_runtime(source_root)
+    import torch
+    from recavsr import loader
+
+    with torch.no_grad(), memory.cuda_device_context(device):
+        model = loader.load(str(weights / recavsr_setup.TRANSFORMER),
+                            str(weights / recavsr_setup.DECODER),
+                            str(weights / recavsr_setup.PROMPT))
+        if model.precision != "int8 ConvRot":
+            raise RuntimeError("ReCaVSR requires the INT8 ConvRot transformer.")
+    return memory, device, model
+
+
+def render(source_root, weights, source, count, writer, cuts, *, get_model=load_model):
     import av
     import torch
-    from recavsr import loader, session
+    from recavsr import session
 
     target_size = writer.height, writer.width
     height, width = session.padded_size(*target_size)
     try:
+        memory, device, model = get_model(source_root, weights)
         with torch.no_grad(), memory.cuda_device_context(device), av.open(str(source)) as container:
-            model = loader.load(str(weights / recavsr_setup.TRANSFORMER),
-                                str(weights / recavsr_setup.DECODER),
-                                str(weights / recavsr_setup.PROMPT))
-            if model.precision != "int8 ConvRot":
-                raise RuntimeError("ReCaVSR requires the INT8 ConvRot transformer.")
             cache = configure_memory(memory, model, height, width, device)
             cache_device = torch.device(cache) if cache else None
             input_stream = container.streams.video[0]
