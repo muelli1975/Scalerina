@@ -16,7 +16,7 @@ The macOS app is ad hoc signed. Python, FFmpeg, FFprobe and the model weights ar
 
 ## Upscaling a video
 
-Choose a video file, an output folder, an upscaler and a target size. Scalerina exports progressive SDR footage as H.264 MP4. **2× LiveActionV1 SPAN** and **Entire video** are selected on first launch. To export a short test clip, clear **Entire video** and set its start time and length. The status bar shows the processing speed in frames per second.
+Choose a video file, an output folder, an upscaler and a target size. Scalerina exports progressive SDR footage as H.264 MP4. **4× Nomos8k SPAN OTF Strong**, **1080p** and **Entire video** are selected on first launch. To export a short test clip, clear **Entire video** and set its start time and length. The status bar shows the processing speed in frames per second.
 
 Choose **Lanczos** for traditional scaling to the selected output size. This method requires no model download.
 
