@@ -39,7 +39,7 @@ DEFAULT_METHOD = "nomos_strong"
 VIDEO_EXTENSIONS = (".mp4", ".mkv", ".mov", ".m4v", ".avi", ".wmv", ".asf", ".webm",
                     ".m2ts", ".mts", ".mpg", ".mpeg")
 DEVICES = device_choices()
-HEIGHTS = (*RELATIVE_TARGETS, "720", "1080", "1440", "2160")
+HEIGHTS = (*RELATIVE_TARGETS, "480", "720", "1080", "1440", "2160")
 SETTINGS = APP_DIR / "settings.json"
 RUN_LOG_NAME = re.compile(r"(?:Export|ComfyUI)-(\d{8}-\d{6}-\d{6})\.log")
 SECOND_PASS_TIP = (

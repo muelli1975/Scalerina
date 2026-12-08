@@ -263,6 +263,8 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
             assert app.current_framing() == gui.Framing()
             assert app.adjustment.get() == gui.ADJUSTMENTS[0] and not app.custom_aspect.get()
             app.full.set(True)
+            assert "480" in gui.HEIGHTS
+            app.height.set("480")
             app.output.set(str(folder / "Lanczos"))
             app.method_changed()
             assert app.method_display.get() == "Lanczos"
@@ -270,7 +272,10 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
             wait(root, lambda: not app.busy)
             item, = app.result_details.values()
             assert item.output and "Lanczos" in item.output.name, item
+            video = probe(item.output, Event())
+            assert (video.width, video.height) == (480, 480)
             verify_av(item.output)
+            app.height.set("2×")
             app.method.set("liveaction")
             app.method_changed()
 
