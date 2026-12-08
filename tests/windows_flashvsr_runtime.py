@@ -48,5 +48,24 @@ finally:
     writer.close()
 result = writer.verify()
 assert result["frames"] == 2 and result["first_frame_color_mae"] <= 1, result
-print("On-demand Turbo runtime and lossless RGB writer verified.")
-""", str(output), str(shared_python(internal.parent).parent)], cwd=FLASHVSR_RUNTIME, env=environment, check=True)
+sys.path.append(sys.argv[3])
+from flashvsr_inference import checkpoint_writer
+from worker_session import SavedPrefix
+import os
+destination = Path(sys.argv[1]).with_name("saved.mp4")
+marker = destination.with_suffix(".request")
+marker.touch()
+os.environ["SCALERINA_SAVE_REQUEST"] = str(marker)
+writer = checkpoint_writer(IncrementalVideoWriter, destination)(sys.argv[1], 24)
+try:
+    writer.append(pixels)
+except SavedPrefix as saved:
+    assert saved.frames == 2
+else:
+    raise AssertionError("The decoded FlashVSR block was not saved")
+finally:
+    writer.close()
+writer.destination = destination
+assert writer.verify()["frames"] == 2
+print("On-demand Turbo runtime, lossless RGB writer and saved prefix verified.")
+""", str(output), str(shared_python(internal.parent).parent), str(internal)], cwd=FLASHVSR_RUNTIME, env=environment, check=True)

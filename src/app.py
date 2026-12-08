@@ -1081,10 +1081,11 @@ class App:
                     if self.closing and self.keep_saved_job and (protocol or failed):
                         self.closing = False
                         self.keep_saved_job = False
-                        self.saved_job = load_paused_job(self.resume_file)
+                        self.saved_job = self.job, {k: v for k, v in self.result_details.items() if v.output}
                         self.update_pause_button()
-                        self.show_export_error("Export", message or "Auftragsstand konnte nicht aktualisiert werden.",
-                                               protocol or next((r.log for r in self.result_details.values() if r.error), None))
+                        error = next((r for r in self.result_details.values() if r.error), None)
+                        self.show_export_error("Export", error.error if error else message,
+                                               error.log if error else protocol)
                         continue
                     if self.closing:
                         self.root.destroy()
@@ -1174,12 +1175,7 @@ class App:
                 parent=self.root,
             ):
                 return
-            try:
-                save_paused_job(self.resume_file, self.job, self.result_details)
-            except OSError as exc:
-                messagebox.showerror("Scalerina", str(exc), parent=self.root)
-                return
-            self.saved_job = self.job, dict(self.result_details)
+            # The export thread owns the durable job and its completed-file list.
             self.keep_saved_job = True
         elif self.busy and not self.cancel.is_set():
             if not messagebox.askyesno("Scalerina", translate("Laufenden Auftrag abbrechen und Scalerina schließen?"),

@@ -90,7 +90,7 @@ def save_requested():
 
 class SavedPrefix(Exception):
     def __init__(self, frames):
-        super().__init__(frames)
+        super().__init__(f"Saved {frames} frames")
         self.frames = frames
 
 

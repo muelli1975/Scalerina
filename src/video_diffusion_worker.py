@@ -16,6 +16,7 @@ class StreamingVideoWriter:
         self.width, self.height = width, height
         self.quality = quality
         self.frame_count = 0
+        self.saved_prefix = None
         self.skip_context = skip_context
         self.process = None
         self.size = None
@@ -55,7 +56,8 @@ class StreamingVideoWriter:
         from worker_session import SavedPrefix, save_requested
         if self.frame_count > self.skip_context and save_requested():
             self.close()
-            raise SavedPrefix(self.frame_count)
+            self.saved_prefix = SavedPrefix(self.frame_count)
+            raise self.saved_prefix
         print(f"\nscalerina_frames={self.frame_count}", flush=True)
 
     def close(self, *, commit=True):
@@ -169,6 +171,11 @@ def main():
             print("\nscalerina_stage=processing", flush=True)
             try:
                 runner.run_single_inference(pipeline, source, str(output), options)
+            except RuntimeError as error:
+                # FastVR forwards its writer thread's exception as text.
+                if writer.saved_prefix is None or str(error) != f"Streaming writer failed: {writer.saved_prefix}":
+                    raise
+                raise writer.saved_prefix from error
             finally:
                 writer.close(commit=False)
                 runner.release_memory(pipeline)

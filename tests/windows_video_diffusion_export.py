@@ -307,6 +307,29 @@ serve_requests(render)
                                lambda name: None, checked.append, checkpoint=work / method)
                 assert checked[0].output, checked[0].error
                 assert engine.probe(checked[0].output, cancel, count=True)[1] == 12
+        # Close during the first section, then restart in a fresh worker.
+        for method in methods:
+            token = export_control.ExportControl(lambda event: token.save_and_close() if event == "paused" else None)
+            def progress(_done, _total, _label, _eta, stage):
+                if stage == "CUDA wird gestartet …":
+                    token.pause()
+            parts = work / ("early-" + method)
+            checked = []
+            with patch.object(engine, "video_worker_command", side_effect=mock_worker):
+                try:
+                    engine.run_job(source, work / "early-output", (method,), "2×", .2, .48, token,
+                                   progress, lambda name: None, checked.append, checkpoint=parts)
+                except engine.Cancelled:
+                    pass
+                else:
+                    raise AssertionError("Expected a saved prefix before closing")
+                records = json.loads((parts / "parts.json").read_text())["parts"]
+                assert [r["frames"] for r in records] == [1], records
+                engine.run_job(source, work / "early-output", (method,), "2×", .2, .48, Event(),
+                               lambda *args: None, lambda name: None, checked.append, checkpoint=parts)
+            assert len(checked) == 1 and checked[0].output, checked
+            info, frames = engine.probe(checked[0].output, Event(), count=True)
+            assert frames == 12 and info.audio and info.fps_arg == "25/1"
     print("FastVR and ReCaVSR setup and streaming exports verified with simulated inference.")
 
 

@@ -661,8 +661,6 @@ def render_flashvsr_turbo(prepared, rendered, padded_size, frames, session, upda
                             cwd=FLASHVSR_RUNTIME, env=env)
     if count != frames and not (session.save_marker.exists() and 0 < count < frames):
         raise JobError("Das Modell hat nicht alle Eingabeframes ausgegeben.")
-
-
     return count
 
 
@@ -1249,8 +1247,8 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
                 if written != stop - first + warmup:
                     raise JobError(f"Exportprüfung fehlgeschlagen: {written} statt {stop - first + warmup} Frames.")
                 pending.replace(part)
-                record = {"frames": stop - first, "sha256": file_sha256(part, cancel), "delay": initial_decode_delay(part, video.fps, cancel),
-                          "seconds": export_time() - started}
+                record = {"frames": stop - first, "sha256": file_sha256(part, cancel),
+                          "delay": initial_decode_delay(part, video.fps, cancel), "seconds": export_time() - started}
                 record["compute_seconds"] = max(section_time, 0.0)
                 compute_seconds += record["compute_seconds"]
                 parts[index:index + 1] = [record]
