@@ -214,8 +214,19 @@ def main():
             ["pip"], "https://example.invalid", ("torch",), "FastVR", "PyTorch mit CUDA wird geladen …",
             cancel, lambda *args: setup_updates.append(args),
         )
-    assert (2097152, 4194304, "FastVR · torch-2.10.0+cu128.whl · 2,0 / 4,0 MiB geladen · 50 %") in setup_updates
+    assert (2097152, 4194304, "FastVR · torch-2.10.0+cu128.whl · 2.1 MB / 4.2 MB geladen · 50 %") in setup_updates
     assert setup_updates[-1] == (None, None, "FastVR · Pakete werden installiert …")
+
+    # Decimal units and boundary transitions match RestoRenate.
+    for size, expected in ((0, "0 Byte"), (999, "999 Byte"), (1000, "1.0 kB"),
+                           (1000000, "1.0 MB"), (1000000000, "1.0 GB")):
+        assert setup_backend.format_download_size(size) == expected
+    updates = []
+    setup_backend.download_progress("Model", 500000000, 2000000000, lambda *args: updates.append(args))
+    assert updates == [(500000000, 2000000000, "Model · 500.0 MB / 2.0 GB geladen · 25 %")]
+    setup_backend.download_progress("Model", 1000000000, None, lambda *args: updates.append(args))
+    assert updates[-1] == (1000000000, None, "Model · 1.0 GB geladen")
+
 
     def mock_worker(app, root, method, command, weights=None, prepped=None,
                     output=None, input_width=None, input_height=None, width=None, height=None, ffmpeg=None, fps=None, quality=None, skip_context=None, *extra):
