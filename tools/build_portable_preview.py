@@ -170,7 +170,7 @@ try:
     app = App(root)
     assert app.device.get() == GPU_DEVICE, app.device.get()
     assert set(app.method_menu.choices) == set(methods_for_device(GPU_DEVICE))
-    assert app.methods() == ("liveaction",), app.methods()
+    assert app.methods() == ("nomos_strong",), app.methods()
     assert app.full.get()
     assert app.start.get() == "00:00:00", app.start.get()
     assert app.length.get() == "00:00:10", app.length.get()
@@ -180,7 +180,7 @@ try:
     assert str(app.length_entry.cget("state")) == "normal"
     app.device.set(CPU_DEVICE)
     assert set(app.method_menu.choices) == set(methods_for_device(CPU_DEVICE))
-    assert app.methods() == ("liveaction",), app.methods()
+    assert app.methods() == ("nomos_strong",), app.methods()
     from model_hints import DESCRIPTIONS
     from unittest.mock import patch
     from app import load_settings
@@ -204,7 +204,7 @@ try:
         assert app.choices[0].display.get() == quality
         assert app.crop_rect == (160, 120, 12, 6)
         assert app.current_framing().mode == "Beschneiden"
-        assert app.methods() == ("liveaction",)
+        assert app.methods() == ("nomos_strong",)
         menu, item = app.method_menu.choices[last_method]
         menu.activate(item)
         menu.event_generate("<<MenuSelect>>")
