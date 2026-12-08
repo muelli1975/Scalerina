@@ -27,7 +27,11 @@ def load_model(model_path, device="CPU"):
     if device != "CPU":
         options.add_session_config_entry("session.disable_cpu_ep_fallback", "1")
     providers = [(provider, {"ModelFormat": "MLProgram"})] if device == "CoreML" else [provider]
-    session = ort.InferenceSession(model_path, sess_options=options, providers=providers)
+    try:
+        session = ort.InferenceSession(model_path, sess_options=options, providers=providers)
+    except Exception as exc:
+        # ORT can wrap the original adapter error with a CPU-fallback conflict.
+        raise RuntimeError(f"{device}: {exc.__cause__ or exc}") from exc
     session.disable_fallback()
     if session.get_providers()[0] != provider:
         raise RuntimeError(f"{device}: ONNX Runtime could not activate {provider}.")

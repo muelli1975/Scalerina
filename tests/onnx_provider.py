@@ -25,7 +25,13 @@ def render(device, model, output):
 
 
 if len(sys.argv) == 4:
-    render(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]))
+    try:
+        render(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]))
+    except RuntimeError as exc:
+        if sys.argv[1] == "DirectML" and "No devices detected that match the filter criteria" in str(exc):
+            print("::notice::No DirectML adapter on this runner. Verified rejection; GPU image comparison skipped.")
+            sys.exit(77)
+        raise
 else:
     device = sys.argv[1]
     if device == "DirectML":
@@ -37,7 +43,10 @@ else:
             model = Path(archive.extract(weight.path, folder))
         assert sha256(model.read_bytes()).hexdigest() == weight.sha256
         for provider in ("CPU", device):
-            subprocess.run([sys.executable, __file__, provider, str(model), str(folder)], check=True)
+            result = subprocess.run([sys.executable, __file__, provider, str(model), str(folder)])
+            if result.returncode == 77 and provider == "DirectML":
+                sys.exit(0)
+            result.check_returncode()
         for height in (32, 48):
             cpu = np.load(folder / f"CPU-{height}.npy")
             result = np.load(folder / f"{device}-{height}.npy")

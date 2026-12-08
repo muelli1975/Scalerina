@@ -2,6 +2,7 @@
 import ctypes
 from pathlib import Path
 import sys
+from uuid import UUID
 
 PROVIDERS = {"CPU": "CPUExecutionProvider", "DirectML": "DmlExecutionProvider",
              "CoreML": "CoreMLExecutionProvider", "CUDA": "CUDAExecutionProvider"}
@@ -31,9 +32,19 @@ def has_nvidia():
         return False
 
 
+def has_directx12():
+    # A null output pointer checks support without allocating a render device.
+    device_id = (ctypes.c_ubyte * 16).from_buffer_copy(UUID("189819f1-1db6-4b57-be54-1821339b85f7").bytes_le)
+    try:
+        return ctypes.windll.d3d12.D3D12CreateDevice(None, 0xB000, ctypes.byref(device_id), None) >= 0
+    except (AttributeError, OSError):
+        return False
+
+
 def device_choices():
     if sys.platform == "win32":
-        return ("NVIDIA", "CPU", "DirectML") if has_nvidia() else ("CPU", "DirectML", "NVIDIA")
+        devices = ("NVIDIA", "CPU") if has_nvidia() else ("CPU",)
+        return (*devices, "DirectML") if has_directx12() else devices
     if sys.platform == "darwin":
         return ("CPU", "CoreML")
     return ("CPU", "CUDA") if has_nvidia() else ("CPU",)
