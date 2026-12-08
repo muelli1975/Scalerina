@@ -20,6 +20,38 @@ assert setup_backend.shared_runtime_ready()
 assert not (internal.parent / "models" / "flashvsr-plus").exists()
 environment = dict(os.environ, IMAGEIO_FFMPEG_EXE=tool("ffmpeg"))
 with TemporaryDirectory(prefix="scalerina-turbo-rgb-") as folder:
+    # Run the actual ReCaVSR worker entry point in a model venv sharing Triton.
+    # Substitute only its hardware check. Compile and load a real extension.
+    compiler_test_env = dict(environment, TRITON_CACHE_DIR=str(Path(folder) / "empty cache"))
+    for name in ("CC", "CUDA_HOME", "CUDA_PATH"):
+        compiler_test_env.pop(name, None)
+    worker = internal / "video_diffusion_worker.py"
+    subprocess.run([str(model_python(FLASHVSR_RUNTIME / "runtime")), "-I", "-c", """
+import os, runpy, sys
+from pathlib import Path
+from types import SimpleNamespace
+
+def check_runtime(_source):
+    from triton.runtime.build import _find_compiler, compile_module_from_src
+    from triton.windows_utils import find_cuda
+    package = Path(sys.base_prefix) / "Lib" / "site-packages" / "triton"
+    assert Path(sys.prefix) != Path(sys.base_prefix)
+    assert Path(_find_compiler("c")) == package / "runtime" / "tcc" / "tcc.exe"
+    cuda_bin, includes, libraries = find_cuda()
+    assert Path(cuda_bin) == package / "backends" / "nvidia" / "bin"
+    module = compile_module_from_src('''
+#include <Python.h>
+#include <cuda.h>
+static struct PyModuleDef mod = { PyModuleDef_HEAD_INIT, "scalerina_probe", NULL, -1, NULL };
+PyMODINIT_FUNC PyInit_scalerina_probe(void) { return PyModule_Create(&mod); }
+''', "scalerina_probe", include_dirs=includes, library_dirs=libraries, libraries=["cuda"])
+    assert module.__name__ == "scalerina_probe"
+    print("ReCaVSR worker compiled and loaded its C extension with portable TinyCC.")
+
+sys.modules["recavsr_inference"] = SimpleNamespace(check_runtime=check_runtime)
+sys.argv = [sys.argv[1], "check", "recavsr", sys.argv[2]]
+runpy.run_path(sys.argv[0], run_name="__main__")
+""", str(worker), folder], env=compiler_test_env, check=True)
     output = Path(folder) / "rgb-test.mp4"
     subprocess.run([str(model_python(FLASHVSR_RUNTIME / "runtime")), "-E", "-s", "-X", "utf8", "-c", """
 import sys

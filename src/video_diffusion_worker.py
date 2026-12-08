@@ -114,6 +114,9 @@ def main():
                             token=False, tqdm_class=DownloadProgress)
         return
 
+    from cuda_runtime import configure_triton_toolchain
+    configure_triton_toolchain()
+
     if command == "check":
         from importlib import import_module
 

@@ -31,6 +31,11 @@ def main():
     runtime = Path(runtime)
     sys.path.insert(0, str(runtime))
 
+    # Keep the model environment ahead of the GUI's bundled extensions.
+    sys.path.append(str(Path(__file__).resolve().parent))
+    from cuda_runtime import configure_triton_toolchain
+    configure_triton_toolchain()
+
     if args == ["--check-runtime"]:
         import torch
         import triton
@@ -58,8 +63,6 @@ def main():
     weights = Path(weights)
     os.environ["IMAGEIO_FFMPEG_EXE"] = ffmpeg
 
-    # Keep the model environment ahead of the GUI's bundled extensions.
-    sys.path.append(str(Path(__file__).resolve().parent))
     from worker_session import serve_requests
     from inference import pipeline as pipeline_module
     from inference.output import IncrementalVideoWriter
