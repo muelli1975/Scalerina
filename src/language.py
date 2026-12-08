@@ -39,6 +39,7 @@ ENGLISH = {
     "Ganzes Video": "Entire video", "Rechenzeit": "Processing time", "Ausgabe": "Output",
     "Pausieren": "Pause", "Fortsetzen": "Resume",
     "Pausieren wird vorbereitet …": "Pausing export …",
+    "Berechnete Bilder werden gesichert …": "Saving processed frames …",
     "Export pausiert": "Export paused",
     "Export wird fortgesetzt …": "Resuming export …",
     "Der Export konnte nicht pausiert werden.": "The export could not be paused.",

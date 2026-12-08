@@ -1078,6 +1078,14 @@ class App:
                         except OSError as exc:
                             self.status.set(f"Auftragsstand konnte nicht aktualisiert werden. · {exc}")
                     self.set_busy(False)
+                    if self.closing and self.keep_saved_job and (protocol or failed):
+                        self.closing = False
+                        self.keep_saved_job = False
+                        self.saved_job = load_paused_job(self.resume_file)
+                        self.update_pause_button()
+                        self.show_export_error("Export", message or "Auftragsstand konnte nicht aktualisiert werden.",
+                                               protocol or next((r.log for r in self.result_details.values() if r.error), None))
+                        continue
                     if self.closing:
                         self.root.destroy()
                         return
@@ -1183,7 +1191,12 @@ class App:
         if self.crop_preview is not None:
             self.crop_preview.close()
         self.persist()
-        if self.busy:
+        if self.busy and self.keep_saved_job:
+            self.pause_button.configure(state="disabled")
+            self.cancel_button.configure(state="disabled")
+            self.status.set("Berechnete Bilder werden gesichert …")
+            self.cancel.save_and_close()
+        elif self.busy:
             self.stop()
             self.status.set("Programm wird beendet …")
         else:

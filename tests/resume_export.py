@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, sys.argv[1])
 import engine
+from export_control import ExportControl
 from export_job import ExportJob, load_paused_job, save_paused_job
 from framing import Framing
 from workflows import CPU_DEVICE
@@ -63,6 +64,71 @@ def run_phase(root, phase):
             assert remaining == estimates.get(done), (done, remaining, estimates)
     assert all(remaining is None for done, _, _, remaining, _ in updates if done == 15)
     assert first_frames == ([7, 14] if phase == "resume" else [0, 7, 14]), first_frames
+
+
+def early_close(root, phase):
+    source = root / "source.mp4"
+    parts = root / "early-checkpoint"
+    output = root / "early-output"
+    manifest = parts / "parts.json"
+    assert engine.PART_FRAMES == 240
+    events = []
+    def notify(name):
+        events.append(name)
+        if name == "paused":
+            token.save_and_close()
+
+    token = ExportControl(notify)
+    def progress(done, *_args):
+        if phase == "early-save" and done == 3 and not token.saving.is_set():
+            token.pause()
+
+    # Synchronize at a known frame inside the real inference loop. Both the
+    # encoder and PULSE run normally; only their speed relative to the UI varies.
+    original_start = engine.WorkerSession.start
+    def synchronized_start(session, command, options):
+        wrapper = """import sys, time, runpy
+sys.path.insert(0, sys.argv[1])
+del sys.argv[:2]
+import worker_session
+check = worker_session.save_requested
+calls = 0
+def synchronize():
+    global calls
+    calls += 1
+    if calls == 3:
+        print("frame=3", flush=True)
+        deadline = time.monotonic() + 20
+        while not check():
+            if time.monotonic() > deadline:
+                raise RuntimeError("Save request did not reach the model worker")
+            time.sleep(.02)
+    return check()
+worker_session.save_requested = synchronize
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        modified = [command[0], "-u", "-c", wrapper, sys.argv[1], *command[2:]]
+        original_start(session, modified, options)
+        session.command = tuple(map(str, command))
+
+    results = []
+    with patch.object(engine.WorkerSession, "start", synchronized_start if phase == "early-save" else original_start):
+        try:
+            engine.run_job(source, output, ("pulse_fast",), "2×", 0, None, token, progress,
+                           lambda _method: None, results.append, quality=20, device=CPU_DEVICE, checkpoint=parts)
+        except engine.Cancelled:
+            assert phase == "early-save" and events == ["paused"]
+            records = json.loads(manifest.read_text())["parts"]
+            assert [r["frames"] for r in records] == [3]
+            assert engine.probe(parts / "part-00000000.mp4", Event(), count=True)[1] == 3
+            return
+    assert phase == "early-resume" and results[0].output, results
+    records = json.loads(manifest.read_text())["parts"]
+    assert [r["frames"] for r in records] == [3, 12]
+    info, frames = engine.probe(results[0].output, Event(), count=True)
+    assert frames == 15 and info.audio and info.fps_arg == "30000/1001"
+    assert decoded(results[0].output, "-map", "0:a:0", "-f", "s16le") == decoded(
+        next((root / "reference").glob("*.mp4")), "-map", "0:a:0", "-f", "s16le")
 
 
 def decoded(path, *options):
@@ -179,7 +245,7 @@ def main():
                                      "-frames:v", "15", "-c:v", "libx264", "-c:a", "aac", "-shortest", source), Event())
         verify_nvenc_recording_resume(root / "native", source)
         verify_nvenc_recording_resume(root / "clip", source, start=0.05, duration=0.37)
-        for phase in ("pause", "resume", "reference"):
+        for phase in ("pause", "resume", "reference", "early-save", "early-resume"):
             subprocess.run([sys.executable, __file__, sys.argv[1], str(root), phase], check=True)
         actual, = (root / "resumed").glob("*.mp4")
         reference, = (root / "reference").glob("*.mp4")
@@ -191,7 +257,9 @@ def main():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 2:
+    if len(sys.argv) > 2 and sys.argv[3].startswith("early-"):
+        early_close(Path(sys.argv[2]), sys.argv[3])
+    elif len(sys.argv) > 2:
         run_phase(Path(sys.argv[2]), sys.argv[3])
     else:
         main()

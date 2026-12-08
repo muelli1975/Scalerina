@@ -52,6 +52,10 @@ class StreamingVideoWriter:
         self.frame_count += 1
 
     def report(self):
+        from worker_session import SavedPrefix, save_requested
+        if self.frame_count > self.skip_context and save_requested():
+            self.close()
+            raise SavedPrefix(self.frame_count)
         print(f"\nscalerina_frames={self.frame_count}", flush=True)
 
     def close(self, *, commit=True):

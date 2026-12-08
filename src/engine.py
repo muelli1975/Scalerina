@@ -1,5 +1,5 @@
 """Local video exports with NVEncC or CPU ONNX Runtime and FFmpeg."""
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass, replace
 from errno import EACCES, ENOSYS, ENOTSUP, EPERM, EXDEV
 from fractions import Fraction
@@ -453,7 +453,7 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
     qvbr = NVENC_QVBR_BY_CRF[quality]
     mux = []
     if fragmented:
-        mux = ["--mux-option", "movflags:+frag_keyframe+empty_moov+default_base_moof+negative_cts_offsets",
+        mux = ["--gop-len", "32", "--mux-option", "movflags:+frag_keyframe+empty_moov+default_base_moof+negative_cts_offsets",
                "--mux-option", "flush_packets:1", "--mux-option", f"video_track_timescale:{video.fps.numerator}"]
     args = [str(name), *reader, *vpp,
             "--codec", "h264", "--profile", "high", "--output-depth", "8", "--preset", "p5",
@@ -499,8 +499,14 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
         previous = 0
         sample_time, sample_frame = started, 0
         setup_shown = False
+        save_offset = None
         while encoder.poll() is None:
             check_cancel(cancel)
+            if fragmented and isinstance(cancel, ExportControl) and cancel.saving.is_set() and encoded.is_file():
+                if save_offset is None:
+                    save_offset = complete_fragment_end(encoded, cancel)
+                elif complete_fragment_end(encoded, cancel, save_offset) > save_offset:
+                    raise Cancelled
             data = tail + progress.read(64 * 1024)
             tail = data[-256:]
             check_onnx_provider(data, method)
@@ -653,8 +659,11 @@ def render_flashvsr_turbo(prepared, rendered, padded_size, frames, session, upda
         report_export_stage(update, FLASHVSR_TURBO, "CUDA wird gestartet …")
     count = session.request(args, list(map(str, (prepared, rendered, *padded_size))), on_line,
                             cwd=FLASHVSR_RUNTIME, env=env)
-    if count != frames:
+    if count != frames and not (session.save_marker.exists() and 0 < count < frames):
         raise JobError("Das Modell hat nicht alle Eingabeframes ausgegeben.")
+
+
+    return count
 
 
 def export_flashvsr_turbo(source, video, start, duration, size, target, work, cancel, update,
@@ -683,11 +692,13 @@ def export_flashvsr_turbo(source, video, start, duration, size, target, work, ca
             raise JobError("Der gewählte Ausschnitt enthält keine Frames.")
         LOG.info("FlashVSR+ Turbo · Ziel %s · ausgerichtet %d × %d · %d Frames",
                  size, padded_width, padded_height, frames)
-        render_flashvsr_turbo(prepared, rendered, (padded_width, padded_height), frames, session, update)
+        frames = render_flashvsr_turbo(prepared, rendered, (padded_width, padded_height), frames, session, update)
         report_export_stage(update, FLASHVSR_TURBO, "Zwischenvideo wird geprüft …")
         result, rendered_frames = probe(rendered, cancel, count=True)
         if rendered_frames != frames or (result.width, result.height) != (padded_width, padded_height):
             raise JobError("FlashVSR+ Turbo hat nicht alle Eingabeframes in der erwarteten Größe ausgegeben.")
+        if video.window and frames <= video.window.warmup:
+            raise Cancelled
         output_filter = (f"crop={width}:{height}:0:0,"
                          "scale=flags=accurate_rnd:in_range=pc:out_color_matrix=bt709:out_range=tv,"
                          "format=yuv420p,setsar=1")
@@ -763,6 +774,9 @@ def export_video_model(source, video, start, duration, size, target, work, cance
                 report(written)
 
         completed = session.request(args, request, on_line)
+        if session.save_marker.exists() and 0 < completed < frames:
+            frames = completed
+            written = completed  # A saved prefix is acknowledged after the encoder closes.
         if completed != frames or written != frames or not encoded.is_file():
             raise JobError("Das Modell hat nicht alle Eingabeframes ausgegeben.")
         finish_export(encoded, source, video, start, frames, size, target, cancel, update, method)
@@ -998,12 +1012,14 @@ def initial_decode_delay(part, fps, cancel):
     return max(0, round((int(stream.get("start_pts", 0)) - first) * Fraction(stream["time_base"]) * fps))
 
 
-def recover_fragmented_mp4(path, cancel):
-    """Keep complete moof/mdat pairs from an interrupted encode."""
+def complete_fragment_end(path, cancel, offset=0):
+    """Scan complete MP4 boxes without modifying a running encoder's output."""
     size = path.stat().st_size
     end = 0
-    with path.open("r+b") as file:
-        header_written = pending_fragment = False
+    with path.open("rb") as file:
+        file.seek(offset)
+        header_written = bool(offset)
+        pending_fragment = False
         while file.tell() + 8 <= size:
             check_cancel(cancel)
             start = file.tell()
@@ -1022,7 +1038,13 @@ def recover_fragmented_mp4(path, cancel):
                 end = start + length
                 pending_fragment = False
             file.seek(start + length)
-        if end and end < size:
+    return end
+
+
+def recover_fragmented_mp4(path, cancel):
+    end = complete_fragment_end(path, cancel)
+    if end and end < path.stat().st_size:
+        with path.open("r+b") as file:
             file.truncate(end)
     return bool(end)
 
@@ -1088,10 +1110,12 @@ def render_nvenc_recording(source, video, start, duration, size, target, work, c
             report_frames(update, method, first + done, total, sample_time, stage, start_frame=sample_frame)
 
         try:
-            return run_nvenc(source, section, start, duration if first == 0 else None, size,
-                             encoded, work, cancel, progress if first else update, started, native_input, method=method,
-                             quality=quality, native_size=size == (video.width * scale, video.height * scale),
-                             passes=passes, fragmented=True)
+            scope = cancel.save_window(work / "save-request") if isinstance(cancel, ExportControl) else nullcontext()
+            with scope:
+                return run_nvenc(source, section, start, duration if first == 0 else None, size,
+                                 encoded, work, cancel, progress if first else update, started, native_input, method=method,
+                                 quality=quality, native_size=size == (video.width * scale, video.height * scale),
+                                 passes=passes, fragmented=True)
         finally:
             state["seconds"] += export_time() - started
             write_part_state(manifest, state)
@@ -1170,12 +1194,17 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
     previous_seconds = 0.0
     compute_seconds = 0.0
     concat = []
-    for index, first in enumerate(range(0, total, PART_FRAMES)):
+    index = first = 0
+    while first < total:
         check_cancel(cancel)
         stop = min(total, first + PART_FRAMES)
         name = f"part-{index:08d}.mp4"
         part = checkpoint / name
         saved = parts[index] if index < len(parts) else None
+        if saved and "frames" in saved:
+            if not isinstance(saved["frames"], int) or not 0 < saved["frames"] <= stop - first:
+                raise JobError("Ungültige Bildanzahl im gespeicherten Auftrag.")
+            stop = first + saved["frames"]
         if saved and part.is_file() and file_sha256(part, cancel) == saved["sha256"]:
             previous_seconds += saved["seconds"]
             compute_seconds += saved.get("compute_seconds", saved["seconds"])
@@ -1209,21 +1238,30 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
                 report_progress(visible, fps, stage)
 
             pending = work / "part.mp4"
-            written = render_video(source, section, start, None, size, pending, work, cancel,
-                                   progress, method, quality, passes, device, session)
-            if written != stop - first + warmup:
-                raise JobError(f"Exportprüfung fehlgeschlagen: {written} statt {stop - first + warmup} Frames.")
-            pending.replace(part)
-            record = {"sha256": file_sha256(part, cancel), "delay": initial_decode_delay(part, video.fps, cancel),
-                      "seconds": export_time() - started}
-            record["compute_seconds"] = max(section_time, 0.0)
-            compute_seconds += record["compute_seconds"]
-            parts[index:index + 1] = [record]
-            write_part_state(manifest, state)
+            scope = cancel.save_window(session.save_marker) if isinstance(cancel, ExportControl) else nullcontext()
+            with scope:
+                written = render_video(source, section, start, None, size, pending, work, cancel,
+                                       progress, method, quality, passes, device, session)
+                if session.save_marker.exists() and warmup < written < stop - first + warmup:
+                    if saved:
+                        del parts[index + 1:]
+                    stop = first + written - warmup
+                if written != stop - first + warmup:
+                    raise JobError(f"Exportprüfung fehlgeschlagen: {written} statt {stop - first + warmup} Frames.")
+                pending.replace(part)
+                record = {"frames": stop - first, "sha256": file_sha256(part, cancel), "delay": initial_decode_delay(part, video.fps, cancel),
+                          "seconds": export_time() - started}
+                record["compute_seconds"] = max(section_time, 0.0)
+                compute_seconds += record["compute_seconds"]
+                parts[index:index + 1] = [record]
+                write_part_state(manifest, state)
+            check_cancel(cancel)
         # Use cumulative boundaries to avoid rounding drift over long exports.
         length_us = round(stop * 1_000_000 / video.fps) - round(first * 1_000_000 / video.fps)
         concat.extend((f"file {name}", f"duration {length_us / 1_000_000:.6f}"))
         report_progress(stop, stop / compute_seconds if compute_seconds > 0 else 0)
+        first = stop
+        index += 1
 
     if len(parts) == 1:
         finish_export(part, source, video, start, total, size, target, cancel, update, method)

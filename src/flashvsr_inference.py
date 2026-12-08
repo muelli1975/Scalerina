@@ -44,7 +44,9 @@ def main():
 
     # Keep the model environment ahead of the GUI's bundled extensions.
     sys.path.append(str(Path(__file__).resolve().parent))
-    from worker_session import serve_requests
+    from worker_session import SavedPrefix, save_requested, serve_requests
+    from inference import pipeline as pipeline_module
+    from inference.output import IncrementalVideoWriter
     import torch
     from inference import InferenceRequest, build_inference_pipeline
     from inference.presets import model_paths_for_mode, stream_config_for_mode
@@ -64,6 +66,17 @@ def main():
         torch.cuda.reset_peak_memory_stats(device)
         print("scalerina_flashvsr=processing", flush=True)
         started = perf_counter()
+        # The upstream pipeline removes its private temporary file on exceptions.
+        # Move the closed prefix to our own output before unwinding the runner.
+        class CheckpointWriter(IncrementalVideoWriter):
+            def append(self, video, **options):
+                super().append(video, **options)
+                if save_requested():
+                    self.close()
+                    self.destination.replace(output)
+                    raise SavedPrefix(self.frame_count)
+
+        pipeline_module.IncrementalVideoWriter = CheckpointWriter
         result = pipeline.infer(
             InferenceRequest(input_path=source, output_path=output, width=int(width), height=int(height)),
             progress=lambda message: print(message, flush=True),

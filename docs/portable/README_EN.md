@@ -34,7 +34,7 @@ Select **Pause** during an export. Select **Resume** to continue at the same poi
 
 If you close Scalerina while paused, you can save the export. Select **Resume** after reopening Scalerina to reuse that export's settings and skip completed videos. Keep the source and output folder available. **Cancel** clears the saved export and its temporary files. Completed MP4 files are kept.
 
-For TensorRT, NVEncC runs continuously for each video and writes a temporary MP4 in the output folder. After restarting, Scalerina resumes after the last complete MP4 fragment. Other methods save sections of up to 240 completed output frames. Scalerina removes the saved export and its temporary files on completion.
+For TensorRT, NVEncC runs continuously for each video and writes a temporary MP4 in the output folder. After restarting, Scalerina resumes after the last complete MP4 fragment. When saving and closing, Scalerina waits for the next complete NVIDIA fragment. ONNX, FastVR, ReCaVSR and FlashVSR finalize the processed frames of the active section. Lanczos finishes its current section. Leave the window open until it closes. After restarting, AI methods reload the model and video models read earlier frames for temporal context. Scalerina removes the saved export and its temporary files on completion.
 
 Generative methods reload the model per section and use up to 16 preceding frames for context. Each output frame is included once. Section boundaries may affect the result compared with a single continuous model run.
 

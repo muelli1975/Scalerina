@@ -1,7 +1,7 @@
 """Check the FlashVSR export routing on a Windows runner without a GPU."""
 
 from pathlib import Path
-from itertools import groupby
+from itertools import count, groupby
 import shutil
 import sys
 from tempfile import TemporaryDirectory
@@ -102,6 +102,7 @@ def main():
         assert video.audio and video.fps_arg == "24000/1001", video
         assert "FlashVSR-Plus-Turbo" in results[0].output.name
         with (patch.object(engine.WorkerSession, "request", side_effect=simulate_inference),
+              patch.object(engine, "export_time", side_effect=count(1).__next__),
               patch.object(engine, "PART_FRAMES", 7), patch.object(engine, "CONTEXT_FRAMES", 3)):
             checked = []
             updates = []

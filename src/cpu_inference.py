@@ -50,6 +50,7 @@ def process_frames(model, width, height, output_width, output_height, source, de
     rgb = np.frombuffer(frame, dtype="<u2").reshape(height, width, 3)
     tensor = np.empty((1, 3, height, width), dtype=np.float32)
     output_shape = (1, 3, output_height, output_width)
+    from worker_session import save_requested
     count = 0
     last_report = 0.0
     while (size := source.readinto(frame)):
@@ -65,6 +66,8 @@ def process_frames(model, width, height, output_width, output_height, source, de
         packed = np.ascontiguousarray(result[0].transpose(1, 2, 0), dtype="<u2")
         dest.write(memoryview(packed).cast("B"))
         count += 1
+        if save_requested():
+            break
         now = time.monotonic()
         if now - last_report >= 0.25:
             print(f"frame={count}", file=sys.stderr, flush=True)
@@ -80,7 +83,7 @@ def serve(model_path, device, width, height, output_width, output_height):
     import re
     import tempfile
     from contextlib import ExitStack
-    from worker_session import serve_requests
+    from worker_session import save_requested, serve_requests
 
     model = load_model(model_path, device)
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -104,6 +107,9 @@ def serve(model_path, device, width, height, output_width, output_height):
             count = process_frames(model, width, height, output_width, output_height, decoder.stdout, encoder.stdin)
             encoder.stdin.close()
             print("scalerina_stage=encoding", flush=True)
+            saving = save_requested()
+            if saving:
+                stop(decoder)
             decode_code = decoder.wait()
             encode_code = encoder.wait()
             decode_log.seek(0)
@@ -111,7 +117,8 @@ def serve(model_path, device, width, height, output_width, output_height):
             decoded = decode_log.read()
             encoded = encode_log.read()
             frames = re.findall(rb"^frame=\s*(\d+)\r?$", decoded, re.MULTILINE)
-            if decode_code or encode_code or not frames or int(frames[-1]) != count or not count:
+            complete_input = not decode_code and frames and int(frames[-1]) == count
+            if (not saving and not complete_input) or encode_code or not count:
                 raise RuntimeError("CPU section failed: " + (decoded + b"\n" + encoded).decode("utf-8", "replace")[-2000:])
             return count
 

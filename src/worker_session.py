@@ -1,6 +1,7 @@
 """A per-video process session, independent of durable encoded checkpoints."""
 from contextlib import ExitStack
 import json
+import os
 from collections import deque
 from pathlib import Path
 from queue import Empty, SimpleQueue
@@ -23,6 +24,7 @@ class WorkerSession:
         self.stack = ExitStack()
         self.process = None
         self.command = None
+        self.save_marker = self.work / "save-request"
 
     def __enter__(self):
         return self
@@ -32,6 +34,7 @@ class WorkerSession:
 
     def start(self, command, options):
         self.command = tuple(map(str, command))
+        options["env"] = dict(options.get("env", os.environ), SCALERINA_SAVE_REQUEST=str(self.save_marker))
         log_path = self.work / "persistent-worker.log"
         log = self.stack.enter_context(log_path.open("wb"))
         self.lines = SimpleQueue()
@@ -80,9 +83,23 @@ class WorkerSession:
             on_line(line)
 
 
+def save_requested():
+    marker = os.environ.get("SCALERINA_SAVE_REQUEST")
+    return bool(marker and os.path.isfile(marker))
+
+
+class SavedPrefix(Exception):
+    def __init__(self, frames):
+        super().__init__(frames)
+        self.frames = frames
+
+
 def serve_requests(handler):
     import sys
     for line in sys.stdin.buffer:
         payload = json.loads(line)
-        count = handler(payload)
+        try:
+            count = handler(payload)
+        except SavedPrefix as saved:
+            count = saved.frames
         print(f"\nscalerina_request_done={int(count)}", flush=True)
