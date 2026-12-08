@@ -3,6 +3,8 @@ from contextlib import ExitStack
 import json
 from collections import deque
 from pathlib import Path
+from queue import Empty, SimpleQueue
+from threading import Thread
 import subprocess
 
 
@@ -32,11 +34,23 @@ class WorkerSession:
         self.command = tuple(map(str, command))
         log_path = self.work / "persistent-worker.log"
         log = self.stack.enter_context(log_path.open("wb"))
-        self.progress = self.stack.enter_context(log_path.open("rb"))
+        self.lines = SimpleQueue()
         self.process = self.stack.enter_context(subprocess.Popen(
-            self.command, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT,
+            self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             creationflags=self.creationflags, **options))
         self.stack.enter_context(self.track_process(self.cancel, self.process))
+
+        def read_output():
+            try:
+                for line in self.process.stdout:
+                    log.write(line)
+                    self.lines.put(line.rstrip(b"\r\n"))
+            finally:
+                self.lines.put(None)
+
+        reader = Thread(target=read_output, name="Scalerina model output", daemon=True)
+        reader.start()
+        self.stack.callback(reader.join)
         self.stack.callback(self.stop_process, self.process)
 
     def request(self, command, payload, on_line, **options):
@@ -52,21 +66,18 @@ class WorkerSession:
         diagnostic = deque(maxlen=40)
         while True:
             self.check_cancel(self.cancel)
-            exited = self.process.poll() is not None
-            while line := self.progress.readline():
-                if not exited and not line.endswith(b"\n"):
-                    self.progress.seek(-len(line), 1)
-                    break
-                line = line.rstrip(b"\r\n")
-                if line.startswith(b"scalerina_request_done="):
-                    self.check_cancel(self.cancel)
-                    return int(line.split(b"=", 1)[1])
-                diagnostic.append(line)
-                on_line(line)
-            if exited:
+            try:
+                line = self.lines.get(timeout=0.1)
+            except Empty:
+                continue
+            if line is None:
                 raise WorkerError("Model worker failed: " +
-                                   b"\n".join(diagnostic).decode("utf-8", "replace")[-2000:])
-            self.cancel.wait(0.1)
+                                  b"\n".join(diagnostic).decode("utf-8", "replace")[-2000:])
+            if line.startswith(b"scalerina_request_done="):
+                self.check_cancel(self.cancel)
+                return int(line.split(b"=", 1)[1])
+            diagnostic.append(line)
+            on_line(line)
 
 
 def serve_requests(handler):

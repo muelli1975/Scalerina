@@ -1185,7 +1185,7 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
             window = FrameWindow(start, first - warmup, stop, warmup)
             section = replace(video, window=window)
             visible = first
-            fps = first / compute_seconds if compute_seconds >= 0.2 else 0
+            fps = first / compute_seconds if compute_seconds > 0 else 0
             compute_start = None
             section_time = 0.0
 
@@ -1223,7 +1223,7 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
         # Use cumulative boundaries to avoid rounding drift over long exports.
         length_us = round(stop * 1_000_000 / video.fps) - round(first * 1_000_000 / video.fps)
         concat.extend((f"file {name}", f"duration {length_us / 1_000_000:.6f}"))
-        report_progress(stop, stop / compute_seconds if compute_seconds >= 0.2 else 0)
+        report_progress(stop, stop / compute_seconds if compute_seconds > 0 else 0)
 
     if len(parts) == 1:
         finish_export(part, source, video, start, total, size, target, cancel, update, method)

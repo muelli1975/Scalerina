@@ -60,9 +60,6 @@ def main():
         assert actual_frames in (7, 8, 12)
         on_line(b"scalerina_flashvsr=loading")
         on_line(b"scalerina_flashvsr=processing")
-        # Emulate elapsed processing time between the two real worker messages.
-        from time import sleep
-        sleep(0.25)
         shutil.copyfile(prepared, rendered)
         on_line(f"Decode segment 1/1 · 3 latent · {actual_frames} output frames".encode("utf-8"))
         on_line(b"TinyDecoder complete")

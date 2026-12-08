@@ -383,6 +383,7 @@ class App:
         self.results.column("out", width=self.layout_px(288), minwidth=self.layout_px(190))
         self.results.grid(row=2, column=0, sticky="nsew", pady=(gap, 0))
         self.results.bind("<Double-1>", self.show_result)
+        self.results.bind("<FocusOut>", self.clear_result_selection, add="+")
         self.result_details = {}
         self.result_labels = {}
 
@@ -617,13 +618,16 @@ class App:
     def clear_selection(self, event):
         event.widget.selection_clear()
 
+    def clear_result_selection(self, _event=None):
+        self.results.selection_remove(*self.results.selection())
+        self.results.focus("")
+
     def leave_field_on_click(self, event):
         target = event.widget
         if not isinstance(target, tk.Misc) or target.winfo_toplevel() is not self.root:
             return
-        if target is not self.results:
-            self.results.selection_remove(*self.results.selection())
-            self.results.focus("")
+        if target is not self.results or not self.results.identify_row(event.y):
+            self.clear_result_selection()
             if self.root.focus_get() is self.results:
                 self.root.focus_set()
         focused = self.root.focus_get()

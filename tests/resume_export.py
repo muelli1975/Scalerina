@@ -54,11 +54,10 @@ def run_phase(root, phase):
     progress = [(done, label) for done, total, label, *_ in updates if total == 15]
     assert all("Abschnitt" not in label for _, label in progress)
     assert [done for done, _ in progress] == sorted(done for done, _ in progress)
-    assert any(done == 7 and "/ 15 Frames" in label for done, label in progress)
+    assert any(done == 7 and "/ 15 Frames" in label and "FPS" in label for done, label in progress)
     assert any(done == 15 and "/ 15 Frames" in label and "FPS" in label for done, label in progress)
     estimates = {done: remaining for done, _, _, remaining, stage in updates if stage == "Wird verarbeitet …"}
-    assert all(value is None or value > 0 for value in estimates.values())
-    assert estimates[15] is None
+    assert estimates[7] > 0 and estimates[14] > 0 and estimates[15] is None
     for done, _, _, remaining, stage in updates:
         if stage == "CPU-Modell wird geladen …":
             assert remaining == estimates.get(done), (done, remaining, estimates)
