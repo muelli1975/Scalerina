@@ -16,7 +16,7 @@ Die macOS-App ist ad hoc signiert. Python, FFmpeg, FFprobe und die Gewichte der 
 
 ## Video vergrößern
 
-Wähle eine Videodatei, einen Ausgabeordner, ein Verfahren und die Zielgröße. Scalerina exportiert progressives SDR-Material als H.264-MP4. Beim ersten Start sind **2× LiveActionV1 SPAN** und **Ganzes Video** ausgewählt. Für einen kurzen Test deaktiviere **Ganzes Video** und gib Start und Länge ein. Die Statuszeile zeigt die Verarbeitungsgeschwindigkeit in Bildern pro Sekunde.
+Wähle eine Videodatei, einen Ausgabeordner, ein Verfahren und die Zielgröße. Scalerina exportiert progressives SDR-Material als H.264-MP4. Beim ersten Start sind **4× Nomos8k SPAN OTF Strong**, **1080p** und **Ganzes Video** ausgewählt. Für einen kurzen Test deaktiviere **Ganzes Video** und gib Start und Länge ein. Die Statuszeile zeigt die Verarbeitungsgeschwindigkeit in Bildern pro Sekunde.
 
 Wähle **Lanczos** für eine klassische Skalierung auf die gewählte Ausgabegröße. Das Verfahren benötigt keinen Modelldownload.
 
