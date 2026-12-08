@@ -34,7 +34,7 @@ from version import VERSION
 from workflows import (CPU_DEVICE, GPU_DEVICE, LANCZOS, METHODS, METHOD_GROUPS, NVENC_ONNX_TWO_PASS_MODELS,
                        RELATIVE_TARGETS, methods_for_device, model_name)
 
-DEFAULT_METHOD = "liveaction"
+DEFAULT_METHOD = "nomos_strong"
 VIDEO_EXTENSIONS = (".mp4", ".mkv", ".mov", ".m4v", ".avi", ".wmv", ".asf", ".webm",
                     ".m2ts", ".mts", ".mpg", ".mpeg")
 DEVICES = (GPU_DEVICE, CPU_DEVICE) if os.name == "nt" else (CPU_DEVICE,)
