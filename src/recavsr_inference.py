@@ -9,7 +9,6 @@ import recavsr_setup
 
 
 def load_runtime(source):
-    sys.path[:0] = [str(source / "engine"), str(source / "comfy")]
     os.environ.setdefault("TRITON_CACHE_DIR", str(source.parent / "triton-cache"))
     import comfy_aimdo.control as aimdo
 
@@ -46,10 +45,10 @@ def check_runtime(source):
     _, device = load_runtime(source)
     import torch
     import comfy_kitchen
-    from recavsr import attention, flashdecoder, loader
+    from recavsr import attention, flashdecoder, loader, session
 
-    if not callable(loader.load):
-        raise RuntimeError("The ReCaVSR checkpoint loader is unavailable.")
+    if not all(map(callable, (loader.load, session.VideoStream, session.DecoderStream))):
+        raise RuntimeError("The ReCaVSR loader or streaming session is unavailable.")
 
     # Run the actual three GPU kernels before downloading the checkpoints.
     with torch.no_grad():
@@ -134,14 +133,14 @@ def load_model(source_root, weights):
 
 
 def render(source_root, weights, source, count, writer, cuts, *, get_model=load_model):
-    import av
-    import torch
-    from recavsr import session
-
-    target_size = writer.height, writer.width
-    height, width = session.padded_size(*target_size)
     try:
         memory, device, model = get_model(source_root, weights)
+        import av
+        import torch
+        from recavsr import session
+
+        target_size = writer.height, writer.width
+        height, width = session.padded_size(*target_size)
         with torch.no_grad(), memory.cuda_device_context(device), av.open(str(source)) as container:
             cache = configure_memory(memory, model, height, width, device)
             cache_device = torch.device(cache) if cache else None

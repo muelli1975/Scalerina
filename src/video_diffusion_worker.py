@@ -95,7 +95,11 @@ def main():
     from video_diffusion_config import RECAVSR, VIDEO_MODELS
     if method not in VIDEO_MODELS:
         raise ValueError(f"Unknown video model: {method}")
-    sys.path.insert(0, repository)
+    if method == RECAVSR:
+        root = Path(repository)
+        sys.path[:0] = [str(root / "engine"), str(root / "comfy")]
+    else:
+        sys.path.insert(0, repository)
     if command == "download":
         from huggingface_hub import hf_hub_download
         from huggingface_hub.utils import tqdm
