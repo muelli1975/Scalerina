@@ -687,13 +687,14 @@ class App:
         self.cut_state()
         self.update_second_pass_state()
         self.export_button.configure(state="disabled" if active else "normal")
-        self.cancel_button.configure(state="normal" if active else "disabled")
+        self.cancel_button.configure(text=translate("Abbrechen"), state="normal" if active else "disabled")
         self.update_pause_button()
 
     def update_pause_button(self):
         resume = self.paused if self.busy else bool(self.saved_job and self.saved_job[0].method in METHODS)
         available = ((self.pause_ready or self.paused) and not self.pause_pending and not self.cancel.is_set()
                      if self.busy else resume)
+        available = available and not self.closing
         self.pause_button.configure(text=translate("Fortsetzen" if resume else "Pausieren"),
                                     state="normal" if available else "disabled")
 
@@ -983,6 +984,10 @@ class App:
                     self.remaining.set("")
                     self.update_pause_button()
                 elif kind in ("progress", "setup_progress"):
+                    if self.closing and self.keep_saved_job:
+                        if not self.cancel.is_set() and len(data) > 4 and data[4]:
+                            self.status.set("Auftrag wird gesichert … · " + data[4])
+                        continue
                     if self.cancel.is_set() or self.paused:
                         continue
                     done, total, message, *estimate = data
@@ -1160,13 +1165,15 @@ class App:
 
     def stop(self):
         self.cancel.set()
-        self.status.set("Wird abgebrochen …")
+        self.status.set("Letzter Sicherungsstand bleibt erhalten …" if self.keep_saved_job else "Wird abgebrochen …")
         self.remaining.set("")
         self.cancel_button.configure(state="disabled")
         self.update_pause_button()
 
     def close(self):
         if self.closing:
+            if self.busy and self.keep_saved_job and not self.cancel.is_set():
+                self.stop()
             return
         if self.busy and self.paused and not self.cancel.is_set():
             if not messagebox.askyesno(
@@ -1189,8 +1196,11 @@ class App:
         self.persist()
         if self.busy and self.keep_saved_job:
             self.pause_button.configure(state="disabled")
-            self.cancel_button.configure(state="disabled")
-            self.status.set("Berechnete Bilder werden gesichert …")
+            self.cancel_button.configure(text=translate("Jetzt beenden"), state="normal")
+            self.status.set("Auftrag wird gesichert …")
+            self.remaining.set("")
+            self.bar.configure(mode="indeterminate")
+            self.bar.start(12)
             self.cancel.save_and_close()
         elif self.busy:
             self.stop()

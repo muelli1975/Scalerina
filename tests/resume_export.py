@@ -168,6 +168,25 @@ def verify_export_edges(root):
     assert engine.probe(source, cancel, check_timing=True).variable_fps
 
 
+def verify_nvenc_layout(root, source):
+    invalid = root / "legacy.mp4"
+    raw = bytes.fromhex("0000000866726565000000006d646174") + b"unfinished"
+    invalid.write_bytes(raw)
+    try:
+        engine.check_recording_header(invalid, Event())
+    except engine.RecordingFormatError:
+        pass
+    else:
+        raise AssertionError("A data-first recording must be rejected during export")
+    assert not engine.recover_recording(invalid, Event())
+    backup, = root.glob("legacy.*.incomplete")
+    assert backup.read_bytes() == raw
+    completed = root / "complete-old.mp4"
+    completed.write_bytes(source.read_bytes())
+    assert engine.recover_recording(completed, Event())
+    assert completed.read_bytes() == source.read_bytes()
+
+
 def verify_nvenc_recording_resume(root, source, *, start=0, duration=None):
     launches = []
     cancel = Event()
@@ -194,8 +213,9 @@ def verify_nvenc_recording_resume(root, source, *, start=0, duration=None):
             last_fragment = content.index(b"moof", first_fragment + 4)
             incomplete_data = content.index(b"mdat", last_fragment)
             encoded.write_bytes(content[:incomplete_data + 32])
-            token.set()
-            raise engine.Cancelled()
+            token.pause()
+            engine.check_cancel(token)
+            raise AssertionError("Saving must stop NVEncC before it produces another fragment")
         return total - first
 
     def export(name):
@@ -212,6 +232,7 @@ def verify_nvenc_recording_resume(root, source, *, start=0, duration=None):
         assert launches == [(0, "nvenc-00000000.mp4", direct)], launches
         assert len(list((root / "continuous-checkpoint").glob("*.mp4"))) == 1
         interrupt = True
+        cancel = ExportControl(lambda state: cancel.save_and_close() if state == "paused" else None)
         try:
             export("resumed")
         except engine.Cancelled:
@@ -243,6 +264,7 @@ def main():
         engine.capture(engine.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=64x40:r=30000/1001",
                                      "-f", "lavfi", "-i", "sine=frequency=660:duration=1",
                                      "-frames:v", "15", "-c:v", "libx264", "-c:a", "aac", "-shortest", source), Event())
+        verify_nvenc_layout(root, source)
         verify_nvenc_recording_resume(root / "native", source)
         verify_nvenc_recording_resume(root / "clip", source, start=0.05, duration=0.37)
         for phase in ("pause", "resume", "reference", "early-save", "early-resume"):

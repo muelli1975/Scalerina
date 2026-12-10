@@ -112,7 +112,8 @@ def verify_pause_and_restart(folder, example):
         if path == second:
             update(None, None, "Vorbereiteter Ausschnitt wird geprüft …", None, "Vorbereiteter Ausschnitt wird geprüft …")
             update(1, 4, "MP4 wird kodiert …", 15, "MP4 wird kodiert …")
-            capture([sys.executable, "-c",
+            with cancel.save_window(folder / "save-request"):
+                capture([sys.executable, "-c",
                      "import subprocess,sys; subprocess.run(sys.argv[1:],check=True)",
                      sys.executable, "-c", """
 import sys, time
@@ -120,7 +121,7 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
     while True:
         file.write(b'1')
         time.sleep(0.03)
-""", str(counter)], cancel)
+    """, str(counter)], cancel)
         result = output / path.name
         shutil.copyfile(path, result)
         on_result(ModelResult(methods[0], result, 1))
@@ -153,6 +154,9 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
             wait(root, lambda: app.paused)
             with patch("app.messagebox.askyesno", return_value=True):
                 app.close()
+            assert app.cancel_button.cget("text") == "Jetzt beenden"
+            wait(root, lambda: (folder / "save-request").is_file())
+            app.cancel_button.invoke()
             wait(root, lambda: not app.busy)
         assert (output / first.name).is_file() and not (output / second.name).exists()
         assert app.resume_file.is_file() and seen == [first, second]

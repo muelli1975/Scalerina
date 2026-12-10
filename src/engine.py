@@ -54,6 +54,10 @@ class OnnxProviderError(JobError):
     pass
 
 
+class RecordingFormatError(JobError):
+    pass
+
+
 class Cancelled(Exception):
     pass
 
@@ -453,7 +457,9 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
     qvbr = NVENC_QVBR_BY_CRF[quality]
     mux = []
     if fragmented:
-        mux = ["--gop-len", "32", "--mux-option", "movflags:+frag_keyframe+empty_moov+default_base_moof+negative_cts_offsets",
+        # NVEncC otherwise replaces our movflags with faststart, which writes
+        # the MP4 index only when the entire export finishes.
+        mux = ["--no-mp4opt", "--output-buf", "0", "--gop-len", "32", "--mux-option", "movflags:+frag_keyframe+empty_moov+default_base_moof+negative_cts_offsets",
                "--mux-option", "flush_packets:1", "--mux-option", f"video_track_timescale:{video.fps.numerator}"]
     args = [str(name), *reader, *vpp,
             "--codec", "h264", "--profile", "high", "--output-depth", "8", "--preset", "p5",
@@ -499,14 +505,11 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
         previous = 0
         sample_time, sample_frame = started, 0
         setup_shown = False
-        save_offset = None
+        check_layout = fragmented
         while encoder.poll() is None:
             check_cancel(cancel)
-            if fragmented and isinstance(cancel, ExportControl) and cancel.saving.is_set() and encoded.is_file():
-                if save_offset is None:
-                    save_offset = complete_fragment_end(encoded, cancel)
-                elif complete_fragment_end(encoded, cancel, save_offset) > save_offset:
-                    raise Cancelled
+            if check_layout and encoded.is_file():
+                check_layout = not check_recording_header(encoded, cancel)
             data = tail + progress.read(64 * 1024)
             tail = data[-256:]
             check_onnx_provider(data, method)
@@ -1010,41 +1013,63 @@ def initial_decode_delay(part, fps, cancel):
     return max(0, round((int(stream.get("start_pts", 0)) - first) * Fraction(stream["time_base"]) * fps))
 
 
-def complete_fragment_end(path, cancel, offset=0):
-    """Scan complete MP4 boxes without modifying a running encoder's output."""
+def mp4_boxes(path, cancel):
+    """Yield the type and end offset of each top-level box; None means unfinished."""
     size = path.stat().st_size
-    end = 0
     with path.open("rb") as file:
-        file.seek(offset)
-        header_written = bool(offset)
-        pending_fragment = False
         while file.tell() + 8 <= size:
             check_cancel(cancel)
             start = file.tell()
             length, kind = unpack(">I4s", file.read(8))
-            header = 8
-            if length == 1 and start + 16 <= size:
+            if length == 1:
+                if start + 16 > size:
+                    break
                 length, = unpack(">Q", file.read(8))
-                header = 16
-            if length < header or start + length > size:
+            if length < file.tell() - start or start + length > size:
+                yield kind, None
                 break
-            if kind == b"moov":
-                header_written = True
-            elif kind == b"moof":
-                pending_fragment = header_written
-            elif kind == b"mdat" and pending_fragment:
-                end = start + length
-                pending_fragment = False
+            yield kind, start + length
             file.seek(start + length)
-    return end
 
 
-def recover_fragmented_mp4(path, cancel):
-    end = complete_fragment_end(path, cancel)
-    if end and end < path.stat().st_size:
-        with path.open("r+b") as file:
-            file.truncate(end)
-    return bool(end)
+def check_recording_header(path, cancel):
+    for kind, end in mp4_boxes(path, cancel):
+        if kind == b"moov":
+            return end is not None
+        if kind == b"mdat":
+            raise RecordingFormatError("NVEncC schreibt keine fortsetzbaren MP4-Fragmente.")
+    return False
+
+
+def recover_recording(path, cancel):
+    header = pending = regular_data = data_first = False
+    last_fragment = 0
+    for kind, end in mp4_boxes(path, cancel):
+        if kind == b"moov" and end is not None:
+            header = True
+        elif kind == b"moof":
+            pending = header
+        elif kind == b"mdat":
+            if pending and end is not None:
+                last_fragment = end
+            elif not pending:
+                data_first |= not header
+                regular_data |= end is not None
+            pending = False
+    if last_fragment:
+        if last_fragment < path.stat().st_size:
+            with path.open("r+b") as file:
+                file.truncate(last_fragment)
+        return True
+    if regular_data and header:
+        return True  # A fully finalized recording from an earlier preview.
+    if data_first:
+        backup = path.with_suffix(f".{time.time_ns()}.incomplete")
+        path.rename(backup)
+        LOG.warning("Ältere NVIDIA-Aufnahme ohne MP4-Index aufbewahrt: %s", backup)
+    else:
+        path.unlink()
+    return False
 
 
 def count_recording(path, size, cancel):
@@ -1060,8 +1085,7 @@ def recover_nvenc_recordings(checkpoint, size, cancel):
     for index, part in enumerate(files):
         if part.name != f"nvenc-{index:08d}.mp4":
             raise JobError("Die gespeicherten NVIDIA-Zwischendateien sind unvollständig.")
-        if index == len(files) - 1 and not recover_fragmented_mp4(part, cancel):
-            part.unlink()
+        if index == len(files) - 1 and not recover_recording(part, cancel):
             break
         recordings.append((part, count_recording(part, size, cancel)))
     return recordings
@@ -1108,12 +1132,10 @@ def render_nvenc_recording(source, video, start, duration, size, target, work, c
             report_frames(update, method, first + done, total, sample_time, stage, start_frame=sample_frame)
 
         try:
-            scope = cancel.save_window(work / "save-request") if isinstance(cancel, ExportControl) else nullcontext()
-            with scope:
-                return run_nvenc(source, section, start, duration if first == 0 else None, size,
-                                 encoded, work, cancel, progress if first else update, started, native_input, method=method,
-                                 quality=quality, native_size=size == (video.width * scale, video.height * scale),
-                                 passes=passes, fragmented=True)
+            return run_nvenc(source, section, start, duration if first == 0 else None, size,
+                             encoded, work, cancel, progress if first else update, started, native_input, method=method,
+                             quality=quality, native_size=size == (video.width * scale, video.height * scale),
+                             passes=passes, fragmented=True)
         finally:
             state["seconds"] += export_time() - started
             write_part_state(manifest, state)
@@ -1121,7 +1143,7 @@ def render_nvenc_recording(source, video, start, duration, size, target, work, c
     if total is None or first < total:
         try:
             written = render(state["native"])
-        except OnnxProviderError:
+        except (OnnxProviderError, RecordingFormatError):
             raise
         except JobError as exc:
             if not state["native"] or first:

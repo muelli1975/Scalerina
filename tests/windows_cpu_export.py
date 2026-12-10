@@ -37,6 +37,7 @@ def verify_nvenc_quality(source, work, cancel):
                            cancel, Mock(), 0, True, method="purephoto", fragmented=True)
     args = launch.call_args.args[0]
     assert args[args.index("--trim") + 1] == "3:0"
+    assert "--no-mp4opt" in args and args[args.index("--output-buf") + 1] == "0"
     assert args[args.index("--mux-option") + 1].startswith("movflags:+frag_keyframe+empty_moov+")
     assert frames == video.native_frames - 3
     print("NVENC command verified for all four quality levels.")
