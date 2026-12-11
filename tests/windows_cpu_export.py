@@ -31,6 +31,7 @@ def verify_nvenc_quality(source, work, cancel):
         args = launch.call_args.args[0]
         assert args[args.index("--qvbr") + 1] == qvbr, (label, args)
         assert args[args.index("--preset") + 1] == "p5", args
+        assert "--trim" not in args and args[args.index("--avsync") + 1] == "forcecfr"
     # The mock encoder exits immediately. Supply a real fragmented output for
     # the final checkpoint check that also runs on short, completed exports.
     recording = work / "gpu.mp4"
@@ -39,9 +40,11 @@ def verify_nvenc_quality(source, work, cancel):
     with patch("engine.subprocess.Popen", return_value=encoder) as launch:
         resumed = replace(video, window=FrameWindow(0, 3, video.native_frames))
         frames = run_nvenc(source, resumed, 0, None, (384, 256), recording, work,
-                           cancel, Mock(), 0, True, method="purephoto", fragmented=True)
+                           cancel, Mock(), 0, True, method="nomos_strong", fragmented=True)
     args = launch.call_args.args[0]
-    assert args[args.index("--trim") + 1] == "3:0"
+    assert "--avhw" in args and args[args.index("--trim") + 1] == "3:0"
+    assert "--avsync" not in args and "forcecfr" not in args
+    assert args[args.index("--fps") + 1] == video.fps_arg
     assert "--no-mp4opt" in args and args[args.index("--output-buf") + 1] == "0"
     assert args[args.index("--mux-option") + 1].startswith("movflags:+frag_keyframe+empty_moov+")
     assert frames == video.native_frames - 3

@@ -436,11 +436,13 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
     # NVEncC's AV reader otherwise estimates and rounds rates to nearby common
     # values, even after FFmpeg has created a CFR pipe. Pin the exact rate that
     # the decoder and final verification use (9.41 forwards --fps as an override).
-    reader = ["--avhw", "--fps", video.fps_arg, "--avsync", "forcecfr", "-i", str(source)]
     first = video.window.first if video.window else 0
-    if native and first:
-        reader += ["--trim", f"{first}:0"]
-    if not native:
+    if native:
+        # NVEncC 9.41 rejects forcecfr with --trim. Native resume is only
+        # used for CFR input and --fps still pins its exact frame rate.
+        timing = ["--trim", f"{first}:0"] if first else ["--avsync", "forcecfr"]
+        reader = ["--avhw", "--fps", video.fps_arg, *timing, "-i", str(source)]
+    else:
         reader = ["--avsw", "rawvideo", "--input-format", "matroska", "--fps", video.fps_arg,
                   "--avsync", "forcecfr", "-i", "-"]
         color = ["--colorrange", "limited", "--colormatrix", "bt709", "--colorprim", "bt709", "--transfer", "bt709"]
