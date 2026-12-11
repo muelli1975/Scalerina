@@ -1,0 +1,36 @@
+name: Complete CPU export comparison
+on:
+  push:
+    branches: [benchmark/cpu-export-600x480]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2025
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [pulse_fast, nomos_strong]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: dec94820d81c91d8f835df09817c146d6c07b4bd
+          path: build/model-assets
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install pinned runtimes and fetch FFmpeg
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Processor | Format-List Name,NumberOfCores,NumberOfLogicalProcessors
+          python -m pip install numpy==2.4.1 onnxruntime==1.32.0 openvino==2026.1.0 truststore==0.10.5 psutil==7.2.2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path build/preview-inputs -Force | Out-Null
+          Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.7z' -OutFile build/preview-inputs/ffmpeg.7z
+      - name: Run timed exports and compare decoded outputs
+        run: python -u tests/full_cpu_benchmark.py ${{ matrix.model }}
