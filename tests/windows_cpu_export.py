@@ -31,9 +31,14 @@ def verify_nvenc_quality(source, work, cancel):
         args = launch.call_args.args[0]
         assert args[args.index("--qvbr") + 1] == qvbr, (label, args)
         assert args[args.index("--preset") + 1] == "p5", args
+    # The mock encoder exits immediately. Supply a real fragmented output for
+    # the final checkpoint check that also runs on short, completed exports.
+    recording = work / "gpu.mp4"
+    capture(ffmpeg("-i", source, "-map", "0:v:0", "-c", "copy", "-movflags",
+                   "+frag_keyframe+empty_moov+default_base_moof", recording), cancel)
     with patch("engine.subprocess.Popen", return_value=encoder) as launch:
         resumed = replace(video, window=FrameWindow(0, 3, video.native_frames))
-        frames = run_nvenc(source, resumed, 0, None, (384, 256), work / "gpu.mp4", work,
+        frames = run_nvenc(source, resumed, 0, None, (384, 256), recording, work,
                            cancel, Mock(), 0, True, method="purephoto", fragmented=True)
     args = launch.call_args.args[0]
     assert args[args.index("--trim") + 1] == "3:0"
