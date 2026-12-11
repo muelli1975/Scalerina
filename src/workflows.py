@@ -113,3 +113,10 @@ METHOD_GROUPS = (
 def methods_for_device(device):
     return tuple(method for method in METHODS
                  if device == GPU_DEVICE or (method != FLASHVSR_TURBO and method not in VIDEO_MODELS))
+
+
+def grouped_methods(available):
+    for category, methods in METHOD_GROUPS:
+        group = tuple(method for method in methods if method in available)
+        if group:
+            yield category, group

@@ -12,7 +12,7 @@ from progress_track import ProgressTrack
 from setup_backend import (ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS, SetupPlan, format_download_size,
                            install_onnx_model, provision, setup_plan, valid_size)
 from theme import APP_BG, BORDER, GOLD, MUTED, PANEL_BG, TEXT, checkbox
-from workflows import LANCZOS, METHODS, methods_for_device
+from workflows import METHODS, grouped_methods, methods_for_device
 
 
 def download_amount(downloads):
@@ -77,32 +77,16 @@ class PreloadDialog(tk.Toplevel):
         self.timer = None
         body = tk.Frame(self, bg=APP_BG, padx=14, pady=12)
         body.pack(fill="both", expand=True)
-        methods = tuple(m for m in methods_for_device(device) if m != LANCZOS)
-        sections = (("Verfahren", [m for m in methods if m not in ONNX_WEIGHTS or METHODS[m].scale == 1]),
-                    ("Upscaler", [m for m in methods if m in ONNX_WEIGHTS and METHODS[m].scale > 1]))
-        for column, (heading, group) in enumerate(sections):
+        groups = list(grouped_methods(methods_for_device(device)))
+        split = max(1, len(groups) // 2)
+        for column, sections in enumerate((groups[:split], groups[split:])):
             panel = tk.Frame(body, bg=PANEL_BG, padx=12, pady=8)
             panel.grid(row=0, column=column, padx=(8 if column else 0, 0), sticky="nsew")
-            ttk.Label(panel, text=translate(heading), background=PANEL_BG).pack(anchor="w", pady=(0, 4))
-            for method in group:
-                row = tk.Frame(panel, bg=PANEL_BG)
-                row.pack(fill="x", pady=(0, 2))
-                value = tk.BooleanVar(self)
-                control = checkbox(row, METHODS[method].name, value, lambda m=method: self.changed(m))
-                control.configure(bg_color=PANEL_BG)
-                control.pack(side="left")
-                note = translate(LICENSES[method])
-                if method == excluded:
-                    control.configure(state="disabled")
-                    note = translate("Im Export")
-                else:
-                    self.values[method] = value
-                notice = tk.Label(row, text=note, bg=PANEL_BG, fg=MUTED, padx=6)
-                notice.pack(side="right")
-                if method == "recavsr" and method != excluded:
-                    notice.configure(cursor="hand2", fg=GOLD)
-                    notice.bind("<Button-1>", lambda _: webbrowser.open(
-                        "https://huggingface.co/PedroMarinhoDev/ReCaVSR-ComfyUI#license"))
+            for index, (category, methods) in enumerate(sections):
+                ttk.Label(panel, text=translate(category), background=PANEL_BG).pack(
+                    anchor="w", pady=(8 if index else 0, 4))
+                for method in methods:
+                    self.add_model(panel, method, excluded)
 
         footer = tk.Frame(self, bg=APP_BG, padx=14, pady=10)
         footer.pack(fill="x")
@@ -125,6 +109,26 @@ class PreloadDialog(tk.Toplevel):
         self.update_total()
         self.timer = self.after(50, self.poll)
         Thread(target=self.scan, args=(tuple(self.values),), daemon=True).start()
+
+    def add_model(self, panel, method, excluded):
+        row = tk.Frame(panel, bg=PANEL_BG)
+        row.pack(fill="x", pady=(0, 2))
+        value = tk.BooleanVar(self)
+        control = checkbox(row, METHODS[method].name, value, lambda m=method: self.changed(m))
+        control.configure(bg_color=PANEL_BG)
+        control.pack(side="left")
+        note = translate(LICENSES[method])
+        if method == excluded:
+            control.configure(state="disabled")
+            note = translate("Im Export")
+        else:
+            self.values[method] = value
+        notice = tk.Label(row, text=note, bg=PANEL_BG, fg=MUTED, padx=6)
+        notice.pack(side="right")
+        if method == "recavsr" and method != excluded:
+            notice.configure(cursor="hand2", fg=GOLD)
+            notice.bind("<Button-1>", lambda _: webbrowser.open(
+                "https://huggingface.co/PedroMarinhoDev/ReCaVSR-ComfyUI#license"))
 
     def scan(self, methods):
         for method in methods:

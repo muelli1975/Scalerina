@@ -85,6 +85,12 @@ def verify_preload(root, app):
 
     dialog = PreloadDialog(root, CPU_DEVICE, excluded=None)
     try:
+        assert tuple(dialog.values) == tuple(key for key in app.method_menu.choices if key != LANCZOS)
+        root.update_idletasks()
+        assert app.download_button.master is app.method_button.master
+        assert app.download_button.grid_info()["row"] == app.method_button.grid_info()["row"]
+        device, = app.method_button.master.grid_slaves(row=1, column=1)
+        assert app.download_button.winfo_rootx() >= device.winfo_rootx() + device.winfo_width()
         # A late checksum result must respect a user's explicit selection.
         dialog.select_all(False)
         wait(root, lambda: len(dialog.options) == len(ONNX_WEIGHTS))

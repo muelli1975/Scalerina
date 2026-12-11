@@ -33,8 +33,8 @@ from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, MUTED, PANEL_BG, S
                    apply_theme, checkbox, set_control_state)
 from titlebar import install_tk_titlebars
 from version import VERSION
-from workflows import (CPU_DEVICE, GPU_DEVICE, LANCZOS, METHODS, METHOD_GROUPS, NVENC_ONNX_TWO_PASS_MODELS,
-                       RELATIVE_TARGETS, methods_for_device, model_name)
+from workflows import (CPU_DEVICE, GPU_DEVICE, LANCZOS, METHODS, NVENC_ONNX_TWO_PASS_MODELS,
+                       RELATIVE_TARGETS, grouped_methods, methods_for_device, model_name)
 
 DEFAULT_METHOD = "nomos_strong"
 VIDEO_EXTENSIONS = (".mp4", ".mkv", ".mov", ".m4v", ".avi", ".wmv", ".asf", ".webm",
@@ -299,9 +299,7 @@ class App:
 
         processing = ttk.Frame(form)
         processing.grid(row=3, column=1, columnspan=2, sticky="w", pady=(gap, row_pad))
-        method_heading = ttk.Frame(processing)
-        method_heading.grid(row=0, column=0, sticky="ew", padx=(0, gap))
-        ttk.Label(method_heading, text="Verfahren").pack(side="left")
+        ttk.Label(processing, text="Verfahren").grid(row=0, column=0, sticky="w")
         ttk.Label(processing, text="Gerät").grid(row=0, column=1, sticky="w")
         font = tkfont.nametofont("TkDefaultFont", root=self.root)
         widest_model = max(font.measure(method.name) for method in METHODS.values())
@@ -318,8 +316,8 @@ class App:
         self.method_button.grid(row=1, column=0, sticky="w", padx=(0, gap))
         device = ttk.Combobox(processing, textvariable=self.device, values=DEVICES, state="readonly", width=9)
         device.grid(row=1, column=1, sticky="nsw")
-        self.download_button = ttk.Button(method_heading, text="Modelle vorab laden …", command=self.preloads.open)
-        self.download_button.pack(side="right")
+        self.download_button = ttk.Button(processing, text="Modelle vorab laden …", command=self.preloads.open)
+        self.download_button.grid(row=1, column=2, sticky="w", padx=(gap, 0))
         self.device_tip = Tooltip(device, "CPU verarbeitet und kodiert das Video ohne Grafikkarte.")
         self.second_pass_box = checkbox(processing, "Zweiter KI-Durchlauf", variable=self.second_pass)
         self.second_pass_box.grid(row=2, column=0, columnspan=2, sticky="w", pady=(row_pad, 0))
@@ -557,10 +555,7 @@ class App:
             selected = next((method for method in available if selected in
                              (METHODS[method].name, model_name(method, GPU_DEVICE))), DEFAULT_METHOD)
         self.method_menu.clear_entries()
-        for category, methods in METHOD_GROUPS:
-            keys = [method for method in methods if method in available]
-            if not keys:
-                continue
+        for category, keys in grouped_methods(available):
             self.method_menu.add_heading(translate(category))
             for method in keys:
                 self.method_menu.add_choice(METHODS[method].name, method, self.method_changed)
