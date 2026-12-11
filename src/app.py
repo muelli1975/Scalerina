@@ -820,8 +820,7 @@ class App:
         self.job = job
         self.finish_after_downloads = False
         self.keep_saved_job = False
-        self.cancel.clear()
-        self.cancel.resume()
+        self.cancel.reset_for_job()
         self.paused = self.pause_ready = self.pause_pending = False
         self.persist()
         self.set_busy(True)

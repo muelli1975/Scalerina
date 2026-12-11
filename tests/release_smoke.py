@@ -172,6 +172,43 @@ def verify_progress_layout(root, app):
     app.remaining.set("")
 
 
+def verify_failed_save_retry(folder, source):
+    def fail_when_saving(_source, _output, _methods, _height, _start, _duration,
+                         cancel, *_args, **_options):
+        with cancel.save_window(folder / "retry-save-request"):
+            while not cancel.saving.is_set():
+                cancel.checkpoint()
+                time.sleep(0.01)
+            raise OSError("test checkpoint write failure")
+
+    with patch.object(gui, "SETTINGS", folder / "failed-save-settings.json"):
+        root = tk.Tk()
+        try:
+            app = gui.App(root)
+            app.device.set(CPU_DEVICE)
+            app.source.set(str(source))
+            app.output.set(str(folder / "retry-output"))
+            app.method.set(LANCZOS)
+            app.height.set("2×")
+            with (patch.object(gui, "run_job", side_effect=fail_when_saving),
+                  patch.object(app, "show_export_error") as error,
+                  patch("app.messagebox.askyesno", return_value=True)):
+                app.start_export()
+                wait(root, lambda: app.pause_ready)
+                app.pause_button.invoke()
+                wait(root, lambda: app.paused)
+                app.close()
+                wait(root, lambda: not app.busy)
+                error.assert_called_once()
+            assert app.saved_job and app.resume_file.is_file() and not app.closing
+            app.pause_button.invoke()
+            wait(root, lambda: not app.busy)
+            result, = app.result_details.values()
+            assert result.output and result.output.is_file() and not app.resume_file.exists()
+        finally:
+            root.destroy()
+
+
 def verify_pause_and_restart(folder, example):
     inputs = folder / "Pause inputs"
     inputs.mkdir()
@@ -272,6 +309,7 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
     assert probe(source / "A variable.mp4", Event(), check_timing=True).variable_fps
     assert not probe(source / "C normal.mp4", Event(), check_timing=True).variable_fps
     verify_pause_and_restart(folder, source / "C normal.mp4")
+    verify_failed_save_retry(folder, source / "C normal.mp4")
 
     if sys.platform != "win32":
         target = folder / "fallback"

@@ -27,9 +27,7 @@ with subprocess.Popen([entry], cwd=folder.parent) as process:
 window = tk.Tk()
 app = App(window)
 window.update()
-assert DEVICES[0] == CPU_DEVICE and app.device.get() == CPU_DEVICE
-if sys.platform == "darwin":
-    assert "CoreML" in DEVICES
+assert DEVICES == (CPU_DEVICE,) and app.device.get() == CPU_DEVICE
 assert app.methods() == ("nomos_strong",)
 assert set(app.method_menu.choices) == set(METHODS)
 assert app.full.get()

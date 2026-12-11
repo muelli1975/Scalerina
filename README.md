@@ -8,7 +8,7 @@ Scalerina upscales videos locally and exports progressive SDR footage as H.264 M
 
 | Platform | CPU | Additional backends in 1.1 |
 | --- | --- | --- |
-| Windows x64 | Yes | TensorRT, CUDA, DirectML |
+| Windows x64 | Yes | TensorRT, CUDA |
 | Ubuntu 24.04 x64 | Yes | — |
 | macOS 15+ (Apple Silicon) | Yes | — |
 

@@ -8,7 +8,7 @@ Scalerina vergrößert Videos lokal und exportiert progressives SDR-Material als
 
 | Plattform | CPU | Zusätzliche Backends in 1.1 |
 | --- | --- | --- |
-| Windows x64 | Ja | TensorRT, CUDA, DirectML |
+| Windows x64 | Ja | TensorRT, CUDA |
 | Ubuntu 24.04 x64 | Ja | — |
 | macOS 15+ (Apple Silicon) | Ja | — |
 

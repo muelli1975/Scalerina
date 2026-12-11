@@ -8,13 +8,11 @@ Extract the entire archive into a writable folder.
 
 | System | Launch | Processing |
 |---|---|---|
-| Windows x64 | `Scalerina.exe` | NVIDIA, DirectML, CPU |
-| Ubuntu 24.04 x64 | `./Start.sh` | CPU, CUDA |
-| macOS 15 or later, Apple Silicon | Open `Scalerina.app` in the extracted folder | CPU, CoreML |
+| Windows x64 | `Scalerina.exe` | NVIDIA, CPU |
+| Ubuntu 24.04 x64 | `./Start.sh` | CPU |
+| macOS 15 or later, Apple Silicon | Open `Scalerina.app` in the extracted folder | CPU |
 
 The macOS app is ad hoc signed. Python, FFmpeg, FFprobe and the model weights are included. FFmpeg and FFprobe are in `tools`, and the bundled ONNX models are in `models/onnx`. CPU export works offline and encodes H.264 with x264.
-
-DirectML (Windows), CoreML (Apple Silicon) and CUDA (Linux with an NVIDIA GPU) use the same files in `models/onnx` and encode with x264. DirectML and Linux CUDA download their ONNX Runtime on first use. Linux CUDA requires compatible CUDA 12 and cuDNN 9 libraries. An unsupported model or unavailable provider produces an error. Choose CPU to process it with the CPU backend.
 
 ## Download models
 
@@ -42,9 +40,9 @@ Select **Pause** during an export. Select **Resume** to continue at the same poi
 
 If you close Scalerina while paused, you can save the export. Select **Resume** after reopening Scalerina to reuse that export's settings and skip completed videos. Keep the source and output folder available. **Cancel** clears the saved export and its temporary files. Completed MP4 files are kept.
 
-For TensorRT, NVEncC runs continuously for each video and writes a temporary MP4 in the output folder. After restarting, Scalerina resumes after the last complete MP4 fragment. Saving and closing stops NVIDIA processing immediately. Scalerina recomputes an unfinished fragment when you resume. ONNX, FastVR, ReCaVSR and FlashVSR finalize the processed frames of the active section. Lanczos finishes its current section. Choose **Close now** to interrupt saving and keep the last complete checkpoint. After restarting, AI methods reload the model and video models read earlier frames for temporal context. Scalerina removes the saved export and its temporary files on completion.
+For TensorRT, NVEncC runs continuously for each video and writes a temporary MP4 in the output folder. After restarting, Scalerina resumes after the last complete MP4 fragment. When you save and close, Scalerina stops the running NVEncC process. Scalerina recomputes an unfinished fragment when you resume. ONNX, FastVR, ReCaVSR and FlashVSR finalize the processed frames of the active section. Lanczos finishes its current section. Choose **Close now** to interrupt saving and keep the last complete checkpoint. After restarting, AI methods reload the model and video models read earlier frames for temporal context. Scalerina removes the saved export and its temporary files on completion.
 
-Generative methods reload the model per section and use up to 16 preceding frames for context. Each output frame is included once. Section boundaries may affect the result compared with a single continuous model run.
+Generative methods keep the model loaded between sections and can process up to 16 preceding frames again for temporal context. Each output frame is included once. Section boundaries may affect the result compared with a single continuous model run.
 
 ## Processing a folder
 
@@ -56,7 +54,7 @@ When Scalerina detects a variable input frame rate, it displays that the output 
 
 ## NVIDIA on Windows
 
-On Windows, NVIDIA is selected on first launch. For the first NVIDIA export using an ONNX model, Scalerina downloads NVEncC and the ONNX/TensorRT runtime to the `downloads` folder. Once it has verified the archives and installed the runtime in `backend`, it removes the archives. A remaining `.download` file lets the app resume an interrupted download. You can delete an empty `downloads` folder.
+If Scalerina detects an NVIDIA GPU on Windows, it selects NVIDIA on first launch. For the first NVIDIA export using an ONNX model, Scalerina downloads NVEncC and the ONNX/TensorRT runtime to the `downloads` folder. Once it has verified the archives and installed the runtime in `backend`, it removes the archives. A remaining `.download` file lets the app resume an interrupted download. You can delete an empty `downloads` folder.
 
 [Third-party sources and licenses](licenses/)
 

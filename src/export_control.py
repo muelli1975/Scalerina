@@ -21,6 +21,11 @@ class ExportControl(Event):
         self.saving = Event()
         self.save_marker = None
 
+    def reset_for_job(self):
+        self.clear()
+        self.saving.clear()
+        self.running.set()
+
     def save_and_close(self):
         self.saving.set()
         self.running.set()

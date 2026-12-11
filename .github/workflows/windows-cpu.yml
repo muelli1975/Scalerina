@@ -7,6 +7,11 @@ on:
       - 'tests/**'
       - '.github/workflows/windows-cpu.yml'
   workflow_dispatch:
+    inputs:
+      experimental_providers:
+        description: Test experimental DirectML and CoreML providers
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,6 +58,7 @@ jobs:
           python tests/openvino_comparison.py src/models/onnx/4xPurePhoto-Span.onnx
 
   onnx-provider:
+    if: github.event_name == 'workflow_dispatch' && inputs.experimental_providers
     strategy:
       fail-fast: false
       matrix:
