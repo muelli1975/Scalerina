@@ -79,24 +79,35 @@ def verify_preload(root, app):
     assert not app.source.get()
     downloads = app.preloads
 
-    def choose_default():
-        dialogs = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)
-                   and w.title() == "Modelle vorab laden …"]
-        if dialogs:
-            widgets = list(dialogs[0].winfo_children())
-            while widgets:
-                widget = widgets.pop()
-                if isinstance(widget, gui.ttk.Button) and widget.cget("text") == "Vorab laden":
-                    if widget.instate(["!disabled"]):
-                        widget.invoke()
-                        return
-                widgets.extend(widget.winfo_children())
-        root.after(25, choose_default)
+    from preload_models import PreloadDialog, PreloadOption
+    from types import SimpleNamespace
+    from unittest.mock import Mock
 
-    root.after(25, choose_default)
-    with patch.object(app, "confirm_downloads", side_effect=AssertionError("CPU model is bundled")):
+    dialog = PreloadDialog(root, CPU_DEVICE, excluded=None)
+    try:
+        # A late checksum result must respect a user's explicit selection.
+        dialog.select_all(False)
+        wait(root, lambda: len(dialog.options) == len(ONNX_WEIGHTS))
+        assert not dialog.selection() and dialog.submit.instate(["disabled"])
+        dialog.select_all(True)
+        assert set(dialog.selection()) == set(ONNX_WEIGHTS)
+        assert "Kein Download erforderlich" in dialog.total.get()
+        assert dialog.runtime.get() == "Laufzeit bereits eingerichtet"
+    finally:
+        dialog.destroy()
+
+    def choose_installed():
+        for dialog in root.winfo_children():
+            if isinstance(dialog, PreloadDialog) and len(dialog.options) == len(ONNX_WEIGHTS):
+                dialog.apply()
+                return
+        root.after(25, choose_installed)
+
+    root.after(25, choose_installed)
+    with patch.object(app, "confirm_downloads", side_effect=AssertionError("Selection already approved")):
         app.download_button.invoke()
-        assert downloads.active and downloads.conflicts("nomos_strong")
+        assert downloads.active and not downloads.conflicts("nomos_strong")
+        assert downloads.methods == ()  # All bundled, verified and preselected.
         downloads.dismiss()
         assert downloads.window.state() == "withdrawn"
         app.download_button.invoke()
@@ -105,15 +116,25 @@ def verify_preload(root, app):
         downloads.dismiss()
     assert not app.busy and not app.resume_file.exists() and not app.results.get_children()
 
-    from types import SimpleNamespace
-    plan = SetupPlan({"clearreality": ()}, {})
+    file = Mock()
+    quoted = SetupPlan({"clearreality": (file,)}, {"test.onnx": 10})
+    revised = SetupPlan(quoted.files, {"test.onnx": 15})
     app.busy = True
     app.job = SimpleNamespace(method="nomos_strong")
-    with patch("preload_models.choose", return_value={"clearreality": plan}):
+    with (patch("preload_models.choose", return_value={"clearreality": PreloadOption(quoted, False)}),
+          patch("preload_models.setup_plan", return_value=revised),
+          patch.object(app, "confirm_downloads", side_effect=AssertionError("Unexpected modal confirmation"))):
         app.download_button.invoke()
+        assert downloads.conflicts("clearreality") and not downloads.conflicts("pulse_fast")
+        downloads.dismiss()
+        wait(root, lambda: downloads.answer is not None)
+        assert downloads.window.state() != "withdrawn" and downloads.accept.winfo_manager() == "pack"
+        assert "15 Byte" in downloads.detail
+        file.fetch.assert_not_called()
+        downloads.accept.invoke()
         wait(root, lambda: downloads.pending is not None)
-        assert not downloads.installing and downloads.conflicts("clearreality")
-        assert not downloads.conflicts("pulse_fast")
+        file.fetch.assert_called_once()
+        assert not downloads.installing and not downloads.conflicts("clearreality")
         downloads.abort()
         wait(root, lambda: not downloads.active)
         assert downloads.message.startswith("Einrichtung abgebrochen")

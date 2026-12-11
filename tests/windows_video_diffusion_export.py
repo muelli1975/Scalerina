@@ -239,6 +239,9 @@ def main():
             (weights / filename).write_bytes(b"fake")
             plan = setup_backend.setup_plan(("fastvr",), GPU_DEVICE, cancel, lambda *_: None)
             assert plan.downloads == {f"FastVR · {filename}": 4}
+            (weights / (filename + ".download")).write_bytes(b"ti")
+            partial = setup_backend.setup_plan(("fastvr",), GPU_DEVICE, cancel, lambda *_: None)
+            assert partial.downloads == {f"FastVR · {filename}": 2}
         assert len(approvals) == 1
         assert not cancel.is_set()
     with TemporaryDirectory(prefix="scalerina ReCaVSR setup ") as folder:

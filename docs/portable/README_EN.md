@@ -16,11 +16,13 @@ The macOS app is ad hoc signed. Python, FFmpeg, FFprobe and the model weights ar
 
 DirectML (Windows), CoreML (Apple Silicon) and CUDA (Linux with an NVIDIA GPU) use the same files in `models/onnx` and encode with x264. DirectML and Linux CUDA download their ONNX Runtime on first use. Linux CUDA requires compatible CUDA 12 and cuDNN 9 libraries. An unsupported model or unavailable provider produces an error. Choose CPU to process it with the CPU backend.
 
-## Preload models
+## Download models
 
-Choose the device and open **Preload models …**. You can select multiple methods without choosing a source video. Scalerina lists missing files, known download sizes and shared runtimes. ONNX models are bundled. Depending on the device, only their runtime needs downloading.
+Choose the device and open **Download models …** next to **Method**. You can do this without a source video. The left panel lists video restoration and cleanup methods, the right panel lists upscalers. License notes appear beside each model. Scalerina checks existing model weights in the background and selects verified models. You can change the selection while verification is running.
 
-Hide the progress window and reopen it with **Model downloads …**. While an export is running, you can download weights for other methods. Runtime setup waits for the export to finish. Cancelling keeps downloaded weights and resumable partial files. Starting an export without preloading shows the same download summary.
+The footer shows the remaining download size and runtime status. Shared downloads count once. **Download** starts the selection immediately. If additional files or a larger transfer are required, a **Download** button appears in the progress window.
+
+Use **Hide** and **Model downloads …** to hide and reopen the progress window. You can export with ready methods while other weights download. Runtime setup waits for a running export to finish. Cancelling preserves resumable partial downloads.
 
 ## Upscaling a video
 

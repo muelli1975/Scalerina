@@ -1,5 +1,5 @@
 """Automatic, app-local preparation for the selected video processing methods."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import http.client
 import json
 import os
@@ -640,6 +640,14 @@ def install_video_model(method, files, cancel, update):
         file.fetch(cancel, update)
 
 
+def remaining_bytes(path, size):
+    try:
+        partial = path.with_name(path.name + ".download").stat().st_size
+    except FileNotFoundError:
+        partial = 0
+    return size - partial if 0 <= partial < size else size
+
+
 def runtime_downloads(method, device):
     if device == GPU_DEVICE and (method == FLASHVSR_TURBO or method in VIDEO_MODELS):
         if not shared_runtime_ready():
@@ -654,9 +662,9 @@ def runtime_downloads(method, device):
     if method in ONNX_WEIGHTS:
         if device == GPU_DEVICE:
             if not nvenc_ready(NVENC_DIR, NVENC_FILES):
-                yield "NVEncC", NVENC_SIZE
+                yield "NVEncC", remaining_bytes(DOWNLOADS / NVENC_ARCHIVE, NVENC_SIZE)
             if not nvenc_ready(NVENC_ONNX_DIR, NVENC_ONNX_FILES):
-                yield "ONNX- und TensorRT-Laufzeit", NVENC_ONNX_SIZE
+                yield "ONNX- und TensorRT-Laufzeit", remaining_bytes(DOWNLOADS / NVENC_ONNX_ARCHIVE, NVENC_ONNX_SIZE)
         elif device in WHEELS and not (runtime_path(ROOT, device) / "ready").is_file():
             yield f"ONNX Runtime · {device}", None
 
@@ -665,20 +673,23 @@ def runtime_downloads(method, device):
 class SetupPlan:
     files: dict
     downloads: dict
+    runtimes: dict = field(default_factory=dict)
 
 
 def setup_plan(methods, device, cancel, update):
-    files, downloads = {}, {}
+    files, downloads, runtimes = {}, {}, {}
     for method in dict.fromkeys(methods):
         check_cancel(cancel)
         if device != GPU_DEVICE and (method == FLASHVSR_TURBO or method in VIDEO_MODELS):
             raise JobError("Diese Videoverfahren benötigen eine NVIDIA-GPU.")
-        downloads.update(runtime_downloads(method, device))
+        runtime = dict(runtime_downloads(method, device))
+        runtimes.update(runtime)
+        downloads.update(runtime)
         pending = tuple(file for file in model_files(method) if not file.ready(cancel, update))
         files[method] = pending
         for file in pending:
-            downloads[f"{METHODS[method].name} · {file.path.name}"] = file.size
-    return SetupPlan(files, downloads)
+            downloads[f"{METHODS[method].name} · {file.path.name}"] = remaining_bytes(file.path, file.size)
+    return SetupPlan(files, downloads, runtimes)
 
 
 def install_onnx_backend(device, cancel, update):

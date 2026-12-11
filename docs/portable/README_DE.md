@@ -18,9 +18,11 @@ DirectML (Windows), CoreML (Apple Silicon) und CUDA (Linux mit NVIDIA-GPU) verwe
 
 ## Modelle vorab laden
 
-Wähle das Gerät und öffne **Modelle vorab laden …**. Du kannst mehrere Verfahren ohne Quelldatei auswählen. Scalerina zeigt die fehlenden Dateien, die bekannten Downloadgrößen und gemeinsam benötigte Laufzeiten an. Die ONNX-Modelle liegen bereits im Paket. Je nach Gerät benötigt nur ihre Laufzeit einen Download.
+Wähle das Gerät und öffne **Modelle vorab laden …** neben **Verfahren**. Ein Quellvideo ist dafür nicht nötig. Links stehen die Video- und Bereinigungsverfahren, rechts die Upscaler. Neben den Modellen findest du ihre Lizenzhinweise. Scalerina prüft vorhandene Modellgewichte im Hintergrund und hakt sie an. Du kannst die Auswahl schon während der Prüfung ändern.
 
-Das Fortschrittsfenster lässt sich ausblenden und über **Modelldownloads …** wieder öffnen. Du kannst während eines Exports Modellgewichte für andere Verfahren laden. Die Einrichtung der Laufzeiten beginnt nach dem Export. Beim Abbrechen bleiben bereits geladene Gewichte und fortsetzbare Teildateien erhalten. Beim ersten Export ohne Vorab-Download erscheint dieselbe Downloadübersicht.
+Unter der Auswahl siehst du die verbleibende Downloadmenge und den Zustand der Laufzeiten. Gemeinsame Downloads werden einmal gezählt. **Vorab laden** startet die Auswahl direkt. Nur wenn weitere Dateien oder eine größere Downloadmenge hinzukommen, erscheint **Herunterladen** im Fortschrittsfenster.
+
+Über **Ausblenden** und **Modelldownloads …** kannst du das Fortschrittsfenster schließen und wieder anzeigen. Während des Ladens kannst du mit einsatzbereiten Verfahren exportieren. Die Einrichtung wartet auf das Ende eines laufenden Exports. Ein Abbruch erhält fortsetzbare Teildateien.
 
 ## Video vergrößern
 
