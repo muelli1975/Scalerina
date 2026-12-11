@@ -24,6 +24,7 @@ from export_job import ExportJob, load_paused_job, save_paused_job
 from framing import ADJUSTMENTS, ASPECT_CHOICES, Framing, parse_ratio
 from crop_preview import CropPreview
 from language import ChoiceLabels, DisplayText, LANGUAGES, set_language, static_labels, translate
+from preload_models import ModelDownloads, download_amount
 from model_hints import ModelHints, position_tooltip
 from onnx_backends import device_choices
 from selection_menu import SelectionMenu
@@ -174,6 +175,8 @@ class App:
         self.export_log = None
         self.batch_progress = None
         self.export_fraction = 0.0
+        self.preloads = ModelDownloads(self)
+        self.finish_after_downloads = False
         self.completion = Completion(self)
         self.settings = load_settings()
         self.language = set_language(self.settings.get("language"))
@@ -313,6 +316,8 @@ class App:
         self.method_button.grid(row=1, column=0, sticky="w", padx=(0, gap))
         device = ttk.Combobox(processing, textvariable=self.device, values=DEVICES, state="readonly", width=9)
         device.grid(row=1, column=1, sticky="nsw")
+        self.download_button = ttk.Button(processing, text="Modelle vorab laden …", command=self.preloads.open)
+        self.download_button.grid(row=1, column=2, sticky="w", padx=(gap, 0))
         self.device_tip = Tooltip(device, "CPU verarbeitet und kodiert das Video ohne Grafikkarte.")
         self.second_pass_box = checkbox(processing, "Zweiter KI-Durchlauf", variable=self.second_pass)
         self.second_pass_box.grid(row=2, column=0, columnspan=2, sticky="w", pady=(row_pad, 0))
@@ -436,6 +441,8 @@ class App:
         for field in (self.info, self.status, self.remaining):
             field.refresh()
         self.update_methods()
+        self.preloads.localize()
+        self.update_download_controls()
         self.model_hints.hide()
         for tip in (self.device_tip, self.second_pass_tip, self.aspect_tip, self.adjust_tip):
             tip.hide()
@@ -562,6 +569,7 @@ class App:
         self.method_menu.update_marks()
 
     def method_changed(self, *_):
+        self.update_download_controls()
         self.model_hints.hide()
         self.method_display.set(METHODS[self.method.get()].name)
         self.update_second_pass_state()
@@ -686,14 +694,23 @@ class App:
             set_control_state(widget, state)
         self.cut_state()
         self.update_second_pass_state()
-        self.export_button.configure(state="disabled" if active else "normal")
+        self.update_download_controls()
         self.cancel_button.configure(text=translate("Abbrechen"), state="normal" if active else "disabled")
+        self.update_pause_button()
+
+    def update_download_controls(self):
+        self.download_button.configure(text=translate("Modelldownloads …" if self.preloads.window is not None
+                                                      else "Modelle vorab laden …"))
+        self.export_button.configure(state="disabled" if self.busy or self.closing or
+                                     self.preloads.conflicts(self.method.get()) else "normal")
         self.update_pause_button()
 
     def update_pause_button(self):
         resume = self.paused if self.busy else bool(self.saved_job and self.saved_job[0].method in METHODS)
         available = ((self.pause_ready or self.paused) and not self.pause_pending and not self.cancel.is_set()
                      if self.busy else resume)
+        if not self.busy and self.saved_job and self.preloads.conflicts(self.saved_job[0].method):
+            available = False
         available = available and not self.closing
         self.pause_button.configure(text=translate("Fortsetzen" if resume else "Pausieren"),
                                     state="normal" if available else "disabled")
@@ -719,6 +736,8 @@ class App:
 
     def resume_export(self):
         job, previous_results = self.saved_job
+        if self.closing or self.preloads.conflicts(job.method):
+            return
         if (job.device not in DEVICES or job.method not in methods_for_device(job.device)
                 or job.quality not in QUALITY_LEVELS.values() or str(job.height) not in HEIGHTS):
             messagebox.showerror("Scalerina", translate("Das gespeicherte Verfahren ist nicht verfügbar."),
@@ -747,7 +766,7 @@ class App:
         self.start_job(job, previous_results)
 
     def start_export(self):
-        if self.busy:
+        if self.busy or self.closing or self.preloads.conflicts(self.method.get()):
             return
         value = self.source.get().strip().strip('"')
         try:
@@ -802,6 +821,7 @@ class App:
 
     def start_job(self, job, previous_results):
         self.job = job
+        self.finish_after_downloads = False
         self.keep_saved_job = False
         self.cancel.clear()
         self.cancel.resume()
@@ -846,14 +866,7 @@ class App:
                     self.events.put(("progress", *args))
 
                 def approve_downloads(downloads):
-                    reply = queue.Queue(maxsize=1)
-                    self.events.put(("approve_downloads", downloads, reply))
-                    while not self.cancel.is_set():
-                        try:
-                            return reply.get(timeout=0.1)
-                        except queue.Empty:
-                            continue
-                    return False
+                    return self.ask_downloads(downloads, self.cancel)
 
                 def setup_progress(*args):
                     self.events.put(("setup_progress", *args))
@@ -929,6 +942,16 @@ class App:
 
         threading.Thread(target=work, daemon=True).start()
 
+    def ask_downloads(self, downloads, cancel):
+        reply = queue.Queue(maxsize=1)
+        self.events.put(("approve_downloads", downloads, reply, cancel))
+        while not cancel.is_set():
+            try:
+                return reply.get(timeout=0.1)
+            except queue.Empty:
+                pass
+        return False
+
     def confirm_downloads(self, downloads):
         details = []
         for name, size in downloads:
@@ -938,7 +961,7 @@ class App:
                 amount = translate("Bis zu {}").format(format_download_size(size))
             details.append(f"• {translate(name)} ({amount})")
         message = (
-            translate("Für den gewählten Export werden zusätzliche Dateien benötigt.")
+            download_amount(dict(downloads))
             + "\n\n" + "\n".join(details) + "\n\n"
             + translate("Jetzt herunterladen und einrichten?")
         )
@@ -958,9 +981,13 @@ class App:
                         self.probed_source = path if video is not None else None
                         self.update_second_pass_state()
                 elif kind == "approve_downloads":
-                    downloads, reply = data
-                    self.remaining.set("")
-                    reply.put(not self.cancel.is_set() and not self.closing and self.confirm_downloads(downloads))
+                    downloads, reply, token = data
+                    reply.put(not token.is_set() and not self.closing and self.confirm_downloads(downloads))
+                elif kind == "preload_progress":
+                    if not self.preloads.cancel.is_set():
+                        self.preloads.progress(*data)
+                elif kind == "preload_stage_done":
+                    self.preloads.stage_done(*data)
                 elif kind == "pause_ready":
                     self.pause_ready = data[0]
                     self.update_pause_button()
@@ -1093,11 +1120,12 @@ class App:
                                                error.log if error else protocol)
                         continue
                     if self.closing:
-                        self.root.destroy()
-                        return
+                        continue
                     if success and not failed and not message and not self.cancel.is_set():
                         self.play_ready_sound()
-                        if self.completion.finished():
+                        if self.preloads.active:
+                            self.finish_after_downloads = True
+                        elif self.completion.finished():
                             return
                     else:
                         self.completion.choice.set(CHOICES[0])
@@ -1105,6 +1133,14 @@ class App:
                         self.show_export_error("Export", message, protocol)
         except queue.Empty:
             pass
+        self.preloads.tick()
+        if self.closing and not self.busy and not self.preloads.active:
+            self.root.destroy()
+            return
+        if self.finish_after_downloads and not self.preloads.active and not self.busy:
+            self.finish_after_downloads = False
+            if not self.closing and self.completion.finished():
+                return
         self.root.after(100, self.poll)
 
     def play_ready_sound(self):
@@ -1188,6 +1224,12 @@ class App:
             if not messagebox.askyesno("Scalerina", translate("Laufenden Auftrag abbrechen und Scalerina schließen?"),
                                        parent=self.root):
                 return
+        if self.preloads.active:
+            if not messagebox.askyesno("Scalerina", translate("Modelldownloads abbrechen und Scalerina schließen?"),
+                                       parent=self.root):
+                self.keep_saved_job = False
+                return
+            self.preloads.abort()
         self.closing = True
         self.probe_cancel.set()
         self.completion.cancel()
@@ -1205,7 +1247,7 @@ class App:
         elif self.busy:
             self.stop()
             self.status.set("Programm wird beendet …")
-        else:
+        elif not self.preloads.active:
             self.root.destroy()
 
 

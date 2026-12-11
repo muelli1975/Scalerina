@@ -5,6 +5,19 @@ from tkinter import ttk
 
 LANGUAGES = {"de": "Deutsch", "en": "English"}
 ENGLISH = {
+    "Modelle vorab laden …": "Preload models …",
+    "Modelldownloads …": "Model downloads …",
+    "Alle auswählen": "Select all",
+    "Auswahl leeren": "Clear selection",
+    "Vorab laden": "Preload",
+    "Ausblenden": "Hide",
+    "Wird geprüft …": "Checking …",
+    "Kein Download erforderlich": "No download required",
+    "Weitere Downloadgröße unbekannt": "Additional download size unknown",
+    "Einrichtung startet nach dem laufenden Export.": "Setup will start after the current export.",
+    "Einrichtung abgeschlossen.": "Setup complete.",
+    "Einrichtung abgebrochen. Teil-Downloads bleiben erhalten.": "Setup cancelled. Partial model downloads have been kept.",
+    "Modelldownloads abbrechen und Scalerina schließen?": "Cancel model downloads and close Scalerina?",
     "Bildfolge wird geprüft …": "Checking frame sequence …",
     "Auftragsstand konnte nicht aktualisiert werden.": "Could not update saved progress.",
     "Quelle oder Einstellungen des gespeicherten Auftrags haben sich geändert.": "The saved source or settings have changed.",

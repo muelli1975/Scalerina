@@ -7,10 +7,14 @@ from cuda_runtime import model_python
 
 RECAVSR = "recavsr"
 FASTVR_FILES = (
-    ("dit-00001-of-00002.safetensors", 4_999_833_768),
-    ("dit-00002-of-00002.safetensors", 4_999_825_776),
-    ("vae.safetensors", 472_000_256),
-    ("LICENSE", 11_357),
+    ("dit-00001-of-00002.safetensors", 4_999_833_768,
+     "3ee2e04dda3932b64da461eaa683979321e32f6d4892cba599b5008cda8fa6c2"),
+    ("dit-00002-of-00002.safetensors", 4_999_825_776,
+     "ee08c640bbb51683518457f2a8d2077a70d6667d8742057236afe6186f6ecca9"),
+    ("vae.safetensors", 472_000_256,
+     "ff1fe34b5824067e7c42f80b2519d919e09ca300f44268ffdd6e0be1d903c309"),
+    ("LICENSE", 11_357,
+     "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"),
 )
 
 
@@ -28,7 +32,7 @@ VIDEO_MODELS = {
     "fastvr": VideoModel(
         "chenxx89/FastVR", "8ec7519165654e283d24064a8c54e3d91cf8ba7c",
         "chenxx89/FastVR", "d772807",
-        tuple(name for name, _ in FASTVR_FILES),
+        tuple(name for name, _, _ in FASTVR_FILES),
         ("diffsynth==2.1.0", "einops==0.8.2", "imageio-ffmpeg==0.6.0",
          "opencv-python-headless==4.12.0.88", "scipy==1.16.3"),
     ),

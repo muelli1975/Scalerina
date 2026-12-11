@@ -100,24 +100,6 @@ def main():
         sys.path[:0] = [str(root / "engine"), str(root / "comfy")]
     else:
         sys.path.insert(0, repository)
-    if command == "download":
-        from huggingface_hub import hf_hub_download
-        from huggingface_hub.utils import tqdm
-
-        repo, revision, weights, *files = args
-        for filename in files:
-            print("scalerina_weight=" + json.dumps(filename), flush=True)
-
-            class DownloadProgress(tqdm):
-                def display(self, msg=None, pos=None):
-                    if self.unit == "B" and not self.desc.endswith(": downloading bytes"):
-                        progress = (filename, int(self.n), int(self.total) if self.total else None)
-                        print("scalerina_download=" + json.dumps(progress), flush=True)
-
-            hf_hub_download(repo, filename, revision=revision, local_dir=weights,
-                            token=False, tqdm_class=DownloadProgress)
-        return
-
     from cuda_runtime import configure_triton_toolchain
     configure_triton_toolchain()
 

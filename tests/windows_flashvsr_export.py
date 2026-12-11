@@ -42,7 +42,8 @@ def main():
         install_runtime.assert_called_once_with(cancel, progress)
         assert approvals == [(("PyTorch · CUDA 13.2", None),
                               ("FlashVSR+ Turbo · Python-Pakete und Modellcode", None),
-                              ("FlashVSR+ Turbo · Modellgewichte", sum(item["size"] for item in manifest["files"])))]
+                              *((f"FlashVSR+ Turbo · {Path(item['path']).name}", item["size"])
+                                for item in manifest["files"]))]
         assert download.call_count == 3
         for call, item in zip(download.call_args_list, manifest["files"]):
             url, path, digest, token, callback, size = call.args

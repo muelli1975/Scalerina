@@ -13,6 +13,7 @@ from unittest.mock import patch
 application = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(application / "_internal"))
 import app as gui
+from setup_backend import SetupPlan
 from completion import CHOICES, CLOSE, NOTHING, SHUTDOWN
 from engine import Cancelled, ModelResult, capture, commit_result, probe, tool
 from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS
@@ -71,6 +72,55 @@ def verify_av(path):
         assert lit and sound.size, (lit, sound.size)
         assert abs(lit[0] - (start + sound[0]) / 16000) <= 1 / fps + 0.025
     assert abs(len(samples) / 16000 - len(frames) / fps) <= 1 / fps + 0.05
+
+
+def verify_preload(root, app):
+    app.device.set(CPU_DEVICE)
+    assert not app.source.get()
+    downloads = app.preloads
+
+    def choose_default():
+        dialogs = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)
+                   and w.title() == "Modelle vorab laden …"]
+        if dialogs:
+            widgets = list(dialogs[0].winfo_children())
+            while widgets:
+                widget = widgets.pop()
+                if isinstance(widget, gui.ttk.Button) and widget.cget("text") == "Vorab laden":
+                    if widget.instate(["!disabled"]):
+                        widget.invoke()
+                        return
+                widgets.extend(widget.winfo_children())
+        root.after(25, choose_default)
+
+    root.after(25, choose_default)
+    with patch.object(app, "confirm_downloads", side_effect=AssertionError("CPU model is bundled")):
+        app.download_button.invoke()
+        assert downloads.active and downloads.conflicts("nomos_strong")
+        downloads.dismiss()
+        assert downloads.window.state() == "withdrawn"
+        app.download_button.invoke()
+        wait(root, lambda: not downloads.active)
+        assert downloads.message == "Einrichtung abgeschlossen."
+        downloads.dismiss()
+    assert not app.busy and not app.resume_file.exists() and not app.results.get_children()
+
+    from types import SimpleNamespace
+    plan = SetupPlan({"clearreality": ()}, {})
+    app.busy = True
+    app.job = SimpleNamespace(method="nomos_strong")
+    with patch("preload_models.choose", return_value={"clearreality": plan}):
+        app.download_button.invoke()
+        wait(root, lambda: downloads.pending is not None)
+        assert not downloads.installing and downloads.conflicts("clearreality")
+        assert not downloads.conflicts("pulse_fast")
+        downloads.abort()
+        wait(root, lambda: not downloads.active)
+        assert downloads.message.startswith("Einrichtung abgebrochen")
+        downloads.dismiss()
+    app.busy = False
+    app.job = None
+    app.update_download_controls()
 
 
 def verify_progress_layout(root, app):
@@ -215,6 +265,7 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
             app = gui.App(root)
             root.deiconify()
             assert app.methods() == ("nomos_strong",)
+            verify_preload(root, app)
             root.update()
             assert app.height.get() == "1080" and app.full.get()
             row = app.results.insert("", "end", values=("Test", "-", "test.mp4"))

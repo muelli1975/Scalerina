@@ -16,6 +16,12 @@ Die macOS-App ist ad hoc signiert. Python, FFmpeg, FFprobe und die Gewichte der 
 
 DirectML (Windows), CoreML (Apple Silicon) und CUDA (Linux mit NVIDIA-GPU) verwenden dieselben Dateien in `models/onnx` und kodieren mit x264. DirectML und Linux-CUDA laden ihre ONNX-Laufzeit beim ersten Einsatz. Linux-CUDA benötigt kompatible CUDA-12- und cuDNN-9-Bibliotheken. Ein inkompatibles Modell oder eine fehlende Laufzeit führt zu einer Fehlermeldung. Für einen CPU-Export wähle CPU.
 
+## Modelle vorab laden
+
+Wähle das Gerät und öffne **Modelle vorab laden …**. Du kannst mehrere Verfahren ohne Quelldatei auswählen. Scalerina zeigt die fehlenden Dateien, die bekannten Downloadgrößen und gemeinsam benötigte Laufzeiten an. Die ONNX-Modelle liegen bereits im Paket. Je nach Gerät benötigt nur ihre Laufzeit einen Download.
+
+Das Fortschrittsfenster lässt sich ausblenden und über **Modelldownloads …** wieder öffnen. Du kannst während eines Exports Modellgewichte für andere Verfahren laden. Die Einrichtung der Laufzeiten beginnt nach dem Export. Beim Abbrechen bleiben bereits geladene Gewichte und fortsetzbare Teildateien erhalten. Beim ersten Export ohne Vorab-Download erscheint dieselbe Downloadübersicht.
+
 ## Video vergrößern
 
 Wähle eine Videodatei, einen Ausgabeordner, ein Verfahren und die Zielgröße. Scalerina exportiert progressives SDR-Material als H.264-MP4. Beim ersten Start sind **4× Nomos8k SPAN OTF Strong**, **1080p** und **Ganzes Video** ausgewählt. Für einen kurzen Test deaktiviere **Ganzes Video** und gib Start und Länge ein. Die Statuszeile zeigt die Verarbeitungsgeschwindigkeit in Bildern pro Sekunde.
