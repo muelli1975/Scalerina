@@ -56,6 +56,7 @@ ENGLISH = {
     "Jetzt beenden": "Close now",
     "Letzter Sicherungsstand bleibt erhalten …": "Keeping the last saved checkpoint …",
     "NVEncC schreibt keine fortsetzbaren MP4-Fragmente.": "NVEncC is not writing resumable MP4 fragments.",
+    "NVEncC hat kein vollständiges MP4-Fragment geschrieben.": "NVEncC did not write a complete MP4 fragment.",
     "Export pausiert": "Export paused",
     "Export wird fortgesetzt …": "Resuming export …",
     "Der Export konnte nicht pausiert werden.": "The export could not be paused.",

@@ -509,7 +509,7 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
         while encoder.poll() is None:
             check_cancel(cancel)
             if check_layout and encoded.is_file():
-                check_layout = not check_recording_header(encoded, cancel)
+                check_layout = not has_recorded_fragment(encoded, cancel)
             data = tail + progress.read(64 * 1024)
             tail = data[-256:]
             check_onnx_provider(data, method)
@@ -530,6 +530,8 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
         check_onnx_provider(recent, method)
         if encoder.returncode:
             raise subprocess_error(args, recent)
+        if check_layout and not (encoded.is_file() and has_recorded_fragment(encoded, cancel)):
+            raise RecordingFormatError("NVEncC hat kein vollständiges MP4-Fragment geschrieben.")
         # Keep the actual encoder summary and filter in the regular export log.
         lines = recent.replace(b"\r", b"\n").splitlines()
         LOG.debug("NVEncC\n%s", b"\n".join(line for line in lines if not NVENC_PROGRESS.search(line)).decode("utf-8", "replace"))
@@ -1032,12 +1034,19 @@ def mp4_boxes(path, cancel):
             file.seek(start + length)
 
 
-def check_recording_header(path, cancel):
+def has_recorded_fragment(path, cancel):
+    header = fragment = False
     for kind, end in mp4_boxes(path, cancel):
         if kind == b"moov":
-            return end is not None
-        if kind == b"mdat":
-            raise RecordingFormatError("NVEncC schreibt keine fortsetzbaren MP4-Fragmente.")
+            header = end is not None
+        elif kind == b"moof":
+            fragment = header and end is not None
+        elif kind == b"mdat":
+            if not fragment:
+                raise RecordingFormatError("NVEncC schreibt keine fortsetzbaren MP4-Fragmente.")
+            if end is not None:
+                LOG.info("Erstes vollständiges NVIDIA-MP4-Fragment bei %d Bytes.", end)
+                return True
     return False
 
 

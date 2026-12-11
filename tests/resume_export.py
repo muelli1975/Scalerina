@@ -173,7 +173,7 @@ def verify_nvenc_layout(root, source):
     raw = bytes.fromhex("0000000866726565000000006d646174") + b"unfinished"
     invalid.write_bytes(raw)
     try:
-        engine.check_recording_header(invalid, Event())
+        engine.has_recorded_fragment(invalid, Event())
     except engine.RecordingFormatError:
         pass
     else:
@@ -181,6 +181,27 @@ def verify_nvenc_layout(root, source):
     assert not engine.recover_recording(invalid, Event())
     backup, = root.glob("legacy.*.incomplete")
     assert backup.read_bytes() == raw
+    # A growing MP4 with a front-loaded index can still be an ordinary MP4.
+    front_index = root / "front-index.mp4"
+    engine.capture(engine.ffmpeg("-i", source, "-c", "copy", "-movflags", "+faststart", front_index), Event())
+    try:
+        engine.has_recorded_fragment(front_index, Event())
+    except engine.RecordingFormatError:
+        pass
+    else:
+        raise AssertionError("A front-loaded index alone must not qualify as a checkpoint")
+    assert engine.recover_recording(front_index, Event())
+
+    recording = root / "fragmented.mp4"
+    engine.capture(engine.ffmpeg("-i", source, "-map", "0:v:0", "-c", "copy", "-movflags",
+                                 "+frag_keyframe+empty_moov+default_base_moof", recording), Event())
+    contents = recording.read_bytes()
+    boxes = dict(engine.mp4_boxes(recording, Event()))
+    for length in (boxes[b"moov"], boxes[b"moof"], boxes[b"mdat"] - 1):
+        recording.write_bytes(contents[:length])
+        assert not engine.has_recorded_fragment(recording, Event())
+    recording.write_bytes(contents[:boxes[b"mdat"]])
+    assert engine.has_recorded_fragment(recording, Event())
     completed = root / "complete-old.mp4"
     completed.write_bytes(source.read_bytes())
     assert engine.recover_recording(completed, Event())
