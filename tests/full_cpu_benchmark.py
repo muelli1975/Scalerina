@@ -15,7 +15,8 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tools")]
 from build_portable_preview import bundle_archive_model, bundle_ffmpeg, bundle_upstream_model
-from engine import CPU_DEVICE, ffmpeg, probe, run_job, tool
+from workflows import CPU_DEVICE
+from engine import ffmpeg, probe, run_job, tool
 from setup_backend import provision
 
 method = sys.argv[1]
