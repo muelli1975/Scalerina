@@ -1,4 +1,4 @@
-# Scalerina 1.0
+# Scalerina 1.1
 
 [English](README_EN.md)
 
@@ -8,15 +8,23 @@ Entpacke das gesamte Archiv in einen beschreibbaren Ordner.
 
 | System | Start | Verarbeitung |
 |---|---|---|
-| Windows x64 | `Scalerina.exe` | NVIDIA oder CPU |
+| Windows x64 | `Scalerina.exe` | NVIDIA, CPU |
 | Ubuntu 24.04 x64 | `./Start.sh` | CPU |
 | macOS ab 15, Apple Silicon | `Scalerina.app` im entpackten Ordner öffnen | CPU |
 
 Die macOS-App ist ad hoc signiert. Python, FFmpeg, FFprobe und die Gewichte der Upscaler sind enthalten. FFmpeg und FFprobe liegen in `tools`, die mitgelieferten ONNX-Modelle in `models/onnx`. Der CPU-Export funktioniert offline und kodiert H.264 mit x264.
 
+## Modelle vorab laden
+
+Wähle das Gerät und öffne **Modelle vorab laden …** rechts neben der Gerätewahl. Ein Quellvideo ist dafür nicht nötig. Die Modelle stehen in denselben Gruppen und in derselben Reihenfolge wie im Verfahrensmenü. Auch die mitgelieferten ONNX-Modelle sind aufgeführt. Neben den Modellen findest du ihre Lizenzhinweise. Scalerina prüft vorhandene Modellgewichte im Hintergrund und hakt sie an. Du kannst die Auswahl schon während der Prüfung ändern.
+
+Unter der Auswahl siehst du die verbleibende Downloadmenge und den Zustand der Laufzeiten. Gemeinsame Downloads werden einmal gezählt. **Vorab laden** startet die Auswahl direkt. Nur wenn weitere Dateien oder eine größere Downloadmenge hinzukommen, erscheint **Herunterladen** im Fortschrittsfenster.
+
+Über **Ausblenden** und **Modelldownloads …** kannst du das Fortschrittsfenster schließen und wieder anzeigen. Während des Ladens kannst du mit einsatzbereiten Verfahren exportieren. Die Einrichtung wartet auf das Ende eines laufenden Exports. Ein Abbruch erhält fortsetzbare Teildateien.
+
 ## Video vergrößern
 
-Wähle eine Videodatei, einen Ausgabeordner, ein Verfahren und die Zielgröße. Scalerina exportiert progressives SDR-Material als H.264-MP4. Beim ersten Start sind **2× LiveActionV1 SPAN** und **Ganzes Video** ausgewählt. Für einen kurzen Test deaktiviere **Ganzes Video** und gib Start und Länge ein. Die Statuszeile zeigt die Verarbeitungsgeschwindigkeit in Bildern pro Sekunde.
+Wähle eine Videodatei, einen Ausgabeordner, ein Verfahren und die Zielgröße. Scalerina exportiert progressives SDR-Material als H.264-MP4. Beim ersten Start sind **4× Nomos8k SPAN OTF Strong**, **1080p** und **Ganzes Video** ausgewählt. Für einen kurzen Test deaktiviere **Ganzes Video** und gib Start und Länge ein. Die Statuszeile zeigt die Verarbeitungsgeschwindigkeit in Bildern pro Sekunde.
 
 Wähle **Lanczos** für eine klassische Skalierung auf die gewählte Ausgabegröße. Das Verfahren benötigt keinen Modelldownload.
 
@@ -32,9 +40,9 @@ Klicke während eines Exports auf **Pausieren**. **Fortsetzen** rechnet im selbe
 
 Wenn du Scalerina während der Pause schließt, kannst du den Auftrag speichern. Nach dem nächsten Start öffnet **Fortsetzen** den Auftrag mit seinen bisherigen Einstellungen und überspringt fertige Videos. Quelle und Ausgabeordner müssen verfügbar sein. **Abbrechen** entfernt den Auftragsstand und seine Zwischendateien. Fertige MP4-Dateien bleiben erhalten.
 
-Bei TensorRT läuft NVEncC pro Video durch und schreibt eine temporäre MP4 im Ausgabeordner. Nach dem Neustart setzt Scalerina hinter dem letzten vollständig geschriebenen MP4-Fragment fort. Andere Verfahren sichern jeweils bis zu 240 fertige Ausgabebilder als Abschnitt. Beim Abschluss entfernt Scalerina den Auftragsstand und die Zwischendateien.
+Bei TensorRT läuft NVEncC pro Video durch und schreibt eine temporäre MP4 im Ausgabeordner. Nach dem Neustart setzt Scalerina hinter dem letzten vollständig geschriebenen MP4-Fragment fort. Beim Speichern und Schließen beendet Scalerina den laufenden NVEncC-Prozess. Ein noch offenes Fragment wird beim Fortsetzen neu berechnet. ONNX, FastVR, ReCaVSR und FlashVSR schließen die bereits berechneten Bilder des laufenden Abschnitts ab. Lanczos beendet den laufenden Abschnitt. Mit **Jetzt beenden** kannst du das Sichern unterbrechen. Der letzte vollständige Sicherungsstand bleibt erhalten. Nach dem Neustart laden KI-Verfahren ihr Modell neu. Videomodelle lesen einige vorherige Bilder als Kontext erneut ein. Beim Abschluss entfernt Scalerina den Auftragsstand und die Zwischendateien.
 
-Die generativen Verfahren laden das Modell für jeden Abschnitt und verarbeiten bis zu 16 vorherige Bilder als Kontext. Im fertigen Video erscheint jedes Ausgabebild einmal. Abschnittsgrenzen können das Ergebnis gegenüber einem einzigen durchgehenden Modelllauf verändern.
+Die generativen Verfahren behalten das Modell zwischen den Abschnitten im Speicher. Für den zeitlichen Anschluss können sie bis zu 16 vorherige Bilder erneut verarbeiten. Im fertigen Video erscheint jedes Ausgabebild einmal. Abschnittsgrenzen können das Ergebnis gegenüber einem einzigen durchgehenden Modelllauf verändern.
 
 ## Einen Ordner verarbeiten
 
@@ -46,7 +54,7 @@ Bei erkannter variabler Eingangsbildrate zeigt Scalerina die Umwandlung in eine 
 
 ## NVIDIA unter Windows
 
-Unter Windows ist beim ersten Start NVIDIA vorausgewählt. Beim ersten NVIDIA-Export mit einem ONNX-Modell lädt Scalerina NVEncC und die ONNX-/TensorRT-Laufzeit in den Ordner `downloads`. Nach erfolgreicher Prüfung und Einrichtung in `backend` löscht sie die Archive. Eine verbliebene Datei mit der Endung `.download` dient zum Fortsetzen eines unterbrochenen Downloads. Einen leeren `downloads`-Ordner kannst du löschen.
+Erkennt Scalerina unter Windows eine NVIDIA-GPU, ist NVIDIA beim ersten Start vorausgewählt. Beim ersten NVIDIA-Export mit einem ONNX-Modell lädt Scalerina NVEncC und die ONNX-/TensorRT-Laufzeit in den Ordner `downloads`. Nach erfolgreicher Prüfung und Einrichtung in `backend` löscht sie die Archive. Eine verbliebene Datei mit der Endung `.download` dient zum Fortsetzen eines unterbrochenen Downloads. Einen leeren `downloads`-Ordner kannst du löschen.
 
 [Quellen und Lizenzhinweise](licenses/)
 

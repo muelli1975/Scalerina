@@ -1,7 +1,7 @@
 """Check the FlashVSR export routing on a Windows runner without a GPU."""
 
 from pathlib import Path
-from itertools import groupby
+from itertools import count as ticks, groupby
 import shutil
 import sys
 from tempfile import TemporaryDirectory
@@ -42,7 +42,8 @@ def main():
         install_runtime.assert_called_once_with(cancel, progress)
         assert approvals == [(("PyTorch · CUDA 13.2", None),
                               ("FlashVSR+ Turbo · Python-Pakete und Modellcode", None),
-                              ("FlashVSR+ Turbo · Modellgewichte", sum(item["size"] for item in manifest["files"])))]
+                              *((f"FlashVSR+ Turbo · {Path(item['path']).name}", item["size"])
+                                for item in manifest["files"]))]
         assert download.call_count == 3
         for call, item in zip(download.call_args_list, manifest["files"]):
             url, path, digest, token, callback, size = call.args
@@ -53,13 +54,9 @@ def main():
         nvenc.assert_not_called()
         tensorrt.assert_not_called()
 
-    run_process = engine.run_logged_process
-
-    def simulate_inference(args, token, log, on_line, **kwargs):
-        if log.name != "flashvsr.log":
-            return run_process(args, token, log, on_line, **kwargs)
-        prepared, rendered, width, height, _ffmpeg = args[-5:]
-        video, actual_frames = engine.probe(prepared, token, count=True)
+    def simulate_inference(command, payload, on_line, **options):
+        prepared, rendered, width, height = payload
+        video, actual_frames = engine.probe(Path(prepared), cancel, count=True)
         assert (video.width, video.height) == (int(width), int(height)) == (640, 512)
         assert actual_frames in (7, 8, 12)
         on_line(b"scalerina_flashvsr=loading")
@@ -67,7 +64,7 @@ def main():
         shutil.copyfile(prepared, rendered)
         on_line(f"Decode segment 1/1 · 3 latent · {actual_frames} output frames".encode("utf-8"))
         on_line(b"TinyDecoder complete")
-        return b"TinyDecoder complete"
+        return actual_frames
 
     with TemporaryDirectory(prefix="flashvsr CI ") as folder:
         folder = Path(folder)
@@ -78,7 +75,7 @@ def main():
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", source
         ), cancel)
         results, updates = [], []
-        with patch.object(engine, "run_logged_process", side_effect=simulate_inference):
+        with patch.object(engine.WorkerSession, "request", side_effect=simulate_inference):
             engine.run_job(source, folder / "output", (key,), "4×", .083, .5, cancel,
                            lambda *event: updates.append(event), lambda method: None, results.append)
         assert any(done == 12 and "Ausschnitt wird vorbereitet" in label for done, _, label, *_ in updates)
@@ -86,7 +83,7 @@ def main():
                    for done, total, label, *_ in updates)
         assert any(done == total == 12 and label == "FlashVSR+ Turbo (CUDA) · 12 / 12 Frames · Video wird berechnet …"
                    for done, total, label, *_ in updates)
-        assert [stage for stage, _ in groupby(update[4] for update in updates)] == [
+        assert [stage for stage, _ in groupby(update[4].split(" · ")[0] for update in updates)] == [
             "Ausschnitt wird vorbereitet …",
             "Vorbereiteter Ausschnitt wird geprüft …",
             "CUDA wird gestartet …",
@@ -96,6 +93,7 @@ def main():
             "Zwischenvideo wird geprüft …",
             "MP4 wird kodiert …",
             "Tonspur wird hinzugefügt …",
+            "MP4-Index wird geschrieben …",
             "Ausgabedatei wird geprüft …",
             "Zwischendateien werden entfernt …",
             "Ausgabedatei wird abgelegt …",
@@ -105,7 +103,8 @@ def main():
         assert (video.width, video.height, count) == (640, 480, 12)
         assert video.audio and video.fps_arg == "24000/1001", video
         assert "FlashVSR-Plus-Turbo" in results[0].output.name
-        with (patch.object(engine, "run_logged_process", side_effect=simulate_inference),
+        with (patch.object(engine.WorkerSession, "request", side_effect=simulate_inference),
+              patch.object(engine, "export_time", side_effect=ticks(1).__next__),
               patch.object(engine, "PART_FRAMES", 7), patch.object(engine, "CONTEXT_FRAMES", 3)):
             checked = []
             updates = []

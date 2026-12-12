@@ -13,6 +13,7 @@ from unittest.mock import patch
 application = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(application / "_internal"))
 import app as gui
+from setup_backend import SetupPlan
 from completion import CHOICES, CLOSE, NOTHING, SHUTDOWN
 from engine import Cancelled, ModelResult, capture, commit_result, probe, tool
 from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS
@@ -73,6 +74,82 @@ def verify_av(path):
     assert abs(len(samples) / 16000 - len(frames) / fps) <= 1 / fps + 0.05
 
 
+def verify_preload(root, app):
+    app.device.set(CPU_DEVICE)
+    assert not app.source.get()
+    downloads = app.preloads
+
+    from preload_models import PreloadDialog, PreloadOption
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    dialog = PreloadDialog(root, CPU_DEVICE, excluded=None)
+    try:
+        assert tuple(dialog.values) == tuple(key for key in app.method_menu.choices if key != LANCZOS)
+        root.update_idletasks()
+        assert app.download_button.master is app.method_button.master
+        assert app.download_button.grid_info()["row"] == app.method_button.grid_info()["row"]
+        device, = app.method_button.master.grid_slaves(row=1, column=1)
+        assert app.download_button.winfo_rootx() >= device.winfo_rootx() + device.winfo_width()
+        # A late checksum result must respect a user's explicit selection.
+        dialog.select_all(False)
+        wait(root, lambda: len(dialog.options) == len(ONNX_WEIGHTS))
+        assert not dialog.selection() and dialog.submit.instate(["disabled"])
+        dialog.select_all(True)
+        assert set(dialog.selection()) == set(ONNX_WEIGHTS)
+        assert "Kein Download erforderlich" in dialog.total.get()
+        assert dialog.runtime.get() == "Laufzeit bereits eingerichtet"
+    finally:
+        dialog.destroy()
+
+    def choose_installed():
+        for dialog in root.winfo_children():
+            if isinstance(dialog, PreloadDialog) and len(dialog.options) == len(ONNX_WEIGHTS):
+                dialog.apply()
+                return
+        root.after(25, choose_installed)
+
+    root.after(25, choose_installed)
+    with patch.object(app, "confirm_downloads", side_effect=AssertionError("Selection already approved")):
+        app.download_button.invoke()
+        assert downloads.active and not downloads.conflicts("nomos_strong")
+        assert downloads.methods == ()  # All bundled, verified and preselected.
+        downloads.dismiss()
+        assert downloads.window.state() == "withdrawn"
+        app.download_button.invoke()
+        wait(root, lambda: not downloads.active)
+        assert downloads.message == "Einrichtung abgeschlossen."
+        downloads.dismiss()
+    assert not app.busy and not app.resume_file.exists() and not app.results.get_children()
+
+    file = Mock()
+    quoted = SetupPlan({"clearreality": (file,)}, {"test.onnx": 10})
+    revised = SetupPlan(quoted.files, {"test.onnx": 15})
+    app.busy = True
+    app.job = SimpleNamespace(method="nomos_strong")
+    with (patch("preload_models.choose", return_value={"clearreality": PreloadOption(quoted, False)}),
+          patch("preload_models.setup_plan", return_value=revised),
+          patch.object(app, "confirm_downloads", side_effect=AssertionError("Unexpected modal confirmation"))):
+        app.download_button.invoke()
+        assert downloads.conflicts("clearreality") and not downloads.conflicts("pulse_fast")
+        downloads.dismiss()
+        wait(root, lambda: downloads.answer is not None)
+        assert downloads.window.state() != "withdrawn" and downloads.accept.winfo_manager() == "pack"
+        assert "15 Byte" in downloads.detail
+        file.fetch.assert_not_called()
+        downloads.accept.invoke()
+        wait(root, lambda: downloads.pending is not None)
+        file.fetch.assert_called_once()
+        assert not downloads.installing and not downloads.conflicts("clearreality")
+        downloads.abort()
+        wait(root, lambda: not downloads.active)
+        assert downloads.message.startswith("Einrichtung abgebrochen")
+        downloads.dismiss()
+    app.busy = False
+    app.job = None
+    app.update_download_controls()
+
+
 def verify_progress_layout(root, app):
     root.update()
     window_size = root.winfo_width(), root.winfo_height()
@@ -95,6 +172,43 @@ def verify_progress_layout(root, app):
     app.remaining.set("")
 
 
+def verify_failed_save_retry(folder, source):
+    def fail_when_saving(_source, _output, _methods, _height, _start, _duration,
+                         cancel, *_args, **_options):
+        with cancel.save_window(folder / "retry-save-request"):
+            while not cancel.saving.is_set():
+                cancel.checkpoint()
+                time.sleep(0.01)
+            raise OSError("test checkpoint write failure")
+
+    with patch.object(gui, "SETTINGS", folder / "failed-save-settings.json"):
+        root = tk.Tk()
+        try:
+            app = gui.App(root)
+            app.device.set(CPU_DEVICE)
+            app.source.set(str(source))
+            app.output.set(str(folder / "retry-output"))
+            app.method.set(LANCZOS)
+            app.height.set("2×")
+            with (patch.object(gui, "run_job", side_effect=fail_when_saving),
+                  patch.object(app, "show_export_error") as error,
+                  patch("app.messagebox.askyesno", return_value=True)):
+                app.start_export()
+                wait(root, lambda: app.pause_ready)
+                app.pause_button.invoke()
+                wait(root, lambda: app.paused)
+                app.close()
+                wait(root, lambda: not app.busy)
+                error.assert_called_once()
+            assert app.saved_job and app.resume_file.is_file() and not app.closing
+            app.pause_button.invoke()
+            wait(root, lambda: not app.busy)
+            result, = app.result_details.values()
+            assert result.output and result.output.is_file() and not app.resume_file.exists()
+        finally:
+            root.destroy()
+
+
 def verify_pause_and_restart(folder, example):
     inputs = folder / "Pause inputs"
     inputs.mkdir()
@@ -112,7 +226,8 @@ def verify_pause_and_restart(folder, example):
         if path == second:
             update(None, None, "Vorbereiteter Ausschnitt wird geprüft …", None, "Vorbereiteter Ausschnitt wird geprüft …")
             update(1, 4, "MP4 wird kodiert …", 15, "MP4 wird kodiert …")
-            capture([sys.executable, "-c",
+            with cancel.save_window(folder / "save-request"):
+                capture([sys.executable, "-c",
                      "import subprocess,sys; subprocess.run(sys.argv[1:],check=True)",
                      sys.executable, "-c", """
 import sys, time
@@ -120,7 +235,7 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
     while True:
         file.write(b'1')
         time.sleep(0.03)
-""", str(counter)], cancel)
+    """, str(counter)], cancel)
         result = output / path.name
         shutil.copyfile(path, result)
         on_result(ModelResult(methods[0], result, 1))
@@ -153,6 +268,9 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
             wait(root, lambda: app.paused)
             with patch("app.messagebox.askyesno", return_value=True):
                 app.close()
+            assert app.cancel_button.cget("text") == "Jetzt beenden"
+            wait(root, lambda: (folder / "save-request").is_file())
+            app.cancel_button.invoke()
             wait(root, lambda: not app.busy)
         assert (output / first.name).is_file() and not (output / second.name).exists()
         assert app.resume_file.is_file() and seen == [first, second]
@@ -191,6 +309,7 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
     assert probe(source / "A variable.mp4", Event(), check_timing=True).variable_fps
     assert not probe(source / "C normal.mp4", Event(), check_timing=True).variable_fps
     verify_pause_and_restart(folder, source / "C normal.mp4")
+    verify_failed_save_retry(folder, source / "C normal.mp4")
 
     if sys.platform != "win32":
         target = folder / "fallback"
@@ -210,8 +329,19 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
         try:
             app = gui.App(root)
             root.deiconify()
-            assert app.methods() == ("liveaction",)
+            assert app.methods() == ("nomos_strong",)
+            verify_preload(root, app)
             root.update()
+            assert app.height.get() == "1080" and app.full.get()
+            row = app.results.insert("", "end", values=("Test", "-", "test.mp4"))
+            app.results.selection_set(row)
+            app.results.focus(row)
+            app.results.focus_force()
+            root.event_generate("<Button-1>", x=0, y=0)
+            root.update()
+            assert not app.results.selection() and not app.results.focus()
+            assert root.focus_get() is not app.results
+            app.results.delete(row)
             info = app.source_info_label
             width, height = root.winfo_width(), root.winfo_height()
             root.geometry(f"{root.minsize()[0]}x{height}")
@@ -253,6 +383,8 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
             assert app.current_framing() == gui.Framing()
             assert app.adjustment.get() == gui.ADJUSTMENTS[0] and not app.custom_aspect.get()
             app.full.set(True)
+            assert "480" in gui.HEIGHTS
+            app.height.set("480")
             app.output.set(str(folder / "Lanczos"))
             app.method_changed()
             assert app.method_display.get() == "Lanczos"
@@ -260,7 +392,10 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
             wait(root, lambda: not app.busy)
             item, = app.result_details.values()
             assert item.output and "Lanczos" in item.output.name, item
+            video = probe(item.output, Event())
+            assert (video.width, video.height) == (480, 480)
             verify_av(item.output)
+            app.height.set("2×")
             app.method.set("liveaction")
             app.method_changed()
 

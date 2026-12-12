@@ -16,6 +16,7 @@ class StreamingVideoWriter:
         self.width, self.height = width, height
         self.quality = quality
         self.frame_count = 0
+        self.saved_prefix = None
         self.skip_context = skip_context
         self.process = None
         self.size = None
@@ -52,6 +53,11 @@ class StreamingVideoWriter:
         self.frame_count += 1
 
     def report(self):
+        from worker_session import SavedPrefix, save_requested
+        if self.frame_count > self.skip_context and save_requested():
+            self.close()
+            self.saved_prefix = SavedPrefix(self.frame_count)
+            raise self.saved_prefix
         print(f"\nscalerina_frames={self.frame_count}", flush=True)
 
     def close(self, *, commit=True):
@@ -89,24 +95,13 @@ def main():
     from video_diffusion_config import RECAVSR, VIDEO_MODELS
     if method not in VIDEO_MODELS:
         raise ValueError(f"Unknown video model: {method}")
-    sys.path.insert(0, repository)
-    if command == "download":
-        from huggingface_hub import hf_hub_download
-        from huggingface_hub.utils import tqdm
-
-        repo, revision, weights, *files = args
-        for filename in files:
-            print("scalerina_weight=" + json.dumps(filename), flush=True)
-
-            class DownloadProgress(tqdm):
-                def display(self, msg=None, pos=None):
-                    if self.unit == "B" and not self.desc.endswith(": downloading bytes"):
-                        progress = (filename, int(self.n), int(self.total) if self.total else None)
-                        print("scalerina_download=" + json.dumps(progress), flush=True)
-
-            hf_hub_download(repo, filename, revision=revision, local_dir=weights,
-                            token=False, tqdm_class=DownloadProgress)
-        return
+    if method == RECAVSR:
+        root = Path(repository)
+        sys.path[:0] = [str(root / "engine"), str(root / "comfy")]
+    else:
+        sys.path.insert(0, repository)
+    from cuda_runtime import configure_triton_toolchain
+    configure_triton_toolchain()
 
     if command == "check":
         from importlib import import_module
@@ -117,38 +112,65 @@ def main():
             import_module("fastvr.inference.runner")
         return
 
-    weights, source, folder, input_width, input_height, width, height, ffmpeg, fps, quality, skip_context, *extra = args
-    os.environ["IMAGEIO_FFMPEG_EXE"] = ffmpeg
-    os.environ["FFMPEG_PATH"] = ffmpeg
-    encoder = dict(ffmpeg=ffmpeg, fps=fps, width=int(width), height=int(height), quality=quality,
-                   skip_context=int(skip_context))
+    if command != "serve":
+        raise ValueError(f"Unknown worker command: {command}")
+    from functools import lru_cache
+    from worker_session import serve_requests
+
+    weights, = args
     if method == RECAVSR:
-        from recavsr_inference import render
+        from recavsr_inference import load_model, render
+        get_model = lru_cache(maxsize=1)(load_model)
+    else:
+        import torch
+        if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(including_emulation=False):
+            raise RuntimeError("A CUDA-capable NVIDIA GPU with native BF16 support is required")
 
-        print("\nscalerina_stage=loading", flush=True)
-        count, cuts_path = extra
-        cuts = json.loads(Path(cuts_path).read_text(encoding="utf-8"))
-        writer = StreamingVideoWriter(Path(folder) / Path(source).name, None, None, **encoder)
-        render(Path(repository), Path(weights), source, int(count), writer, cuts)
-        return
+    pipeline = None
 
-    import torch
+    def render_section(request):
+        nonlocal pipeline
+        source, folder, _, input_height, width, height, ffmpeg, fps, quality, skip_context, *extra = request
+        os.environ["IMAGEIO_FFMPEG_EXE"] = ffmpeg
+        os.environ["FFMPEG_PATH"] = ffmpeg
+        output = Path(folder) / Path(source).name
+        output.parent.mkdir(parents=True, exist_ok=True)
+        writer = StreamingVideoWriter(output, None, None, ffmpeg=ffmpeg, fps=fps, width=int(width),
+                                      height=int(height), quality=quality, skip_context=int(skip_context))
+        if method == RECAVSR:
+            count, cuts_path = extra
+            cuts = json.loads(Path(cuts_path).read_text(encoding="utf-8"))
+            if not get_model.cache_info().currsize:
+                print("\nscalerina_stage=loading", flush=True)
+            render(Path(repository), Path(weights), source, int(count), writer, cuts, get_model=get_model)
+        else:
+            from fastvr.infer import parse_args
+            from fastvr.inference import runner, streaming
+            options = parse_args(["--ckpt_path", weights, "--input", source, "--output_dir", folder,
+                                  "--upscale", str(int(height) / int(input_height)), "--streaming",
+                                  "--low_memory", "auto", "--save_formats", "mp4"])
+            if pipeline is None:
+                print("\nscalerina_stage=loading", flush=True)
+                pipeline = runner.build_pipeline(options)
+                runner.load_inference_vae(pipeline, str(Path(weights) / "vae.safetensors"))
+                pipeline.set_prompt_embedding(runner.load_prompt_embedding(runner.EMPTY_PROMPT_PATH))
+                if options.color_fix:
+                    pipeline.color_corrector = runner.TorchColorCorrector(levels=5)
+            streaming.StreamingVideoWriter = lambda *_args: writer
+            print("\nscalerina_stage=processing", flush=True)
+            try:
+                runner.run_single_inference(pipeline, source, str(output), options)
+            except RuntimeError as error:
+                # FastVR forwards its writer thread's exception as text.
+                if writer.saved_prefix is None or str(error) != f"Streaming writer failed: {writer.saved_prefix}":
+                    raise
+                raise writer.saved_prefix from error
+            finally:
+                writer.close(commit=False)
+                runner.release_memory(pipeline)
+        return writer.frame_count
 
-    if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(including_emulation=False):
-        raise RuntimeError("A CUDA-capable NVIDIA GPU with native BF16 support is required")
-    print("\nscalerina_stage=loading", flush=True)
-    from fastvr.infer import main as infer
-    from fastvr.inference import streaming
-
-    # The pinned FastVR streaming path passes RGB images here after color correction.
-    def open_writer(*writer_args):
-        print("\nscalerina_stage=processing", flush=True)
-        return StreamingVideoWriter(*writer_args, **encoder)
-
-    streaming.StreamingVideoWriter = open_writer
-    infer(["--ckpt_path", weights, "--input", source, "--output_dir", folder,
-           "--upscale", str(int(height) / int(input_height)), "--streaming",
-           "--low_memory", "auto", "--save_formats", "mp4"])
+    serve_requests(render_section)
 
 
 if __name__ == "__main__":

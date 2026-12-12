@@ -18,6 +18,25 @@ class ExportControl(Event):
         self.running = Event()
         self.running.set()
         self.processes = set()
+        self.saving = Event()
+        self.save_marker = None
+
+    def reset_for_job(self):
+        self.clear()
+        self.saving.clear()
+        self.running.set()
+
+    def save_and_close(self):
+        self.saving.set()
+        self.running.set()
+
+    @contextmanager
+    def save_window(self, marker):
+        self.save_marker = marker
+        try:
+            yield
+        finally:
+            self.save_marker = None
 
     def pause(self):
         self.running.clear()
@@ -29,7 +48,15 @@ class ExportControl(Event):
         super().set()
         self.running.set()
 
+    def signal_save(self):
+        if self.saving.is_set():
+            if self.save_marker is None:
+                self.set()
+            elif not self.save_marker.exists():
+                self.save_marker.touch()
+
     def checkpoint(self):
+        self.signal_save()
         if self.is_set() or self.running.is_set():
             return
         suspended = []
@@ -55,7 +82,8 @@ class ExportControl(Event):
                 except psutil.NoSuchProcess:
                     pass
             paused_time.set(paused_time.get() + time.monotonic() - started)
-        if not self.is_set():
+        self.signal_save()
+        if not self.is_set() and not self.saving.is_set():
             self.notify("resumed")
 
     @staticmethod

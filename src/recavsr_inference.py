@@ -9,7 +9,6 @@ import recavsr_setup
 
 
 def load_runtime(source):
-    sys.path[:0] = [str(source / "engine"), str(source / "comfy")]
     os.environ.setdefault("TRITON_CACHE_DIR", str(source.parent / "triton-cache"))
     import comfy_aimdo.control as aimdo
 
@@ -46,10 +45,10 @@ def check_runtime(source):
     _, device = load_runtime(source)
     import torch
     import comfy_kitchen
-    from recavsr import attention, flashdecoder, loader
+    from recavsr import attention, flashdecoder, loader, session
 
-    if not callable(loader.load):
-        raise RuntimeError("The ReCaVSR checkpoint loader is unavailable.")
+    if not all(map(callable, (loader.load, session.VideoStream, session.DecoderStream))):
+        raise RuntimeError("The ReCaVSR loader or streaming session is unavailable.")
 
     # Run the actual three GPU kernels before downloading the checkpoints.
     with torch.no_grad():
@@ -118,22 +117,31 @@ def write_blocks(packets, blocks, size, device, prepare_block, stream, decoder, 
         writer.report()
 
 
-def render(source_root, weights, source, count, writer, cuts):
+def load_model(source_root, weights):
     logging.basicConfig(level=logging.INFO)
     memory, device = load_runtime(source_root)
-    import av
     import torch
-    from recavsr import loader, session
+    from recavsr import loader
 
-    target_size = writer.height, writer.width
-    height, width = session.padded_size(*target_size)
+    with torch.no_grad(), memory.cuda_device_context(device):
+        model = loader.load(str(weights / recavsr_setup.TRANSFORMER),
+                            str(weights / recavsr_setup.DECODER),
+                            str(weights / recavsr_setup.PROMPT))
+        if model.precision != "int8 ConvRot":
+            raise RuntimeError("ReCaVSR requires the INT8 ConvRot transformer.")
+    return memory, device, model
+
+
+def render(source_root, weights, source, count, writer, cuts, *, get_model=load_model):
     try:
+        memory, device, model = get_model(source_root, weights)
+        import av
+        import torch
+        from recavsr import session
+
+        target_size = writer.height, writer.width
+        height, width = session.padded_size(*target_size)
         with torch.no_grad(), memory.cuda_device_context(device), av.open(str(source)) as container:
-            model = loader.load(str(weights / recavsr_setup.TRANSFORMER),
-                                str(weights / recavsr_setup.DECODER),
-                                str(weights / recavsr_setup.PROMPT))
-            if model.precision != "int8 ConvRot":
-                raise RuntimeError("ReCaVSR requires the INT8 ConvRot transformer.")
             cache = configure_memory(memory, model, height, width, device)
             cache_device = torch.device(cache) if cache else None
             input_stream = container.streams.video[0]

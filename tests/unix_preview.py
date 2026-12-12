@@ -28,7 +28,7 @@ window = tk.Tk()
 app = App(window)
 window.update()
 assert DEVICES == (CPU_DEVICE,) and app.device.get() == CPU_DEVICE
-assert app.methods() == ("liveaction",)
+assert app.methods() == ("nomos_strong",)
 assert set(app.method_menu.choices) == set(METHODS)
 assert app.full.get()
 app.close()

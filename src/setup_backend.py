@@ -1,5 +1,5 @@
 """Automatic, app-local preparation for the selected video processing methods."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import http.client
 import json
 import os
@@ -15,7 +15,8 @@ from urllib.request import Request
 from zipfile import ZipFile
 
 from download_https import open_download
-from cuda_runtime import INDEX, TORCH, model_environment_ready, model_python, shared_python
+from onnx_backends import WHEELS, runtime_path
+from cuda_runtime import INDEX, TORCH, TRITON, model_environment_ready, model_python, shared_python
 import flashvsr_setup
 import recavsr_setup
 from engine import (APP_DIR, LOG, MODELS, NVENC_DIR, NVENC_EXE, NVENC_ONNX_DIR, ROOT,
@@ -156,7 +157,7 @@ def download_progress(name, written, total, update):
 
 
 def receive(url, partial, size, cancel, update, use_asset_api, *, allow_text=False):
-    offset = partial.stat().st_size if size and partial.is_file() else 0
+    offset = partial.stat().st_size if partial.is_file() else 0
     headers = {"User-Agent": "Scalerina/0.1", "Accept-Encoding": "identity"}
     if offset:
         headers["Range"] = f"bytes={offset}-"
@@ -240,6 +241,12 @@ def download(url, dest, expected, cancel, update, size=None, *, allow_text=False
                 partial.unlink()
                 raise OSError("Die SHA-256-Prüfsumme stimmt nicht.")
         except (OSError, http.client.HTTPException) as exc:
+            if getattr(exc, "code", None) == 416 and partial.is_file():
+                if hash_matches(partial, expected, cancel):
+                    check_cancel(cancel)
+                    partial.replace(dest)
+                    return
+                partial.unlink()
             LOG.warning("Download %s · Versuch %s · %s", dest.name, attempt + 1, exc)
             reason = exc.reason if isinstance(exc, URLError) else exc
             tls_error = isinstance(reason, ssl.SSLCertVerificationError)
@@ -360,16 +367,63 @@ def flashvsr_weight_manifest():
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def flashvsr_downloads(cancel, update):
-    manifest = flashvsr_weight_manifest()
-    base = f"https://huggingface.co/{manifest['repo']}/resolve/{manifest['revision']}/"
-    for item in manifest["files"]:
-        path = MODELS / "flashvsr-plus" / item["path"]
-        if valid_size(path, item["size"]):
-            update(None, None, f"{path.name} wird geprüft …")
-            if hash_matches(path, item["sha256"], cancel):
-                continue
-        yield base + item["path"], path, item["sha256"], item["size"]
+@dataclass(frozen=True)
+class ModelFile:
+    url: str
+    path: Path
+    digest: str
+    size: int
+
+    def signature(self):
+        stat = self.path.stat()
+        return [self.digest, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino]
+
+    def marker(self):
+        return self.path.with_name(self.path.name + ".verified.json")
+
+    def remember(self):
+        try:
+            self.marker().write_text(json.dumps(self.signature()), encoding="ascii")
+        except OSError:
+            pass
+
+    def ready(self, cancel, update):
+        if not valid_size(self.path, self.size):
+            return False
+        try:
+            if json.loads(self.marker().read_text(encoding="ascii")) == self.signature():
+                return True
+        except (OSError, ValueError):
+            pass
+        update(None, None, f"{self.path.name} wird geprüft …")
+        if hash_matches(self.path, self.digest, cancel):
+            self.remember()
+            return True
+        return False
+
+    def fetch(self, cancel, update):
+        options = {"allow_text": True} if self.path.name == "LICENSE" else {}
+        download(self.url, self.path, self.digest, cancel, update, self.size, **options)
+        self.remember()
+
+
+def model_files(method):
+    if method == FLASHVSR_TURBO:
+        manifest = flashvsr_weight_manifest()
+        base = f"https://huggingface.co/{manifest['repo']}/resolve/{manifest['revision']}/"
+        for item in manifest["files"]:
+            yield ModelFile(base + item["path"], MODELS / "flashvsr-plus" / item["path"],
+                            item["sha256"], item["size"])
+    elif method in VIDEO_MODELS:
+        config = VIDEO_MODELS[method]
+        _, _, weights = video_model_paths(APP_DIR, method)
+        if method == RECAVSR:
+            for name, remote, size, digest in recavsr_setup.WEIGHTS:
+                yield ModelFile("https://huggingface.co/" + remote, weights / name, digest, size)
+        else:
+            base = f"https://huggingface.co/{config.weights}/resolve/{config.revision}/"
+            for name, size, digest in FASTVR_FILES:
+                yield ModelFile(base + name, weights / name, digest, size)
 
 
 def flashvsr_runtime_ready():
@@ -431,8 +485,8 @@ else:
     result = capture([str(python), "-I", str(ROOT / "flashvsr_inference.py"), str(FLASHVSR_RUNTIME),
                       "--check-kernel"], cancel)
     LOG.info("%s", result.decode("utf-8").strip())
-    for url, path, digest, size in files:
-        download(url, path, digest, cancel, update, size)
+    for file in files:
+        file.fetch(cancel, update)
 
 
 def run_setup_command(args, cancel, on_line):
@@ -468,23 +522,6 @@ def install_video_packages(pip, index, packages, name, step, cancel, update):
             update(None, None, f"{name} · Pakete werden installiert …")
 
     run_setup_command([*pip, "--index-url", index, *packages], cancel, on_line)
-
-
-def fetch_video_weights(method, name, weights, cancel, update):
-    config = VIDEO_MODELS[method]
-
-    def on_line(line):
-        if line.startswith("scalerina_weight="):
-            filename = json.loads(line.removeprefix("scalerina_weight="))
-            update(None, None, f"{name} · {filename} wird geladen …")
-        elif line.startswith("scalerina_download="):
-            filename, written, total = json.loads(line.removeprefix("scalerina_download="))
-            download_progress(f"{name} · {filename}", written, total, update)
-
-    update(None, None, f"{name} · Modellgewichte werden geladen …")
-    run_setup_command(video_worker_command(APP_DIR, ROOT, method, "download",
-                                           config.weights, config.revision, weights, *config.files),
-                      cancel, on_line)
 
 
 def prepare_video_python(python, name, cancel, update):
@@ -531,9 +568,21 @@ def install_shared_runtime(cancel, update):
 
 def install_model_packages(environment, packages, name, cancel, update):
     python = install_shared_runtime(cancel, update)
+    if TRITON in packages:
+        marker = python.parent / (TRITON.replace("==", "-") + ".ready")
+        if not marker.is_file():
+            pip = [str(python), "-I", "-u", "-X", "utf8", "-m", "pip", "--isolated", "install",
+                   "--only-binary=:all:", "--no-cache-dir", "--disable-pip-version-check", "--progress-bar", "raw"]
+            install_video_packages(pip, "https://pypi.org/simple", (TRITON,), "Triton",
+                                   "Weitere Python-Pakete werden geladen …", cancel, update)
+            capture([str(python), "-I", "-c",
+                     "import triton; from importlib.metadata import version; "
+                     f"assert version('triton-windows') == {TRITON.split('==')[1]!r}"], cancel)
+            marker.touch()
+        packages = tuple(package for package in packages if package != TRITON)
     capture([str(python), "-I", "-m", "venv", "--without-pip", "--system-site-packages", str(environment)], cancel)
     constraints = environment / "torch-constraints.txt"
-    constraints.write_text("\n".join(TORCH) + "\n", encoding="ascii")
+    constraints.write_text("\n".join((*TORCH, TRITON)) + "\n", encoding="ascii")
     pip = [str(python), "-I", "-u", "-X", "utf8", "-m", "pip", "--isolated", "--python", str(environment),
            "install", "--only-binary=:all:", "--no-cache-dir", "--disable-pip-version-check", "--progress-bar", "raw",
            "--constraint", str(constraints)]
@@ -551,24 +600,18 @@ def install_recavsr_sources(source, cancel, update):
         archive.unlink()
 
 
-def missing_recavsr_weights(weights):
-    return tuple((weights / filename, remote, size, digest)
-                 for filename, remote, size, digest in recavsr_setup.WEIGHTS
-                 if not valid_size(weights / filename, size))
-
-
-def install_video_model(method, cancel, update):
+def install_video_model(method, files, cancel, update):
     config = VIDEO_MODELS[method]
-    runtime, source, weights = video_model_paths(APP_DIR, method)
+    runtime, source, _ = video_model_paths(APP_DIR, method)
     name = METHODS[method].name.removesuffix(" (CUDA)")
     environment = runtime / "python"
-    if not model_environment_ready(environment, shared_python(APP_DIR)):
+    new_environment = not model_environment_ready(environment, shared_python(APP_DIR))
+    if new_environment:
         if runtime.exists():
             shutil.rmtree(runtime)
         runtime.mkdir(parents=True)
         try:
-            packages = config.requirements if method == RECAVSR else ("huggingface_hub", *config.requirements)
-            install_model_packages(environment, packages, name, cancel, update)
+            install_model_packages(environment, config.requirements, name, cancel, update)
             if method == RECAVSR:
                 install_recavsr_sources(source, cancel, update)
             else:
@@ -582,77 +625,114 @@ def install_video_model(method, cancel, update):
                 archive.unlink()
                 if not source.is_dir():
                     raise JobError("Im Upstream-Archiv fehlt der Modellcode.")
-                update(None, None, f"{name} · Laufzeit wird geprüft …")
-                capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
+            update(None, None, f"{name} · Laufzeit wird geprüft …")
+            capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
             check_cancel(cancel)
             (environment / "ready").touch()
         except BaseException:
             shutil.rmtree(runtime, ignore_errors=True)
             raise
 
-    if method == RECAVSR:
-        files = missing_recavsr_weights(weights)
-        if files:
-            update(None, None, f"{name} · Laufzeit wird geprüft …")
-            capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
-            for destination, remote, size, digest in files:
-                download(f"https://huggingface.co/{remote}", destination, digest, cancel, update, size)
-    elif any(not (weights / name).is_file() for name in config.files):
-        fetch_video_weights(method, name, weights, cancel, update)
-        if any(not (weights / name).is_file() for name in config.files):
-            raise JobError("Der Download der Modellgewichte ist unvollständig.")
+    if method == RECAVSR and files and not new_environment:
+        update(None, None, f"{name} · Laufzeit wird geprüft …")
+        capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
+    for file in files:
+        file.fetch(cancel, update)
 
 
-def pending_downloads(methods, flash_files):
-    if (FLASHVSR_TURBO in methods or any(method in VIDEO_MODELS for method in methods)) and not shared_runtime_ready():
-        yield "PyTorch · CUDA 13.2", None
-    for method in methods:
-        if method in VIDEO_MODELS:
-            runtime, _, weights = video_model_paths(APP_DIR, method)
-            name = METHODS[method].name
-            if not model_environment_ready(runtime / "python", shared_python(APP_DIR)):
-                yield f"{name} · Python-Pakete und Modellcode", None
-            if method == RECAVSR:
-                files = missing_recavsr_weights(weights)
-                if files:
-                    yield f"{name} · Modellgewichte", sum(size for _, _, size, _ in files)
-            else:
-                size = sum(size for filename, size in FASTVR_FILES if not (weights / filename).is_file())
-                if size:
-                    yield f"{name} · Modellgewichte", size
-    if FLASHVSR_TURBO in methods and not flashvsr_runtime_ready():
-        yield "FlashVSR+ Turbo · Python-Pakete und Modellcode", None
-    if flash_files:
-        yield "FlashVSR+ Turbo · Modellgewichte", sum(size for _, _, _, size in flash_files)
-    if any(method in ONNX_WEIGHTS for method in methods):
-        if not nvenc_ready(NVENC_DIR, NVENC_FILES):
-            yield "NVEncC", NVENC_SIZE
-        if not nvenc_ready(NVENC_ONNX_DIR, NVENC_ONNX_FILES):
-            yield "ONNX- und TensorRT-Laufzeit", NVENC_ONNX_SIZE
+def remaining_bytes(path, size):
+    try:
+        partial = path.with_name(path.name + ".download").stat().st_size
+    except FileNotFoundError:
+        partial = 0
+    return size - partial if 0 <= partial < size else size
+
+
+def runtime_downloads(method, device):
+    if device == GPU_DEVICE and (method == FLASHVSR_TURBO or method in VIDEO_MODELS):
+        if not shared_runtime_ready():
+            yield "PyTorch · CUDA 13.2", None
+        if method == FLASHVSR_TURBO:
+            ready = flashvsr_runtime_ready()
+        else:
+            runtime, _, _ = video_model_paths(APP_DIR, method)
+            ready = model_environment_ready(runtime / "python", shared_python(APP_DIR))
+        if not ready:
+            yield f"{METHODS[method].name} · Python-Pakete und Modellcode", None
+    if method in ONNX_WEIGHTS:
+        if device == GPU_DEVICE:
+            if not nvenc_ready(NVENC_DIR, NVENC_FILES):
+                yield "NVEncC", remaining_bytes(DOWNLOADS / NVENC_ARCHIVE, NVENC_SIZE)
+            if not nvenc_ready(NVENC_ONNX_DIR, NVENC_ONNX_FILES):
+                yield "ONNX- und TensorRT-Laufzeit", remaining_bytes(DOWNLOADS / NVENC_ONNX_ARCHIVE, NVENC_ONNX_SIZE)
+        elif device in WHEELS and not (runtime_path(ROOT, device) / "ready").is_file():
+            yield f"ONNX Runtime · {device}", None
+
+
+@dataclass
+class SetupPlan:
+    files: dict
+    downloads: dict
+    runtimes: dict = field(default_factory=dict)
+
+
+def setup_plan(methods, device, cancel, update):
+    files, downloads, runtimes = {}, {}, {}
+    for method in dict.fromkeys(methods):
+        check_cancel(cancel)
+        if device != GPU_DEVICE and (method == FLASHVSR_TURBO or method in VIDEO_MODELS):
+            raise JobError("Diese Videoverfahren benötigen eine NVIDIA-GPU.")
+        runtime = dict(runtime_downloads(method, device))
+        runtimes.update(runtime)
+        downloads.update(runtime)
+        pending = tuple(file for file in model_files(method) if not file.ready(cancel, update))
+        files[method] = pending
+        for file in pending:
+            downloads[f"{METHODS[method].name} · {file.path.name}"] = remaining_bytes(file.path, file.size)
+    return SetupPlan(files, downloads, runtimes)
+
+
+def install_onnx_backend(device, cancel, update):
+    url, digest = WHEELS[device]
+    target = runtime_path(ROOT, device)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".onnx-", dir=target.parent) as temp:
+        wheel = DOWNLOADS / url.rsplit("/", 1)[-1]
+        download(url, wheel, digest, cancel, update)
+        stage = Path(temp) / "provider"
+        with ZipFile(wheel) as package:
+            for entry in package.infolist():
+                check_cancel(cancel)
+                package.extract(entry, stage)
+        (stage / "ready").touch()
+        check_cancel(cancel)
+        try:
+            stage.rename(target)
+        except OSError:
+            if not (target / "ready").is_file():
+                raise
+        wheel.unlink(missing_ok=True)
 
 
 def provision(methods, cancel, update, *, approve_downloads, second_pass=False, device=GPU_DEVICE):
-    if device != GPU_DEVICE:
-        if FLASHVSR_TURBO in methods:
-            raise JobError("FlashVSR+ Turbo benötigt eine NVIDIA-GPU.")
-        if any(method in VIDEO_MODELS for method in methods):
-            raise JobError("Diese Videoverfahren benötigen eine NVIDIA-GPU.")
-    flash_files = tuple(flashvsr_downloads(cancel, update)) if FLASHVSR_TURBO in methods else ()
-    downloads = tuple(pending_downloads(methods, flash_files)) if device == GPU_DEVICE else ()
+    plan = setup_plan(methods, device, cancel, update)
     check_cancel(cancel)
-    if downloads and not approve_downloads(downloads):
+    if plan.downloads and not approve_downloads(tuple(plan.downloads.items())):
         cancel.set()
         raise Cancelled
     check_cancel(cancel)
+
+    if device in WHEELS and f"ONNX Runtime · {device}" in plan.downloads:
+        install_onnx_backend(device, cancel, update)
 
     for method in methods:
         if method == LANCZOS:
             continue
         if method == FLASHVSR_TURBO:
-            install_flashvsr_turbo(flash_files, cancel, update)
+            install_flashvsr_turbo(plan.files[method], cancel, update)
             continue
         if method in VIDEO_MODELS:
-            install_video_model(method, cancel, update)
+            install_video_model(method, plan.files[method], cancel, update)
             continue
         weight = ONNX_WEIGHTS[method]
         if second_pass:

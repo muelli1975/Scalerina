@@ -1,3 +1,7 @@
+# Development environment
+
+Develop Scalerina on GitHub. Run checks and build portable packages on GitHub-hosted Actions runners. Accessing Christoph’s computer for development requires his prior, explicit approval for that specific action, including reading files, using a local checkout, running commands or tests, and cleanup.
+
 # Windows packaging
 
 Build the portable Windows GUI with PyInstaller in onedir, windowed mode, following the existing build workflow. The application EXE owns the GUI window. A separate Python runtime may be used for processing or installing optional dependencies. Run the packaged EXE from a fresh extraction and verify that it opens and closes cleanly. Any change to the Windows packaging system or introduction of a separate GUI launcher requires Christoph's explicit approval before implementation. This applies to test builds and releases.

@@ -1,5 +1,8 @@
 """Exercise optional video model setup and export without loading their weights."""
 from contextlib import nullcontext
+from email.message import Message
+from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path, PureWindowsPath
 import sys
@@ -17,6 +20,46 @@ import setup_backend
 from video_diffusion_config import RECAVSR
 from cuda_runtime import model_python, shared_python
 from workflows import CPU_DEVICE, GPU_DEVICE, METHODS, Method, methods_for_device
+
+
+def verify_model_download_resume():
+    payload = b"v" * (1024 * 1024) + b"tail"
+    cancel = Event()
+    offsets = []
+
+    def respond(request, *, timeout):
+        offset = 1024 * 1024 if offsets else 0
+        assert request.get_header("Range") == (f"bytes={offset}-" if offset else None)
+        offsets.append(offset)
+        response = BytesIO(payload[offset:])
+        response.getcode = lambda: 206 if offset else 200
+        response.headers = Message()
+        response.headers["Content-Type"] = "application/octet-stream"
+        response.headers["Content-Length"] = str(len(payload) - offset)
+        if offset:
+            response.headers["Content-Range"] = f"bytes {offset}-{len(payload)-1}/{len(payload)}"
+        return response
+
+    def stop_after_block(written, total, message):
+        if written == 1024 * 1024:
+            cancel.set()
+
+    with TemporaryDirectory() as directory, patch.object(setup_backend, "open_download", side_effect=respond):
+        path = Path(directory) / "model.bin"
+        file = setup_backend.ModelFile("https://example.invalid/model", path, sha256(payload).hexdigest(), len(payload))
+        try:
+            file.fetch(cancel, stop_after_block)
+        except engine.Cancelled:
+            pass
+        else:
+            raise AssertionError("Cancellation must interrupt the transfer")
+        assert not path.exists()
+        assert path.with_suffix(".bin.download").stat().st_size == 1024 * 1024
+        cancel.clear()
+        file.fetch(cancel, lambda *_: None)
+        assert offsets == [0, 1024 * 1024] and path.read_bytes() == payload
+        assert file.ready(cancel, lambda *_: None)
+        assert not path.with_suffix(".bin.download").exists()
 
 
 def verify_worker_shutdown_waits_for_inherited_handles():
@@ -69,8 +112,9 @@ def verify_recavsr_setup(root, cancel):
     with (patch.object(setup_backend, "APP_DIR", root),
           patch.object(setup_backend, "capture", side_effect=preflight),
           patch.object(setup_backend, "download", side_effect=download)):
-        assert tuple(setup_backend.pending_downloads((RECAVSR,), ())) == (("ReCaVSR INT8 · Modellgewichte", expected),)
-        setup_backend.install_video_model(RECAVSR, cancel, progress)
+        plan = setup_backend.setup_plan((RECAVSR,), GPU_DEVICE, cancel, progress)
+        assert sum(plan.downloads.values()) == expected
+        setup_backend.install_video_model(RECAVSR, plan.files[RECAVSR], cancel, progress)
     assert calls == ["CUDA", *(filename for filename, *_ in recavsr_setup.WEIGHTS)]
     assert runtime.is_relative_to(root / "_internal")
 
@@ -146,6 +190,7 @@ def verify_recavsr_scene_reset():
 
 def main():
     verify_worker_shutdown_waits_for_inherited_handles()
+    verify_model_download_resume()
     cancel = Event()
     methods = ("fastvr", RECAVSR)
     # Allow the same export smoke test to run with system FFmpeg on Linux.
@@ -175,7 +220,7 @@ def main():
         install.assert_not_called()
         assert approvals == [(("PyTorch · CUDA 13.2", None),
                               ("FastVR · Python-Pakete und Modellcode", None),
-                              ("FastVR · Modellgewichte", 10_471_671_157))]
+                              *((f"FastVR · {name}", size) for name, size, _ in setup_backend.FASTVR_FILES))]
         assert not any(Path(folder).iterdir())
 
         cancel.clear()
@@ -184,14 +229,19 @@ def main():
         onnx.assert_not_called()
         nvenc.assert_not_called()
 
-        for method in ("fastvr",):
-            runtime, _, weights = setup_backend.video_model_paths(Path(folder), method)
-            mock_installed_runtime(Path(folder), runtime)
-            for filename in setup_backend.VIDEO_MODELS[method].files:
-                path = weights / filename
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.touch()
-        setup_backend.provision(("fastvr",), cancel, lambda *args: None, approve_downloads=approve)
+        runtime, _, weights = setup_backend.video_model_paths(Path(folder), "fastvr")
+        mock_installed_runtime(Path(folder), runtime)
+        weights.mkdir(parents=True)
+        filename = "tiny.safetensors"
+        (weights / filename).write_bytes(b"tiny")
+        with patch.object(setup_backend, "FASTVR_FILES", ((filename, 4, sha256(b"tiny").hexdigest()),)):
+            setup_backend.provision(("fastvr",), cancel, lambda *args: None, approve_downloads=approve)
+            (weights / filename).write_bytes(b"fake")
+            plan = setup_backend.setup_plan(("fastvr",), GPU_DEVICE, cancel, lambda *_: None)
+            assert plan.downloads == {f"FastVR · {filename}": 4}
+            (weights / (filename + ".download")).write_bytes(b"ti")
+            partial = setup_backend.setup_plan(("fastvr",), GPU_DEVICE, cancel, lambda *_: None)
+            assert partial.downloads == {f"FastVR · {filename}": 2}
         assert len(approvals) == 1
         assert not cancel.is_set()
     with TemporaryDirectory(prefix="scalerina ReCaVSR setup ") as folder:
@@ -226,20 +276,8 @@ def main():
     assert updates[-1] == (1000000000, None, "Model · 1.0 GB geladen")
 
 
-    def mock_worker(app, root, method, command, weights, prepped,
-                    output, input_width, input_height, width, height, ffmpeg, fps, quality, skip_context, *extra):
-        assert command == "render" and (width, height) == (320, 240)
-        assert (input_width, input_height) == (160, 120)
-        assert method in methods
-        if method == RECAVSR:
-            frame_count, cuts_path = extra
-            cuts = json.loads(cuts_path.read_text(encoding="utf-8"))
-            if frame_count == 12:
-                assert cuts == [6]
-            else:
-                assert all(0 < frame < frame_count for frame in cuts)
-        else:
-            assert extra == ()
+    def mock_worker(app, root, method, command, weights):
+        assert command == "serve" and method in methods
         # Replace only GPU inference. The real worker writer still passes RGB
         # frames directly to FFmpeg and reports its actual frame count.
         return [sys.executable, "-c", """
@@ -247,28 +285,41 @@ import subprocess
 import sys
 from pathlib import Path
 from PIL import Image
-source, output, ffmpeg, fps, quality = sys.argv[1:6]
-sys.path.insert(0, sys.argv[6])
+import json
+sys.path.insert(0, sys.argv[1])
 from video_diffusion_worker import StreamingVideoWriter
-source, output = Path(source), Path(output)
-pixels = subprocess.check_output(
-    [ffmpeg, '-v', 'error', '-i', str(source), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
-)
-writer = StreamingVideoWriter(output / source.name, 25, None, ffmpeg=ffmpeg, fps=fps,
-                              width=320, height=240, quality=quality, skip_context=int(sys.argv[7]))
-frame_size = 160 * 120 * 3
-assert len(pixels) % frame_size == 0
-try:
-    for offset in range(0, len(pixels), frame_size):
-        writer.append([Image.frombytes('RGB', (160, 120), pixels[offset:offset + frame_size])])
-except BaseException:
-    writer.close(commit=False)
-    raise
-else:
-    writer.close()
-assert not list(output.parent.rglob('*.png'))
-""", str(prepped), str(output), ffmpeg,
-                fps, str(quality), str(root), str(skip_context)]
+from worker_session import serve_requests
+
+def render(payload):
+    source, output, input_width, input_height, width, height, ffmpeg, fps, quality, skip, *extra = payload
+    assert (int(input_width), int(input_height), int(width), int(height)) == (160, 120, 320, 240)
+    if sys.argv[2] == "recavsr":
+        count, path = extra
+        cuts = json.loads(Path(path).read_text(encoding="utf-8"))
+        assert cuts == [6] if int(count) == 12 else all(0 < n < int(count) for n in cuts)
+    else:
+        assert not extra
+    source, output = Path(source), Path(output)
+    pixels = subprocess.check_output(
+        [ffmpeg, '-v', 'error', '-i', str(source), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
+    )
+    writer = StreamingVideoWriter(output / source.name, 25, None, ffmpeg=ffmpeg, fps=fps,
+                                  width=320, height=240, quality=quality, skip_context=int(skip))
+    frame_size = 160 * 120 * 3
+    assert len(pixels) % frame_size == 0
+    try:
+        for offset in range(0, len(pixels), frame_size):
+            writer.append([Image.frombytes('RGB', (160, 120), pixels[offset:offset + frame_size])])
+    except BaseException:
+        writer.close(commit=False)
+        raise
+    else:
+        writer.close()
+    assert not list(output.parent.rglob('*.png'))
+    return writer.frame_count
+
+serve_requests(render)
+""", str(root), method]
 
     with TemporaryDirectory(prefix="scalerina video models ") as temp:
         work = Path(temp)
@@ -306,6 +357,29 @@ assert not list(output.parent.rglob('*.png'))
                                lambda name: None, checked.append, checkpoint=work / method)
                 assert checked[0].output, checked[0].error
                 assert engine.probe(checked[0].output, cancel, count=True)[1] == 12
+        # Close during the first section, then restart in a fresh worker.
+        for method in methods:
+            token = export_control.ExportControl(lambda event: token.save_and_close() if event == "paused" else None)
+            def progress(_done, _total, _label, _eta, stage):
+                if stage == "CUDA wird gestartet …":
+                    token.pause()
+            parts = work / ("early-" + method)
+            checked = []
+            with patch.object(engine, "video_worker_command", side_effect=mock_worker):
+                try:
+                    engine.run_job(source, work / "early-output", (method,), "2×", .2, .48, token,
+                                   progress, lambda name: None, checked.append, checkpoint=parts)
+                except engine.Cancelled:
+                    pass
+                else:
+                    raise AssertionError("Expected a saved prefix before closing")
+                records = json.loads((parts / "parts.json").read_text())["parts"]
+                assert [r["frames"] for r in records] == [1], records
+                engine.run_job(source, work / "early-output", (method,), "2×", .2, .48, Event(),
+                               lambda *args: None, lambda name: None, checked.append, checkpoint=parts)
+            assert len(checked) == 1 and checked[0].output, checked
+            info, frames = engine.probe(checked[0].output, Event(), count=True)
+            assert frames == 12 and info.audio and info.fps_arg == "25/1"
     print("FastVR and ReCaVSR setup and streaming exports verified with simulated inference.")
 
 

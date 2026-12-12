@@ -7,6 +7,11 @@ on:
       - 'tests/**'
       - '.github/workflows/windows-cpu.yml'
   workflow_dispatch:
+    inputs:
+      experimental_providers:
+        description: Test experimental DirectML and CoreML providers
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -46,3 +51,33 @@ jobs:
           }
       - name: Verify CPU video and audio export
         run: python tests/windows_cpu_export.py
+      - name: Compare ONNX Runtime and OpenVINO on the same CPU model
+        run: |
+          python -m pip install openvino==2026.1.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/openvino_comparison.py src/models/onnx/4xPurePhoto-Span.onnx
+
+  onnx-provider:
+    if: github.event_name == 'workflow_dispatch' && inputs.experimental_providers
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2025, device: DirectML, ort: '1.32.0'}
+          - {os: macos-15, device: CoreML, ort: '1.23.2'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: dec94820d81c91d8f835df09817c146d6c07b4bd
+          path: build/model-assets
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.4.1 onnxruntime==${{ matrix.ort }} psutil==7.2.2 truststore==0.10.5
+      - run: python tests/onnx_provider.py ${{ matrix.device }} build/model-assets/scalerina-models.zip

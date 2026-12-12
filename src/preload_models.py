@@ -1,0 +1,407 @@
+"""Choose and prepare optional models independently of an export."""
+from dataclasses import dataclass
+from queue import Empty, Queue
+from threading import Event, Thread
+import tkinter as tk
+import webbrowser
+from tkinter import ttk
+
+from engine import Cancelled, LOG, MODELS, check_cancel, file_sha256
+from language import translate
+from progress_track import ProgressTrack
+from setup_backend import (ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS, SetupPlan, format_download_size,
+                           install_onnx_model, provision, setup_plan, valid_size)
+from theme import APP_BG, BORDER, GOLD, MUTED, PANEL_BG, TEXT, checkbox
+from workflows import METHODS, grouped_methods, methods_for_device
+
+
+def download_amount(downloads):
+    known = sum(size for size in downloads.values() if size is not None)
+    if not downloads:
+        return translate("Kein Download erforderlich")
+    amount = format_download_size(known) if known else ""
+    if None in downloads.values():
+        unknown = translate("Weitere Downloadgröße unbekannt")
+        return f"{amount} + {unknown}" if known else unknown
+    return translate("Bis zu {}").format(amount)
+
+
+# Weight licenses from the notices in licenses/ and the upstream model cards.
+LICENSES = {
+    "liveaction": "CC BY-NC-SA 4.0", "openproteus": "CC BY-NC 4.0",
+    "clearreality": "CC BY-NC-SA 4.0", "pulse_fast": "MIT", "purephoto": "CC BY-SA 4.0",
+    "spankendata": "CC BY-SA 4.0", "anisd": "CC BY-NC 4.0", "nerve": "Apache 2.0",
+    "nomos": "CC BY 4.0", "nomos_strong": "CC BY 4.0", "nomos_uni": "CC BY 4.0",
+    "nomos_multijpg": "CC BY 4.0", "nomos_multijpg_ldl": "CC BY 4.0", "lsdir_c3": "CC BY 4.0",
+    "real_general": "BSD 3-Clause", "real_wdn": "BSD 3-Clause", "remaster_drunet": "MIT",
+    "rgb_max_denoise": "CC BY-NC-SA 4.0", "fastvr": "Apache 2.0", "flashvsr_turbo": "Apache 2.0",
+    "recavsr": "Siehe Modellhinweise",
+}
+
+
+@dataclass
+class PreloadOption:
+    plan: SetupPlan
+    models_ready: bool
+
+
+def inspect_option(method, device, cancel):
+    plan = setup_plan((method,), device, cancel, lambda *_: None)
+    ready = not plan.files[method]
+    if method in ONNX_WEIGHTS:
+        weights = [ONNX_WEIGHTS[method]]
+        if method in ONNX_TWO_PASS_WEIGHTS:
+            weights.append(ONNX_TWO_PASS_WEIGHTS[method])
+        for weight in weights:
+            path = MODELS / "onnx" / weight.path
+            if not valid_size(path, weight.size) or file_sha256(path, cancel) != weight.sha256:
+                ready = False
+                break
+    return PreloadOption(plan, ready)
+
+
+class PreloadDialog(tk.Toplevel):
+    def __init__(self, parent, device, excluded):
+        super().__init__(parent, bg=APP_BG)
+        self.transient(parent)
+        self.title(translate("Modelle vorab laden …"))
+        self.resizable(False, False)
+        self.device = device
+        self.result = {}
+        self.options = {}
+        self.values = {}
+        self.touched = set()
+        self.errors = {}
+        self.cancel = Event()
+        self.events = Queue()
+        self.timer = None
+        body = tk.Frame(self, bg=APP_BG, padx=14, pady=12)
+        body.pack(fill="both", expand=True)
+        groups = list(grouped_methods(methods_for_device(device)))
+        split = max(1, len(groups) // 2)
+        for column, sections in enumerate((groups[:split], groups[split:])):
+            panel = tk.Frame(body, bg=PANEL_BG, padx=12, pady=8)
+            panel.grid(row=0, column=column, padx=(8 if column else 0, 0), sticky="nsew")
+            for index, (category, methods) in enumerate(sections):
+                ttk.Label(panel, text=translate(category), background=PANEL_BG).pack(
+                    anchor="w", pady=(8 if index else 0, 4))
+                for method in methods:
+                    self.add_model(panel, method, excluded)
+
+        footer = tk.Frame(self, bg=APP_BG, padx=14, pady=10)
+        footer.pack(fill="x")
+        self.total = tk.StringVar(self)
+        self.runtime = tk.StringVar(self)
+        for value in (self.total, self.runtime):
+            tk.Label(footer, textvariable=value, bg=APP_BG, fg=MUTED, justify="left",
+                     wraplength=650).pack(anchor="w", pady=(0, 8))
+        actions = tk.Frame(footer, bg=APP_BG)
+        actions.pack(fill="x")
+        ttk.Button(actions, text=translate("Alle auswählen"),
+                   command=lambda: self.select_all(True)).pack(side="left")
+        ttk.Button(actions, text=translate("Auswahl leeren"),
+                   command=lambda: self.select_all(False)).pack(side="left", padx=6)
+        self.submit = ttk.Button(actions, text=translate("Vorab laden"), command=self.apply, style="Primary.TButton")
+        self.submit.pack(side="right")
+        ttk.Button(actions, text=translate("Abbrechen"), command=self.destroy).pack(side="right", padx=6)
+        self.bind("<Escape>", lambda _: self.destroy())
+        self.bind("<Return>", lambda _: self.apply())
+        self.update_total()
+        self.timer = self.after(50, self.poll)
+        Thread(target=self.scan, args=(tuple(self.values),), daemon=True).start()
+
+    def add_model(self, panel, method, excluded):
+        row = tk.Frame(panel, bg=PANEL_BG)
+        row.pack(fill="x", pady=(0, 2))
+        value = tk.BooleanVar(self)
+        control = checkbox(row, METHODS[method].name, value, lambda m=method: self.changed(m))
+        control.configure(bg_color=PANEL_BG)
+        control.pack(side="left")
+        note = translate(LICENSES[method])
+        if method == excluded:
+            control.configure(state="disabled")
+            note = translate("Im Export")
+        else:
+            self.values[method] = value
+        notice = tk.Label(row, text=note, bg=PANEL_BG, fg=MUTED, padx=6)
+        notice.pack(side="right")
+        if method == "recavsr" and method != excluded:
+            notice.configure(cursor="hand2", fg=GOLD)
+            notice.bind("<Button-1>", lambda _: webbrowser.open(
+                "https://huggingface.co/PedroMarinhoDev/ReCaVSR-ComfyUI#license"))
+
+    def scan(self, methods):
+        for method in methods:
+            try:
+                option = inspect_option(method, self.device, self.cancel)
+            except Cancelled:
+                return
+            except Exception as exc:
+                self.events.put((method, None, str(exc)))
+            else:
+                self.events.put((method, option, None))
+
+    def poll(self):
+        self.timer = None
+        try:
+            while True:
+                method, option, error = self.events.get_nowait()
+                if error is not None:
+                    self.errors[method] = error
+                else:
+                    self.options[method] = option
+                    if option.models_ready and method not in self.touched:
+                        self.values[method].set(True)
+        except Empty:
+            pass
+        self.update_total()
+        if len(self.options) + len(self.errors) < len(self.values):
+            self.timer = self.after(75, self.poll)
+
+    def destroy(self):
+        self.cancel.set()
+        if self.timer is not None:
+            self.after_cancel(self.timer)
+        super().destroy()
+
+    def changed(self, method):
+        self.touched.add(method)
+        self.update_total()
+
+    def select_all(self, selected):
+        self.touched.update(self.values)
+        for value in self.values.values():
+            value.set(selected)
+        self.update_total()
+
+    def selection(self):
+        return [m for m, value in self.values.items() if value.get()]
+
+    def update_total(self):
+        selected = self.selection()
+        options = [self.options[m] for m in selected if m in self.options]
+        downloads = {k: v for option in options for k, v in option.plan.downloads.items()}
+        runtimes = dict.fromkeys(k for option in options for k in option.plan.runtimes)
+        amount = download_amount(downloads) if selected else translate("Keine Auswahl")
+        if len(self.options) + len(self.errors) < len(self.values):
+            amount += " · " + translate("Modelldateien werden geprüft …")
+        self.total.set(translate("Berechnung: {}").format(self.device) + " · " + amount)
+        status = ""
+        if options:
+            status = (translate("Laufzeit wird eingerichtet: {}").format(", ".join(translate(k) for k in runtimes))
+                      if runtimes else translate("Laufzeit bereits eingerichtet"))
+        errors = [METHODS[m].name + " · " + translate(self.errors[m]) for m in selected if m in self.errors]
+        self.runtime.set("\n".join(errors) if errors else status)
+        self.submit.configure(state="normal" if selected and len(options) == len(selected) else "disabled")
+
+    def apply(self):
+        selected = self.selection()
+        if selected and all(m in self.options for m in selected):
+            self.result = {m: self.options[m] for m in selected}
+            self.destroy()
+
+
+def choose(parent, device, excluded):
+    dialog = PreloadDialog(parent, device, excluded)
+    dialog.wait_visibility()
+    dialog.grab_set()
+    dialog.focus_set()
+    parent.wait_window(dialog)
+    return dialog.result
+
+
+class ModelDownloads:
+    def __init__(self, app):
+        self.app = app
+        self.window = None
+        self.active = self.installing = False
+        self.pending = None
+        self.methods = ()
+        self.message = self.detail = ""
+        self.answer = None
+        self.fetching = set()
+        self.choosing = False
+
+    def conflicts(self, method):
+        return self.active and (self.installing or method in self.fetching)
+
+    def open(self):
+        if self.window is not None:
+            self.window.deiconify()
+            self.window.lift()
+            return
+        if self.choosing or self.app.closing:
+            return
+        device = self.app.device.get()
+        excluded = self.app.job.method if self.app.busy else None
+        self.choosing = True
+        try:
+            options = choose(self.app.root, device, excluded)
+        finally:
+            self.choosing = False
+        if not options or self.app.closing:
+            return
+        self.methods = tuple(m for m, option in options.items() if not option.models_ready or option.plan.runtimes)
+        self.fetching = {m for m, option in options.items() if option.plan.files[m]}
+        self.device = device
+        self.approved = {k: v for option in options.values() for k, v in option.plan.downloads.items()}
+        self.active = True
+        self.cancel = Event()
+        self.failures = []
+        self.window = tk.Toplevel(self.app.root)
+        self.window.transient(self.app.root)
+        self.window.protocol("WM_DELETE_WINDOW", self.dismiss)
+        self.window.configure(bg=APP_BG, padx=14, pady=12)
+        self.window.resizable(False, False)
+        self.window.bind("<Escape>", lambda _: self.dismiss())
+        panel = tk.Frame(self.window, bg=PANEL_BG, padx=12, pady=10)
+        panel.pack(fill="both", expand=True)
+        panel.columnconfigure(0, weight=1, minsize=424)
+        self.label = tk.Label(panel, bg=PANEL_BG, fg=TEXT, anchor="w", justify="left", wraplength=424)
+        self.label.grid(row=0, column=0, sticky="ew")
+        self.bar = ProgressTrack(panel, PANEL_BG, GOLD, BORDER)
+        self.bar.grid(row=1, column=0, sticky="ew", pady=6)
+        self.details = tk.Label(panel, bg=PANEL_BG, fg=MUTED, anchor="nw", justify="left", wraplength=424)
+        self.details.grid(row=2, column=0, sticky="ew")
+        actions = tk.Frame(self.window, bg=APP_BG)
+        actions.pack(fill="x", pady=(8, 0))
+        self.hide = ttk.Button(actions, command=self.dismiss)
+        self.hide.pack(side="right")
+        self.stop = ttk.Button(actions, command=self.abort)
+        self.stop.pack(side="right", padx=(4, 6))
+        self.accept = ttk.Button(actions, style="Primary.TButton", command=self.approve_extra)
+        self.progress(None, None, "Modelldateien werden geprüft …")
+        self.app.update_download_controls()
+        Thread(target=self.prepare, args=(False,), daemon=True).start()
+
+    def localize(self):
+        if self.window is not None:
+            self.window.title(translate("Modelldownloads"))
+            self.hide.configure(text=translate("Ausblenden" if self.active else "Schließen"))
+            self.stop.configure(text=translate("Abbrechen"))
+            self.accept.configure(text=translate("Herunterladen"))
+            self.label.configure(text=translate(self.message))
+            self.details.configure(text="\n".join(translate(line) for line in self.detail.splitlines()))
+
+    def dismiss(self):
+        if self.active:
+            self.window.withdraw()
+        else:
+            self.window.destroy()
+            self.window = None
+            self.app.update_download_controls()
+
+    def abort(self):
+        if self.active:
+            self.cancel.set()
+            self.answer = None
+            self.accept.pack_forget()
+            self.stop.configure(state="disabled")
+            self.progress(None, None, "Wird abgebrochen …")
+
+    def progress(self, done, total, message):
+        self.message, self.detail = message, ""
+        if done is not None:
+            filename, separator, detail = message.partition(" · ")
+            self.message = filename
+            self.detail = detail if separator else ""
+        self.bar.set(100 * done / total if total else None)
+        self.localize()
+
+    def ask(self, downloads, reply):
+        self.answer = reply
+        self.message = "Zusätzlicher Download"
+        self.detail = "\n".join(f"{name} · {format_download_size(size) if size is not None else 'Downloadgröße noch unbekannt'}"
+                                for name, size in downloads)
+        self.bar.set(0)
+        self.localize()
+        self.accept.pack(side="left")
+        self.window.deiconify()
+        self.window.lift()
+
+    def approve_extra(self):
+        if self.answer is not None:
+            self.answer.put_nowait(True)
+            self.answer = None
+        self.accept.pack_forget()
+
+    def prepare(self, install):
+        pending = []
+        def update(*data):
+            self.app.events.put(("preload_progress", *data))
+
+        def approve(items):
+            extra = [(k, v) for k, v in items if k not in self.approved or
+                     (self.approved[k] is not None and (v is None or v > self.approved[k]))]
+            if extra and not self.app.ask_downloads(extra, self.cancel, preloading=True):
+                self.cancel.set()
+                return False
+            self.approved.update(extra)
+            return True
+
+        try:
+            for method in self.methods:
+                check_cancel(self.cancel)
+                update(None, None, METHODS[method].name)
+                try:
+                    if install:
+                        provision((method,), self.cancel, update, approve_downloads=approve, device=self.device)
+                        if method in ONNX_TWO_PASS_WEIGHTS:
+                            install_onnx_model(ONNX_TWO_PASS_WEIGHTS[method], self.cancel, update)
+                    else:
+                        plan = setup_plan((method,), self.device, self.cancel, update)
+                        if not approve(plan.downloads.items()):
+                            break
+                        for file in plan.files[method]:
+                            file.fetch(self.cancel, update)
+                        pending.append(method)
+                except Cancelled:
+                    raise
+                except Exception as exc:
+                    LOG.exception("Modelldownload: %s", method)
+                    self.failures.append(f"{METHODS[method].name} · {exc}")
+        except Cancelled:
+            pass
+        finally:
+            self.app.events.put(("preload_stage_done", pending))
+
+    def tick(self):
+        if self.pending is None:
+            return
+        if self.cancel.is_set():
+            self.finish()
+        elif not self.app.busy:
+            self.methods, self.pending = tuple(self.pending), None
+            self.installing = True
+            self.app.update_download_controls()
+            Thread(target=self.prepare, args=(True,), daemon=True).start()
+
+    def stage_done(self, pending):
+        self.fetching.clear()
+        if not pending or self.cancel.is_set():
+            self.finish()
+        else:
+            self.pending = pending
+            if self.app.busy:
+                self.progress(None, None, "Einrichtung startet nach dem laufenden Export.")
+            self.tick()
+
+    def finish(self):
+        self.active = self.installing = False
+        self.pending = None
+        success = not self.cancel.is_set() and not self.failures
+        self.answer = None
+        self.accept.pack_forget()
+        self.bar.set(100 if success else 0)
+        self.message = ("Einrichtung abgeschlossen." if success else
+                        "Einrichtung abgebrochen. Teil-Downloads bleiben erhalten." if self.cancel.is_set() else
+                        "Vorab-Laden mit Fehlern.")
+        self.detail = "\n".join(self.failures)
+        self.stop.pack_forget()
+        self.localize()
+        if self.window.state() == "withdrawn":
+            if self.failures and not self.app.closing:
+                self.window.deiconify()
+            else:
+                self.dismiss()
+        self.app.update_download_controls()
