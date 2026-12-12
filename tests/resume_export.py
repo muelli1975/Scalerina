@@ -149,7 +149,7 @@ def verify_phone_mux(root):
         "-vf", "select='not(eq(mod(n,30),12))'", "-fps_mode", "vfr", "-t", duration,
         "-c:v", "libx264", "-c:a", "aac", source), cancel)
     original = engine.probe(source, cancel, check_timing=True)
-    assert original.variable_fps and original.aac_audio
+    assert original.variable_fps and original.copy_audio
     video = replace(original, fps=fps)
     parts = root / "phone-checkpoint"
     output = root / "phone-output"

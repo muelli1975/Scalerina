@@ -93,7 +93,7 @@ class Video:
     geometry: FrameGeometry | None = None
     variable_fps: bool = False
     window: FrameWindow | None = None
-    aac_audio: bool = False
+    copy_audio: bool = False
 
     @property
     def fps_arg(self):
@@ -265,7 +265,8 @@ def probe(path, cancel, count=False, *, check_timing=False):
         video.get("color_space"),
         video.get("color_range"),
         variable_fps=variable_fps,
-        aac_audio=bool(audio) and all(s.get("codec_name") == "aac" for s in audio),
+        copy_audio=(Path(path).suffix.lower() in {".mp4", ".m4v", ".mov"} and bool(audio)
+                    and all(s.get("codec_name") == "aac" for s in audio)),
     )
     return (video_info, int(video.get("nb_read_packets", 0))) if count else video_info
 
@@ -405,8 +406,6 @@ def attach_audio(source_video, original, video, start, duration, dest, cancel, r
             inputs += ["-ss", f"{start:.9f}"]
         inputs += ["-vn", "-sn", "-dn", "-i", str(original.resolve())]
         output += ["-map", "1:a?"]
-    copy_audio = (video.aac_audio and not start and original.suffix.lower() in {".mp4", ".m4v", ".mov"}
-                  and video.duration is not None and abs(video.duration - duration) <= 1 / video.fps)
     cwd = source_video.parent if concat_clock else None
 
     def mux(copy):
@@ -418,9 +417,9 @@ def attach_audio(source_video, original, video, start, duration, dest, cancel, r
         run_mux(args, dest, duration, cancel, report, cwd)
 
     try:
-        mux(copy_audio)
+        mux(video.copy_audio)
     except JobError as exc:
-        if not copy_audio or isinstance(exc, MuxStalled):
+        if not video.copy_audio or isinstance(exc, MuxStalled):
             raise
         check_cancel(cancel)
         LOG.warning("AAC copy failed, retrying with AAC encoder: %s", exc)
@@ -1402,6 +1401,10 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
     if device != GPU_DEVICE and device not in PROVIDERS:
         raise JobError("Bitte ein gültiges Verarbeitungsgerät auswählen.")
     video, size = media or inspect_export(source, height, start, duration, cancel, framing=framing)
+    # VFR metadata can differ from the final frame grid. Only explicit cuts
+    # need sample-accurate trimming and re-encoding of compatible AAC tracks.
+    if start or duration is not None:
+        video = replace(video, copy_audio=False)
     export_fps = ffmpeg_frame_rate(video.fps)
     if export_fps != video.fps:
         LOG.info("Eingangsbildrate %s fps · Exportbildrate %s fps", video.fps_arg, export_fps)
