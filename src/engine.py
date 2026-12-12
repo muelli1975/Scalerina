@@ -17,6 +17,8 @@ import sys
 import tempfile
 import time
 
+import psutil
+
 from cuda_runtime import model_python
 from onnx_backends import PROVIDERS
 from workflows import (FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS, METHODS,
@@ -43,6 +45,7 @@ NO_WINDOW = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
 LOG = logging.getLogger("scalerina")
 NVENC_PROGRESS = re.compile(rb"(?<![\d/])(\d+)(?:/\d+)? frames: \d+(?:[.,]\d+)? fps,")
 FFMPEG_FRAMES = re.compile(rb"^frame=\s*(\d+)\r?$", re.MULTILINE)
+MUX_IDLE_SECONDS = 60
 TENSORRT_FALLBACK = b"TensorRT provider is unavailable; falling back to CUDA"
 
 
@@ -55,6 +58,10 @@ class OnnxProviderError(JobError):
 
 
 class RecordingFormatError(JobError):
+    pass
+
+
+class MuxStalled(JobError):
     pass
 
 
@@ -86,6 +93,7 @@ class Video:
     geometry: FrameGeometry | None = None
     variable_fps: bool = False
     window: FrameWindow | None = None
+    aac_audio: bool = False
 
     @property
     def fps_arg(self):
@@ -246,9 +254,10 @@ def probe(path, cancel, count=False, *, check_timing=False):
         except (KeyError, TypeError, ValueError, ZeroDivisionError):
             pass
     variable_fps = check_timing and variable_frame_timing(path, video["index"], cancel, duration)
+    audio = [s for s in streams if s.get("codec_type") == "audio"]
     video_info = Video(
         even(width), even(height), fps, duration, video["index"],
-        any(s.get("codec_type") == "audio" for s in streams),
+        bool(audio),
         video.get("color_transfer") in {"smpte2084", "arib-std-b67"}
         or any("DOVI" in s.get("side_data_type", "") for s in video.get("side_data_list", [])),
         video.get("field_order") in {"tt", "bb", "tb", "bt"},
@@ -256,12 +265,13 @@ def probe(path, cancel, count=False, *, check_timing=False):
         video.get("color_space"),
         video.get("color_range"),
         variable_fps=variable_fps,
+        aac_audio=bool(audio) and all(s.get("codec_name") == "aac" for s in audio),
     )
     return (video_info, int(video.get("nb_read_packets", 0))) if count else video_info
 
 
-def ffmpeg(*args):
-    return [tool("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *map(str, args)]
+def ffmpeg(*args, loglevel="error"):
+    return [tool("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", loglevel, "-y", *map(str, args)]
 
 
 def ffmpeg_frame_rate(fps):
@@ -339,18 +349,83 @@ def verify_video(dest, video, size, frames, cancel):
     return result
 
 
-def attach_audio(source_video, original, video, start, duration, dest, cancel, *, concat_clock=None):
+def run_mux(args, dest, duration, cancel, report, cwd):
+    last_progress = export_time()
+    position = 0
+    written = 0
+    indexing = False
+    last_percent = -1
+
+    def on_line(line):
+        nonlocal last_progress, position, indexing, last_percent
+        if b"Starting second pass: moving the moov atom" in line:
+            indexing = True
+            last_progress = export_time()
+            report("MP4-Index wird geschrieben …")
+        if indexing or not line.startswith(b"out_time_us="):
+            return
+        value = line.partition(b"=")[2]
+        if value.isdigit() and int(value) > position:
+            position = int(value)
+            last_progress = export_time()
+            percent = min(99, int(position / (duration * 10_000)))
+            if percent > last_percent:
+                report(f"{percent} %")
+                last_percent = percent
+
+    def check_progress(process):
+        nonlocal last_progress, written
+        # Faststart rewrites the file in place, often without changing its size.
+        if indexing:
+            try:
+                size = psutil.Process(process.pid).io_counters().write_bytes
+            except (AttributeError, psutil.Error):
+                size = dest.stat().st_mtime_ns if dest.exists() else 0
+        else:
+            size = dest.stat().st_size if dest.exists() else 0
+        now = export_time()
+        if size != written:
+            written = size
+            last_progress = now
+        elif now - last_progress >= MUX_IDLE_SECONDS:
+            LOG.error("MP4 stalled: position=%d us, indexing=%s, output=%s", position, indexing, dest)
+            raise MuxStalled("FFmpeg meldet beim Speichern der MP4 keinen Fortschritt mehr.")
+
+    run_logged_process(args, cancel, dest.with_suffix(".mux.log"), on_line, on_poll=check_progress, cwd=cwd)
+
+
+def attach_audio(source_video, original, video, start, duration, dest, cancel, report, *, concat_clock=None):
     inputs = ["-f", "concat", "-safe", "1"] if concat_clock else []
     inputs += ["-i", source_video.name if concat_clock else str(source_video)]
     output = ["-map", "0:v:0", "-c:v", "copy"]
     if concat_clock:
         output += ["-bsf:v", concat_clock, "-video_track_timescale", video.fps.numerator]
     if video.audio:
-        inputs += ["-ss", f"{start:.9f}", "-i", str(original.resolve())]
-        output += ["-map", "1:a?", "-c:a", "aac", "-b:a", "192k"]
-    capture(ffmpeg(*inputs, *output,
-                   "-t", f"{duration:.9f}", "-movflags", "+faststart", dest.resolve()), cancel,
-            cwd=source_video.parent if concat_clock else None)
+        if start:
+            inputs += ["-ss", f"{start:.9f}"]
+        inputs += ["-vn", "-sn", "-dn", "-i", str(original.resolve())]
+        output += ["-map", "1:a?"]
+    copy_audio = (video.aac_audio and not start and original.suffix.lower() in {".mp4", ".m4v", ".mov"}
+                  and video.duration is not None and abs(video.duration - duration) <= 1 / video.fps)
+    cwd = source_video.parent if concat_clock else None
+
+    def mux(copy):
+        audio = []
+        if video.audio:
+            audio = ["-c:a", "copy"] if copy else ["-c:a", "aac", "-b:a", "192k"]
+        args = ffmpeg("-nostats", "-progress", "pipe:1", *inputs, *output, *audio,
+                      "-t", f"{duration:.9f}", "-movflags", "+faststart", dest.resolve(), loglevel="info")
+        run_mux(args, dest, duration, cancel, report, cwd)
+
+    try:
+        mux(copy_audio)
+    except JobError as exc:
+        if not copy_audio or isinstance(exc, MuxStalled):
+            raise
+        check_cancel(cancel)
+        LOG.warning("AAC copy failed, retrying with AAC encoder: %s", exc)
+        report("Tonspur wird kodiert …")
+        mux(False)
 
 
 def export_time():
@@ -393,7 +468,12 @@ def finish_export(encoded, source, video, start, frames, size, target, cancel, u
     if concat_clock:
         stage = "MP4 wird abgeschlossen …"
     report_export_stage(update, method, stage, frames=frames)
-    attach_audio(encoded, source, video, start, frames / video.fps, target, cancel, concat_clock=concat_clock)
+
+    def report(detail):
+        label = f"{stage} · {detail}" if detail.endswith("%") else detail
+        report_export_stage(update, method, label, frames=frames)
+
+    attach_audio(encoded, source, video, start, frames / video.fps, target, cancel, report, concat_clock=concat_clock)
     report_export_stage(update, method, "Ausgabedatei wird geprüft …", frames=frames)
     result = verify_video(target, video, size, frames, cancel)
     if video.audio and not result.audio:
@@ -594,10 +674,10 @@ def run_logged_process(args, cancel, log_path, on_line, *, on_poll=None, **optio
                         progress.seek(-len(line), os.SEEK_CUR)
                         break
                     on_line(line.rstrip(b"\r\n"))
-                if on_poll is not None:
-                    on_poll()
                 if exited:
                     break
+                if on_poll is not None:
+                    on_poll(process)
                 cancel.wait(0.2)
         finally:
             stop_process(process)

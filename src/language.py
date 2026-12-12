@@ -135,6 +135,10 @@ ENGLISH = {
     "Video wird berechnet …": "Processing video …",
     "Video wird berechnet und kodiert …": "Processing and encoding video …",
     "MP4 wird abgeschlossen …": "Finalizing the MP4 …",
+    "MP4-Index wird geschrieben …": "Writing the MP4 index …",
+    "Tonspur wird kodiert …": "Encoding the audio track …",
+    "FFmpeg meldet beim Speichern der MP4 keinen Fortschritt mehr.":
+        "FFmpeg stopped making progress while saving the MP4.",
     "Quelldatei wird geprüft …": "Checking the source file …",
     "Einrichtung läuft …": "Setting up …",
     "Vorbereiteter Ausschnitt wird geprüft …": "Checking the prepared clip …",

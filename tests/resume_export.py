@@ -1,4 +1,6 @@
 """Compare a PULSE export across process restarts with an uninterrupted export."""
+from dataclasses import replace
+from fractions import Fraction
 from pathlib import Path
 import json
 import subprocess
@@ -133,6 +135,63 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
 def decoded(path, *options):
     return engine.capture(engine.ffmpeg("-i", path, *options, "pipe:1"), Event())
+
+
+def verify_phone_mux(root):
+    fps = Fraction(290189, 11050)
+    frames = 2655
+    duration = f"{frames / fps:.9f}"
+    source = root / "VFR phone.mp4"
+    cancel = Event()
+    engine.capture(engine.ffmpeg(
+        "-f", "lavfi", "-i", f"color=size=128x72:rate={fps}",
+        "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100",
+        "-vf", "select='not(eq(mod(n,30),12))'", "-fps_mode", "vfr", "-t", duration,
+        "-c:v", "libx264", "-c:a", "aac", source), cancel)
+    original = engine.probe(source, cancel, check_timing=True)
+    assert original.variable_fps and original.aac_audio
+    video = replace(original, fps=fps)
+    parts = root / "phone-checkpoint"
+    output = root / "phone-output"
+    updates = []
+
+    def encode(_source, _video, _start, _duration, _size, encoded, *_args, **_kwargs):
+        engine.capture(engine.ffmpeg(
+            "-f", "lavfi", "-i", f"color=size=1920x1080:rate={fps}", "-frames:v", frames,
+            "-c:v", "libx264", "-preset", "ultrafast", "-bf", 3, "-g", 32,
+            "-movflags", "+frag_keyframe+empty_moov+default_base_moof+negative_cts_offsets",
+            "-video_track_timescale", fps.numerator, encoded), cancel)
+        return frames
+
+    def export():
+        results = []
+        engine.run_job(source, output, ("nomos_strong",), 1080, 0, None, cancel,
+                       lambda *event: updates.append(event), Mock(), results.append,
+                       media=(video, (1920, 1080)), checkpoint=parts)
+        return results[0]
+
+    # A stalled muxer must leave the complete recording usable across retries.
+    run_logged = engine.run_logged_process
+
+    def stall(args, *other, **options):
+        assert args[args.index("-c:a") + 1] == "copy"
+        return run_logged([sys.executable, "-c", "import time; time.sleep(10)"], *other, **options)
+
+    with patch.object(engine, "run_nvenc", side_effect=encode) as encoder:
+        with (patch.object(engine, "run_logged_process", side_effect=stall),
+              patch.object(engine, "MUX_IDLE_SECONDS", 0.3)):
+            failed = export()
+            assert failed.error and "keinen Fortschritt" in failed.error, failed
+        assert (parts / "nvenc-00000000.mp4").is_file()
+        result = export()
+        encoder.assert_called_once()
+    assert result.output, result.error
+    info, count = engine.probe(result.output, cancel, count=True)
+    assert (count, info.fps, info.audio) == (frames, fps, True)
+    assert any(event[4] == "MP4-Index wird geschrieben …" for event in updates)
+    audio = ("-map", "0:a", "-c:a", "copy", "-f", "hash")
+    assert decoded(result.output, *audio) == decoded(source, *audio)
+    print("Verified 2655-frame phone export, AAC passthrough and stalled mux recovery without re-encoding video.")
 
 
 def verify_export_edges(root):
@@ -281,6 +340,7 @@ def main():
     with TemporaryDirectory(prefix="scalerina restart ") as directory:
         root = Path(directory)
         verify_export_edges(root)
+        verify_phone_mux(root)
         source = root / "source.mp4"
         engine.capture(engine.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=64x40:r=30000/1001",
                                      "-f", "lavfi", "-i", "sine=frequency=660:duration=1",

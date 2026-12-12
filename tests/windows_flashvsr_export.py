@@ -83,7 +83,7 @@ def main():
                    for done, total, label, *_ in updates)
         assert any(done == total == 12 and label == "FlashVSR+ Turbo (CUDA) · 12 / 12 Frames · Video wird berechnet …"
                    for done, total, label, *_ in updates)
-        assert [stage for stage, _ in groupby(update[4] for update in updates)] == [
+        assert [stage for stage, _ in groupby(update[4].split(" · ")[0] for update in updates)] == [
             "Ausschnitt wird vorbereitet …",
             "Vorbereiteter Ausschnitt wird geprüft …",
             "CUDA wird gestartet …",
@@ -93,6 +93,7 @@ def main():
             "Zwischenvideo wird geprüft …",
             "MP4 wird kodiert …",
             "Tonspur wird hinzugefügt …",
+            "MP4-Index wird geschrieben …",
             "Ausgabedatei wird geprüft …",
             "Zwischendateien werden entfernt …",
             "Ausgabedatei wird abgelegt …",
