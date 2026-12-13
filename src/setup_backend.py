@@ -676,7 +676,11 @@ class SetupPlan:
     runtimes: dict = field(default_factory=dict)
 
 
-def setup_plan(methods, device, cancel, update):
+def setup_plan(methods, device, cancel, update, *, sizes_only=False):
+    """Use sizes only for the selection dialog. Provisioning checks integrity."""
+    def present(file):
+        return valid_size(file.path, file.size) if sizes_only else file.ready(cancel, update)
+
     files, downloads, runtimes = {}, {}, {}
     for method in dict.fromkeys(methods):
         check_cancel(cancel)
@@ -685,7 +689,7 @@ def setup_plan(methods, device, cancel, update):
         runtime = dict(runtime_downloads(method, device))
         runtimes.update(runtime)
         downloads.update(runtime)
-        pending = tuple(file for file in model_files(method) if not file.ready(cancel, update))
+        pending = tuple(file for file in model_files(method) if not present(file))
         files[method] = pending
         for file in pending:
             downloads[f"{METHODS[method].name} · {file.path.name}"] = remaining_bytes(file.path, file.size)

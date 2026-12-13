@@ -16,7 +16,7 @@ Die macOS-App ist ad hoc signiert. Python, FFmpeg, FFprobe und die Gewichte der 
 
 ## Modelle vorab laden
 
-Wähle das Gerät und öffne **Modelle vorab laden …** rechts neben der Gerätewahl. Ein Quellvideo ist dafür nicht nötig. Die Modelle stehen in denselben Gruppen und in derselben Reihenfolge wie im Verfahrensmenü. Auch die mitgelieferten ONNX-Modelle sind aufgeführt. Neben den Modellen findest du ihre Lizenzhinweise. Scalerina prüft vorhandene Modellgewichte im Hintergrund und hakt sie an. Du kannst die Auswahl schon während der Prüfung ändern.
+Wähle das Gerät und öffne **Modelle vorab laden …** rechts neben der Gerätewahl. Ein Quellvideo ist dafür nicht nötig. Die Modelle stehen in denselben Gruppen und in derselben Reihenfolge wie im Verfahrensmenü. Auch die mitgelieferten ONNX-Modelle sind aufgeführt. Neben den Modellen findest du ihre Lizenzhinweise. Scalerina hakt Modelle an, wenn alle zugehörigen Dateien mit der erwarteten Größe vorliegen. Die Inhaltsprüfung erfolgt beim Herunterladen oder vor der Verwendung. Du kannst die Auswahl schon während der Größenprüfung ändern.
 
 Unter der Auswahl siehst du die verbleibende Downloadmenge und den Zustand der Laufzeiten. Gemeinsame Downloads werden einmal gezählt. **Vorab laden** startet die Auswahl direkt. Nur wenn weitere Dateien oder eine größere Downloadmenge hinzukommen, erscheint **Herunterladen** im Fortschrittsfenster.
 
