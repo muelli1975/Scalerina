@@ -16,7 +16,7 @@ The macOS app is ad hoc signed. Python, FFmpeg, FFprobe and the model weights ar
 
 ## Download models
 
-Choose the device and open **Download models …** to the right of the device selector. You can do this without a source video. Models appear in the same groups and order as in the Method menu, including the bundled ONNX models. License notes appear beside each model. Scalerina checks existing model weights in the background and selects verified models. You can change the selection while verification is running.
+Choose the device and open **Download models …** to the right of the device selector. You can do this without a source video. Models appear in the same groups and order as in the Method menu, including the bundled ONNX models. License notes appear beside each model. Scalerina selects models if all their files are present and match the expected sizes. It verifies their contents at download time or before use. You can change the selection while the size check is running.
 
 The footer shows the remaining download size and runtime status. Shared downloads count once. **Download** starts the selection immediately. If additional files or a larger transfer are required, a **Download** button appears in the progress window.
 

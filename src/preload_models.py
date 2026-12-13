@@ -6,7 +6,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import ttk
 
-from engine import Cancelled, LOG, MODELS, check_cancel, file_sha256
+from engine import Cancelled, LOG, MODELS, check_cancel
 from language import translate
 from progress_track import ProgressTrack
 from setup_backend import (ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS, SetupPlan, format_download_size,
@@ -46,7 +46,7 @@ class PreloadOption:
 
 
 def inspect_option(method, device, cancel):
-    plan = setup_plan((method,), device, cancel, lambda *_: None)
+    plan = setup_plan((method,), device, cancel, lambda *_: None, sizes_only=True)
     ready = not plan.files[method]
     if method in ONNX_WEIGHTS:
         weights = [ONNX_WEIGHTS[method]]
@@ -54,7 +54,7 @@ def inspect_option(method, device, cancel):
             weights.append(ONNX_TWO_PASS_WEIGHTS[method])
         for weight in weights:
             path = MODELS / "onnx" / weight.path
-            if not valid_size(path, weight.size) or file_sha256(path, cancel) != weight.sha256:
+            if not valid_size(path, weight.size):
                 ready = False
                 break
     return PreloadOption(plan, ready)
