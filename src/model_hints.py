@@ -15,16 +15,17 @@ DESCRIPTIONS = {
     "rgb_max_denoise": (
         "1×-Modell gegen Rauschen in Zeichentrick, besonders bei 720p und 1080p. Verarbeitet jedes Bild einzeln. Sehr feine Details können geglättet werden.",
         "1× denoiser for cartoons, especially at 720p and 1080p. Processes each frame individually and may smooth very fine details."),
+    # https://chenxx89.github.io/projects/fastvr/
     "fastvr": (
-        "Video-Restaurierung mit zeitlichem Kontext. Wählt den speichersparenden Modus bei weniger als 24 GB Grafikspeicher automatisch. Beim ersten Export werden CUDA-Laufzeit und rund 10,5 GB Gewichte geladen.",
-        "Temporal video restoration with low-memory mode selected automatically below 24 GB of VRAM. The first export downloads the CUDA runtime and about 10.5 GB of model weights."),
+        "Für weich gezeichnete Aufnahmen, etwa Fell, Stoff oder Landschaften. Nutzt vorherige Videobilder, um feine Strukturen auch in längeren Einstellungen zu rekonstruieren.",
+        "For soft footage, such as fur, fabric or landscapes. Uses earlier frames to reconstruct fine textures across longer shots."),
     RECAVSR: (
         "Für weitgehend saubere Videos. Bei starkem Rauschen oder Kompressionsblöcken können störende Muster entstehen. Benötigt eine NVIDIA-GPU ab der RTX-30-Serie. Beim ersten Einsatz lädt Scalerina die Laufzeit und rund 6,5 GB Modellgewichte.",
         "For fairly clean footage. Heavy noise or compression blocks can produce distracting patterns. Requires an NVIDIA RTX 30-series GPU or newer. Scalerina downloads the runtime and about 6.5 GB of weights on first use."),
     # https://github.com/OpenImagingLab/FlashVSR_Plus
     "flashvsr_turbo": (
-        "Experimentelles Videomodell mit zeitlichem Kontext. Benötigt eine NVIDIA-GPU. Beim ersten Export lädt Scalerina die CUDA-Laufzeit und rund 7 GB Modellgewichte.",
-        "Experimental video model that uses temporal context. Requires an NVIDIA GPU. Scalerina downloads the CUDA runtime and about 7 GB of model weights on first export."),
+        "Für niedrig aufgelöste Videos, in denen feine Konturen und Muster kaum zu erkennen sind. Ergänzt plausible Details aus benachbarten Videobildern. Kleine Schrift kann sich dabei verändern.",
+        "For low-resolution footage where fine outlines and patterns are hard to see. Reconstructs plausible detail using nearby frames. Small lettering may change."),
     # https://openmodeldb.info/models/2x-LiveActionV1-SPAN
     "liveaction": (
         "Für Realfilm und Digitalvideo mit Kompressionsartefakten, Skalierungsunschärfe oder hellen Säumen an Kanten. Erhält Filmkorn. Bei starkem Korn lassen sich feine Details nur begrenzt zurückgewinnen.",
