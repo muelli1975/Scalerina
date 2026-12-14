@@ -24,7 +24,7 @@ jobs:
           from urllib.parse import urlparse
           from urllib.request import url2pathname
           sys.path.insert(0, 'src')
-          from preload_models import PreloadDialog, LICENSES
+          from preload_models import PreloadDialog, LICENSES, MODEL_PAGES, MODEL_NOTICES, translate
           from workflows import GPU_DEVICE, CPU_DEVICE, LANCZOS, METHODS
           assert set(LICENSES) == set(METHODS) - {LANCZOS}
           root = tk.Tk()
@@ -37,15 +37,23 @@ jobs:
                   while pending:
                       w = pending.pop()
                       pending.extend(w.winfo_children())
-                      if w.winfo_class() == 'Label' and str(w.cget('cursor')) == 'hand2':
+                      if (isinstance(w, tk.Label) and w.cget('text') in {translate(LICENSES[k]) for k in dialog.values}
+                              and w.bind('<Button-1>')):
                           links.append(w)
-                  assert len(links) == len(dialog.values) > 0
+                  assert len(links) == len(dialog.values) > 0, (device, len(links), list(dialog.values))
+                  targets = set()
                   for w in links:
                       w.event_generate('<Button-1>')
+                      open_link.assert_called_once()
                       url, = open_link.call_args.args
+                      open_link.reset_mock()
+                      targets.add(url)
                       if url.startswith('file:'):
                           assert Path(url2pathname(urlparse(url).path)).is_file(), url
                       else:
                           assert url.startswith('https://huggingface.co/')
+                  expected = {MODEL_PAGES[k] if k in MODEL_PAGES else MODEL_NOTICES[k] for k in dialog.values}
+                  observed = {u if u.startswith('https:') else Path(url2pathname(urlparse(u).path)).name for u in targets}
+                  assert observed == expected, (device, expected ^ observed)
                   dialog.destroy()
           root.destroy()
