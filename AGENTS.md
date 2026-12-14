@@ -19,3 +19,11 @@ Follow the Windows packaging instructions above, including the distinction betwe
 ## GitHub Actions storage
 
 Keep routine CI checks free of downloadable build artifacts. Start portable package builds only on explicit request (manual preview or intentional release-candidate push). Build only requested platforms and retain preview artifacts for three days. Verify all platforms before updating a release. Keep published tags unchanged, record the exact package source revision, and use checksum-verified on-demand downloads for optional runtimes and model weights. Discuss large bundled dependencies with Christoph before building them.
+
+## Shared desktop conventions
+
+1. Follow the target operating system's conventions for common tasks, keyboard shortcuts, focus, navigation and dialogs.
+2. Before changing a control, inspect the equivalent feature in the other applications. Reuse the established implementation and interaction where they fit this project.
+3. Review earlier fixes and regression tests for the same behavior. Adapt the relevant tests and add coverage for any newly fixed defect.
+4. Keep equivalent controls consistent in wording, tooltips, spacing, colors and behavior. Check the rendered interface in each supported language at minimum and normal window sizes and at relevant display scaling settings. For selectors, verify that long names fit both in the menu and after selection.
+5. Preserve agreed project-specific behavior. Before departing from a standard or shared behavior, explain the concrete benefit and tradeoffs to Christoph and obtain his agreement.
