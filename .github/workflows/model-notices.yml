@@ -1,0 +1,51 @@
+name: Windows model notices
+on:
+  push:
+    branches: [checks/model-notices-1.1]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install customtkinter pillow psutil truststore numpy
+      - run: python -m unittest discover -s tests -p test_preload_sizes.py -v
+      - name: Check every visible Windows model notice
+        shell: python
+        run: |
+          import sys, tkinter as tk
+          from pathlib import Path
+          from unittest.mock import patch
+          from urllib.parse import urlparse
+          from urllib.request import url2pathname
+          sys.path.insert(0, 'src')
+          from preload_models import PreloadDialog, LICENSES
+          from workflows import GPU_DEVICE, CPU_DEVICE, LANCZOS, METHODS
+          assert set(LICENSES) == set(METHODS) - {LANCZOS}
+          root = tk.Tk()
+          for device in (CPU_DEVICE, GPU_DEVICE):
+              with patch.object(PreloadDialog, 'scan'), patch('preload_models.webbrowser.open') as open_link:
+                  dialog = PreloadDialog(root, device, None)
+                  root.update()
+                  pending = [dialog]
+                  links = []
+                  while pending:
+                      w = pending.pop()
+                      pending.extend(w.winfo_children())
+                      if w.winfo_class() == 'Label' and str(w.cget('cursor')) == 'hand2':
+                          links.append(w)
+                  assert len(links) == len(dialog.values) > 0
+                  for w in links:
+                      w.event_generate('<Button-1>')
+                      url, = open_link.call_args.args
+                      if url.startswith('file:'):
+                          assert Path(url2pathname(urlparse(url).path)).is_file(), url
+                      else:
+                          assert url.startswith('https://huggingface.co/')
+                  dialog.destroy()
+          root.destroy()
