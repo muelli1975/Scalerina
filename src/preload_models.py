@@ -6,7 +6,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import ttk
 
-from engine import Cancelled, LOG, MODELS, check_cancel
+from engine import APP_DIR, Cancelled, LOG, MODELS, check_cancel
 from language import translate
 from progress_track import ProgressTrack
 from setup_backend import (ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS, SetupPlan, format_download_size,
@@ -29,15 +29,41 @@ def download_amount(downloads):
 # Weight licenses from the notices in licenses/ and the upstream model cards.
 LICENSES = {
     "liveaction": "CC BY-NC-SA 4.0", "openproteus": "CC BY-NC 4.0",
-    "clearreality": "CC BY-NC-SA 4.0", "pulse_fast": "MIT", "purephoto": "CC BY-SA 4.0",
+    "clearreality": "Modellhinweise", "pulse_fast": "MIT", "purephoto": "CC BY-SA 4.0",
     "spankendata": "CC BY-SA 4.0", "anisd": "CC BY-NC 4.0", "nerve": "Apache 2.0",
     "nomos": "CC BY 4.0", "nomos_strong": "CC BY 4.0", "nomos_uni": "CC BY 4.0",
     "nomos_multijpg": "CC BY 4.0", "nomos_multijpg_ldl": "CC BY 4.0", "lsdir_c3": "CC BY 4.0",
     "real_general": "BSD 3-Clause", "real_wdn": "BSD 3-Clause", "remaster_drunet": "MIT",
     "rgb_max_denoise": "CC BY-NC-SA 4.0", "fastvr": "Apache 2.0", "flashvsr_turbo": "Apache 2.0",
-    "recavsr": "Siehe Modellhinweise",
+    "recavsr": "Modellhinweise",
 }
 
+
+MODEL_NOTICES = {
+    "liveaction": "LiveActionV1-SPAN-Model.txt",
+    "openproteus": "OpenProteus-Compact-Model.txt",
+    "clearreality": "ClearRealityV1-Model.txt",
+    "purephoto": "PurePhoto-SPAN-Model.txt",
+    "spankendata": "SPANkendata-Model.txt",
+    "anisd": "AniSD-SPAN-Model.txt",
+    "nerve": "NERVE-OTF-GAN-Model.txt",
+    "nomos": "Nomos8k-SPAN-OTF-Medium-Model.txt",
+    "nomos_strong": "Nomos8k-SPAN-OTF-Strong-Model.txt",
+    "nomos_uni": "NomosUni-Compact-OTF-Medium-Model.txt",
+    "nomos_multijpg": "NomosUni-SPAN-MultiJPG-Model.txt",
+    "nomos_multijpg_ldl": "NomosUni-SPAN-MultiJPG-LDL-Model.txt",
+    "lsdir_c3": "LSDIR-Compact-C3-Model.txt",
+    "real_general": "RealESR-General-v3-Model.txt",
+    "real_wdn": "RealESR-General-WDN-v3-Model.txt",
+    "remaster_drunet": "Remaster-DRUNet-Model.txt",
+    "rgb_max_denoise": "RGB-max-Denoise-Model.txt",
+    "pulse_fast": "PULSE-MIT.txt",
+}
+MODEL_PAGES = {
+    "fastvr": "https://huggingface.co/chenxx89/FastVR#license",
+    "flashvsr_turbo": "https://huggingface.co/ruchangyao/FlashVSR_plus",
+    "recavsr": "https://huggingface.co/PedroMarinhoDev/ReCaVSR-ComfyUI#license",
+}
 
 @dataclass
 class PreloadOption:
@@ -125,10 +151,16 @@ class PreloadDialog(tk.Toplevel):
             self.values[method] = value
         notice = tk.Label(row, text=note, bg=PANEL_BG, fg=MUTED, padx=6)
         notice.pack(side="right")
-        if method == "recavsr" and method != excluded:
-            notice.configure(cursor="hand2", fg=GOLD)
-            notice.bind("<Button-1>", lambda _: webbrowser.open(
-                "https://huggingface.co/PedroMarinhoDev/ReCaVSR-ComfyUI#license"))
+        if method != excluded:
+            if method in MODEL_PAGES:
+                url = MODEL_PAGES[method]
+            else:
+                folder = APP_DIR / "licenses"
+                if not folder.is_dir():
+                    folder = APP_DIR.parent / "licenses"
+                url = (folder / MODEL_NOTICES[method]).as_uri()
+            notice.configure(cursor="hand2")
+            notice.bind("<Button-1>", lambda _: webbrowser.open(url))
 
     def scan(self, methods):
         for method in methods:

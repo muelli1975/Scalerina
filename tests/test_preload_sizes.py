@@ -14,6 +14,11 @@ from workflows import CPU_DEVICE, GPU_DEVICE
 
 
 class PreloadSizes(unittest.TestCase):
+    def test_license_links_cover_the_model_catalog(self):
+        self.assertEqual(set(ui.LICENSES), set(ui.MODEL_NOTICES) | set(ui.MODEL_PAGES))
+        for filename in ui.MODEL_NOTICES.values():
+            self.assertTrue((Path(__file__).resolve().parents[1] / 'licenses' / filename).is_file(), filename)
+
     def test_video_files(self):
         with TemporaryDirectory() as temp:
             path = Path(temp) / 'weights'

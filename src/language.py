@@ -15,7 +15,7 @@ ENGLISH = {
     "Zusätzlicher Download": "Additional download",
     "Herunterladen": "Download",
     "Vorab-Laden mit Fehlern.": "Model download finished with errors.",
-    "Siehe Modellhinweise": "See model notes",
+    "Modellhinweise": "Model notes",
     "Im Export": "In use for export",
     "Modelldownloads …": "Model downloads …",
     "Alle auswählen": "Select all",
