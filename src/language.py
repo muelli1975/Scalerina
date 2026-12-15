@@ -200,6 +200,7 @@ TEMPLATES = (
     ("Ausschnitt {} × {}", "Crop {} × {}"), ("Angepasst {} × {}", "Adjusted {} × {}"),
     ("Kontrollbild konnte nicht geladen werden: {}", "Could not load preview frame: {}"),
     ("{} fehlt. Bitte die Programm-ZIP vollständig entpacken.", "{} is missing. Extract the entire program ZIP."),
+    ("{}: Zeitlimit der Analyse überschritten.", "{}: Analysis timed out."),
     ("Die Zielhöhe muss über der Eingangshöhe von {} px liegen.", "Target height must exceed the input height of {} px."),
     ("Unbekanntes Verfahren: {}.", "Unknown method: {}."),
     ("{} ergibt {} × {} px. Scalerina gibt bis zu 4096 px je Seite aus. Bitte eine kleinere Zielgröße wählen.",

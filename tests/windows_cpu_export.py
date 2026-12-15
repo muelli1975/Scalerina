@@ -3,6 +3,8 @@ from fractions import Fraction
 from dataclasses import replace
 from pathlib import Path
 import logging
+import subprocess
+import time
 import sys
 import tempfile
 import threading
@@ -11,6 +13,7 @@ from unittest.mock import Mock, patch
 source_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(source_path))
 
+import engine
 from framing import Framing, drag_crop
 from engine import prepare_video, decode_filters, output_size, second_pass_available
 from engine import FrameWindow, QUALITY_LEVELS, capture, ffmpeg, probe, report_frames, run_job, run_nvenc
@@ -156,6 +159,106 @@ def verify_cpu_exports(root, methods, cancel, *, width, height, count, second_pa
         print(f"CPU {mode} export verified for {method}: {actual_count} frames at {fps} fps with audio.")
 
 
+def verify_probe_timeout(root):
+    # Exercise the actual probe path and child-process cleanup, without relying
+    # on a particular damaged video or ffprobe version to reproduce the hang.
+    source = root / "probe-cfr.mp4"
+    variable = root / "probe-vfr.mp4"
+    for path, options in ((source, ()), (variable, ("-vf", "select='not(eq(mod(n,10),3))'", "-fps_mode", "vfr"))):
+        capture(ffmpeg("-f", "lavfi", "-i", "color=size=128x72:rate=30:duration=6",
+                       *options, "-c:v", "libx264", path), threading.Event())
+    originals = {path: path.read_bytes() for path in (source, variable)}
+    assert not probe(source, threading.Event(), check_timing=True).variable_fps
+    vfr = probe(variable, threading.Event(), check_timing=True)
+    assert vfr.variable_fps and vfr.native_frames is None
+
+    real_popen = subprocess.Popen
+    for stall_at in (0, 1, 2):
+        processes = []
+        samples = 0
+        cancel = engine.ExportControl(lambda _: None)
+
+        def launch(args, **kwargs):
+            nonlocal samples
+            timing = "-read_intervals" in args
+            if timing:
+                samples += 1
+            if (stall_at == 0 and "-show_format" in args) or (timing and samples == stall_at):
+                process = real_popen([sys.executable, "-c", "import time; time.sleep(30)"], **kwargs)
+                processes.append(process)
+                return process
+            return real_popen(args, **kwargs)
+
+        # The watchdog makes the regression fail instead of hanging the CI
+        # runner when the timeout is missing. It is not the expected exit.
+        watchdog = threading.Timer(15, cancel.set)
+        watchdog.start()
+        try:
+            with (patch.object(engine, "PROBE_TIMEOUT_SECONDS", 2),
+                  patch.object(engine.subprocess, "Popen", side_effect=launch)):
+                try:
+                    probe(source, cancel, check_timing=True)
+                except engine.JobError as exc:
+                    assert str(exc) == "ffprobe: Zeitlimit der Analyse überschritten.", exc
+                else:
+                    raise AssertionError("A stalled probe must fail")
+                assert len(processes) == 1 and processes[0].poll() is not None
+                assert not cancel.processes and not cancel.is_set()
+        finally:
+            watchdog.cancel()
+            watchdog.join()
+            for process in processes:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait()
+
+    # Deliberate pauses are excluded from the deadline. The clock test does not
+    # depend on OS scheduling of suspended children.
+    events = []
+    def notify(name):
+        events.append(name)
+        if name == "paused":
+            time.sleep(1.25)
+            cancel.resume()
+
+    cancel = engine.ExportControl(notify)
+    cancel.pause()
+    pause_token = engine.paused_time.set(0.0)
+    try:
+        with patch.object(engine.ExportControl, "suspend"):
+            assert capture([sys.executable, "-c", "print('ok')"], cancel, timeout=1).strip() == b"ok"
+        assert events == ["paused", "resumed"] and not cancel.processes
+    finally:
+        engine.paused_time.reset(pause_token)
+
+    cancel = engine.ExportControl(lambda _: None)
+    timer = threading.Timer(0.25, cancel.set)
+    timer.start()
+    try:
+        try:
+            capture([sys.executable, "-c", "import time; time.sleep(30)"], cancel, timeout=10)
+        except engine.Cancelled:
+            pass
+        else:
+            raise AssertionError("Cancellation must still work")
+        assert not cancel.processes
+    finally:
+        timer.cancel()
+        timer.join()
+
+    # Full packet counting and other capture users retain their previous
+    # behavior, including operations that exceed the short probe deadline.
+    with patch.object(engine, "PROBE_TIMEOUT_SECONDS", 0.1):
+        assert capture([sys.executable, "-c", "import time; time.sleep(0.3); print('ok')"],
+                       threading.Event()).strip() == b"ok"
+        with patch.object(engine, "capture", wraps=engine.capture) as captured:
+            _, frames = probe(source, threading.Event(), count=True)
+            assert frames == 180
+            assert captured.call_args.kwargs.get("timeout") is None
+    assert all(path.read_bytes() == original for path, original in originals.items())
+    print("Verified probe timeouts, VFR/CFR, process cleanup, pause, cancel and packet counting.")
+
+
 def main():
     logging.basicConfig(level=logging.DEBUG)
     cancel = threading.Event()
@@ -165,6 +268,7 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="scalerina-ci-") as folder:
         root = Path(folder)
+        verify_probe_timeout(root)
         restoration = tuple(method for method in methods if method != LANCZOS and METHODS[method].scale == 1)
         upscaling = tuple(method for method in methods if method not in restoration)
         if upscaling:

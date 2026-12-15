@@ -46,6 +46,7 @@ LOG = logging.getLogger("scalerina")
 NVENC_PROGRESS = re.compile(rb"(?<![\d/])(\d+)(?:/\d+)? frames: \d+(?:[.,]\d+)? fps,")
 FFMPEG_FRAMES = re.compile(rb"^frame=\s*(\d+)\r?$", re.MULTILINE)
 MUX_IDLE_SECONDS = 60
+PROBE_TIMEOUT_SECONDS = 60
 TENSORRT_FALLBACK = b"TensorRT provider is unavailable; falling back to CUDA"
 
 
@@ -140,16 +141,24 @@ def subprocess_error(args, error):
     return JobError(f"{Path(args[0]).stem}: {(error or '').strip()[-700:] or 'Fehler bei der Ausführung.'}")
 
 
-def capture(args, cancel, *, cwd=None):
+def capture(args, cancel, *, cwd=None, timeout=None):
     LOG.debug("%r", args)
     with (subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                            creationflags=NO_WINDOW, stdin=subprocess.DEVNULL, cwd=cwd) as process,
           track_process(cancel, process)):
+        deadline = export_time() + timeout if timeout is not None else None
         try:
             while True:
                 check_cancel(cancel)
+                interval = 0.25
+                if deadline is not None:
+                    remaining = deadline - export_time()
+                    if remaining <= 0:
+                        LOG.error("Analysis timeout after %s seconds: %r", timeout, args)
+                        raise JobError(f"{Path(args[0]).stem}: Zeitlimit der Analyse überschritten.")
+                    interval = min(interval, remaining)
                 try:
-                    out, err = process.communicate(timeout=0.25)
+                    out, err = process.communicate(timeout=interval)
                     break
                 except subprocess.TimeoutExpired:
                     continue
@@ -184,7 +193,7 @@ def variable_frame_timing(path, stream_index, cancel, duration=None):
             tool("ffprobe"), "-v", "error", "-of", "json", "-select_streams", str(stream_index),
             "-read_intervals", f"{start:.6f}%+#150", "-show_packets", "-show_entries", "packet=pts",
             "-i", str(path),
-        ], cancel))
+        ], cancel, timeout=PROBE_TIMEOUT_SECONDS))
         packets = data.get("packets", ())
         ticks = sorted({int(p["pts"]) for p in packets if p.get("pts") not in {None, "N/A"}})
         if len(packets) == 150:
@@ -203,7 +212,9 @@ def probe(path, cancel, count=False, *, check_timing=False):
     cmd = [tool("ffprobe"), "-v", "error", "-of", "json", "-show_streams", "-show_format"]
     if count:
         cmd += ["-count_packets"]
-    data = json.loads(capture(cmd + ["-i", str(path)], cancel))
+    # Packet counting reads the whole file and can legitimately take much longer.
+    data = json.loads(capture(cmd + ["-i", str(path)], cancel,
+                              timeout=None if count else PROBE_TIMEOUT_SECONDS))
     streams = data.get("streams", [])
     videos = [s for s in streams if s.get("codec_type") == "video"]
     video = next((s for s in videos if not s.get("disposition", {}).get("attached_pic")), None)
