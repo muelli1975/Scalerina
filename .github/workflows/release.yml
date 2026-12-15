@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   prepare:
-    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Refresh verified release '))
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'Refresh verified release ') || github.event.head_commit.message == 'Publish verified release v1.1'))
     runs-on: ubuntu-24.04
     outputs:
       main_sha: ${{ steps.plan.outputs.main_sha }}
@@ -33,7 +33,10 @@ jobs:
           main_sha=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "main_sha=$main_sha" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          if [[ "$MESSAGE" == "Publish verified release v$version" && "$GITHUB_REF_NAME" == "release-candidate/$version" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/compare/$main_sha...$GITHUB_SHA" --jq .status | grep -Fx ahead
+            echo "refresh=false" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
             [[ "$GITHUB_REF_NAME" == "release-candidate/$version" ]]
             pattern='^Refresh verified release v([0-9.]+) from checksum ([0-9a-f]{64})$'
             [[ "$MESSAGE" =~ $pattern ]]
@@ -106,6 +109,9 @@ jobs:
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false --jq .object.sha | grep -Fx "$GITHUB_SHA"
             python3 .github/scripts/replace-release-assets.py "$tag" refresh-plan.json packages
           else
-            test "$MAIN_SHA" = "$GITHUB_SHA"
+            if [[ "$MAIN_SHA" != "$GITHUB_SHA" ]]; then
+              gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false --jq .object.sha | grep -Fx "$GITHUB_SHA"
+            fi
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Scalerina $VERSION" --notes "Verified source: https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA. See SHA256SUMS.txt." packages/Scalerina_* packages/SHA256SUMS.txt
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
           fi

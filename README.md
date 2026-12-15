@@ -1,6 +1,6 @@
 # Scalerina 1.1
 
-[Deutsch](README_DE.md) · [Download Scalerina 1.0](https://github.com/muelli1975/Scalerina/releases/tag/v1.0) · [User guide](docs/portable/README_EN.md)
+[Deutsch](README_DE.md) · [Download Scalerina 1.1](https://github.com/muelli1975/Scalerina/releases/tag/v1.1) · [User guide](docs/portable/README_EN.md)
 
 Scalerina upscales videos locally and exports progressive SDR footage as H.264 MP4. Process a file or a folder of videos and choose a model, target size and aspect ratio. Single videos also support crop previews and short test exports.
 
