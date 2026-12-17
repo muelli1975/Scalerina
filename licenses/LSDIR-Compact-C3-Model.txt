@@ -26,8 +26,7 @@ outputs are identical. Author graph SHA-256:
 d1c5ecd73213420608d2ca12b0f9270a1cce4a8ab9889c36f3cf0d5a98d6d720
 
 Runtime: NVEncC TensorRT FP16 at the native 4x scale, followed by Lanczos4
-only when the chosen final size differs. Optional second pass applies
-the same model twice; see Two-Pass-Graphs.txt.
+only when the chosen final size differs.
 
 Hugging Face weight verification:
 Revision: 1262beb82b90401e3826912c3d4243c0babe1822

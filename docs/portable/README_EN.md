@@ -32,7 +32,7 @@ Under **Restoration at original size**, choose **1× Remaster DRUNet** for compr
 
 Use **Choose crop …** to remove unwanted borders. With **Automatic (source)** you can move each edge independently. With a fixed aspect ratio and **Crop**, the selection keeps the chosen proportions. The video information also shows the cropped dimensions. Opening a new source resets the aspect ratio and crop.
 
-**Second AI pass** is available when the target height exceeds the model’s native output height. With a 240-pixel input, 2× LiveActionV1 SPAN produces 480 pixels on its first pass. For a 720-pixel target, you can select a second pass.
+AI upscalers process each frame once. When the selected target size differs from the native model output, Scalerina resizes the result to the target size.
 
 ## Pause and resume
 

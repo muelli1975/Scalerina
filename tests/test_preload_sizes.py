@@ -37,28 +37,26 @@ class PreloadSizes(unittest.TestCase):
                 path.rename(path.with_suffix('.download'))
                 self.assertFalse(ui.inspect_option('fastvr', GPU_DEVICE, cancel).models_ready)
 
-    def test_bundled_second_pass(self):
+    def test_bundled_model_size(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
             (root/'onnx').mkdir()
-            key = next(iter(setup.ONNX_TWO_PASS_WEIGHTS))
-            first, second = setup.ONNX_WEIGHTS[key], setup.ONNX_TWO_PASS_WEIGHTS[key]
+            key = next(iter(setup.ONNX_WEIGHTS))
+            weight = setup.ONNX_WEIGHTS[key]
             cancel = Event()
             def option():
                 with patch.object(Path, 'open', side_effect=AssertionError('Opened weights')):
                     return ui.inspect_option(key, CPU_DEVICE, cancel).models_ready
             with (patch.object(ui, 'MODELS', root), patch.object(setup, 'MODELS', root),
                   patch.object(setup, 'ROOT', root)):
-                with (root/'onnx'/first.path).open('wb') as stream:
-                    stream.truncate(first.size)
                 self.assertFalse(option())
-                with (root/'onnx'/second.path).open('wb') as stream:
-                    stream.truncate(second.size)
+                with (root/'onnx'/weight.path).open('wb') as stream:
+                    stream.truncate(weight.size)
                     self.assertTrue(option())
-                    stream.truncate(second.size-1)
+                    stream.truncate(weight.size - 1)
                 self.assertFalse(option())
                 with self.assertRaises(setup.JobError):
-                    setup.install_onnx_model(first, cancel, lambda *_: None)
+                    setup.install_onnx_model(weight, cancel, lambda *_: None)
 
 
 if __name__ == '__main__':

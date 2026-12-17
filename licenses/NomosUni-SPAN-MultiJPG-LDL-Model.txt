@@ -11,5 +11,4 @@ https://huggingface.co/Phips/2xNomosUni_span_multijpg_ldl/tree/ae0e059d6c87be95d
 SHA-256: a3d35e01b8b71b4b3041ad1686f8ebd7bc4e1f3a10378319c2ac61c78b67012a
 
 Scalerina redistributes the model in FP32 ONNX format with the SPAN inference
-branches fused. The two-pass export runs the model twice with a clamp between
-the passes. Original trained tensor values were used for the conversion.
+branches fused. Original trained tensor values were used for the conversion.

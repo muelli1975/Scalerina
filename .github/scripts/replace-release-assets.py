@@ -55,7 +55,9 @@ promoted = {}
 old_body = release["body"] or ""
 body = old_body
 source_line = f"Package source / Paket-Quellstand: https://github.com/{repo}/commit/{os.environ['GITHUB_SHA']}"
-body = "\n".join(line for line in body.splitlines() if not line.startswith("Package source / Paket-Quellstand: ")).rstrip() + "\n\n" + source_line + "\n"
+lines = [line for line in body.splitlines() if not line.startswith(
+    ("Package source / Paket-Quellstand: ", f"Verified source: https://github.com/{repo}/commit/"))]
+body = ("\n".join(lines).rstrip() + "\n\n" + source_line + "\n").lstrip("\n")
 for path in replacements:
     previous = original[path.name]["digest"].split(":", 1)[1]
     body = body.replace(previous, digest(path).split(":", 1)[1])

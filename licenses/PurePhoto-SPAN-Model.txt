@@ -29,8 +29,4 @@ the author highlights hair, fur and natural texture, preferably with a
 minimum of about 300 pixels on the shorter source side. Video quality and
 temporal stability still depend on the source and require practical testing.
 
-The optional two-pass composition applies this exact graph twice with shared
-unmodified weights and no intermediate resize, YUV conversion or video
-encoding. It retains the original graph's output clamps. See Two-Pass-Graphs.txt.
-This adapted graph is distributed under the same CC BY-SA 4.0 license.
 Neither numerical CPU validation nor export wiring tests measure GPU speed.

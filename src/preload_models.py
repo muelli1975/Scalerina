@@ -9,8 +9,8 @@ from tkinter import ttk
 from engine import APP_DIR, Cancelled, LOG, MODELS, check_cancel
 from language import translate
 from progress_track import ProgressTrack
-from setup_backend import (ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS, SetupPlan, format_download_size,
-                           install_onnx_model, provision, setup_plan, valid_size)
+from setup_backend import (ONNX_WEIGHTS, SetupPlan, format_download_size,
+                           provision, setup_plan, valid_size)
 from theme import APP_BG, BORDER, GOLD, MUTED, PANEL_BG, TEXT, checkbox
 from workflows import METHODS, grouped_methods, methods_for_device
 
@@ -75,14 +75,8 @@ def inspect_option(method, device, cancel):
     plan = setup_plan((method,), device, cancel, lambda *_: None, sizes_only=True)
     ready = not plan.files[method]
     if method in ONNX_WEIGHTS:
-        weights = [ONNX_WEIGHTS[method]]
-        if method in ONNX_TWO_PASS_WEIGHTS:
-            weights.append(ONNX_TWO_PASS_WEIGHTS[method])
-        for weight in weights:
-            path = MODELS / "onnx" / weight.path
-            if not valid_size(path, weight.size):
-                ready = False
-                break
+        weight = ONNX_WEIGHTS[method]
+        ready = ready and valid_size(MODELS / "onnx" / weight.path, weight.size)
     return PreloadOption(plan, ready)
 
 
@@ -378,8 +372,6 @@ class ModelDownloads:
                 try:
                     if install:
                         provision((method,), self.cancel, update, approve_downloads=approve, device=self.device)
-                        if method in ONNX_TWO_PASS_WEIGHTS:
-                            install_onnx_model(ONNX_TWO_PASS_WEIGHTS[method], self.cancel, update)
                     else:
                         plan = setup_plan((method,), self.device, self.cancel, update)
                         if not approve(plan.downloads.items()):
