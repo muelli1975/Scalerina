@@ -25,7 +25,7 @@ from workflows import (ANISD_MODEL, CLEARREALITY_MODEL,
                        LIVEACTION_MODEL, LSDIR_COMPACT_MODEL, METHODS, NERVE_MODEL,
                        NOMOS_MODEL, NOMOS_MULTIJPG_LDL_MODEL, NOMOS_MULTIJPG_MODEL,
                        NOMOS_STRONG_MODEL, NOMOS_UNI_MODEL,
-                       NVENC_ONNX_TWO_PASS_MODELS, OPENPROTEUS_MODEL, PULSE_FAST_MODEL,
+                       OPENPROTEUS_MODEL, PULSE_FAST_MODEL,
                        PUREPHOTO_MODEL, REAL_GENERAL_MODEL, REAL_WDN_MODEL, REMASTER_DRUNET_MODEL,
                        RGB_MAX_DENOISE_MODEL, SPANKENDATA_MODEL)
 from video_diffusion_config import FASTVR_FILES, RECAVSR, VIDEO_MODELS, video_model_paths, video_worker_command
@@ -97,36 +97,6 @@ ONNX_WEIGHTS = {
                             "3f637f5c964a2b91ce7ec538d2a0274dc05a11093d4e035ba3c8df642b2f81d8"),
     "rgb_max_denoise": Weight(RGB_MAX_DENOISE_MODEL, 609180,
                              "090f7a2f9c8cc5935864b258af4560fca26232564ebd6de0169273197cf38ffb"),
-}
-
-
-ONNX_TWO_PASS_WEIGHTS = {
-    "liveaction": Weight(NVENC_ONNX_TWO_PASS_MODELS["liveaction"], 1665492,
-                     "95677dea938a768f1b1533b4210265e11a679b76af4e018d00179174a9b966e6"),
-    "clearreality": Weight(NVENC_ONNX_TWO_PASS_MODELS["clearreality"], 2076960,
-                     "de11d98301e1e3b1a236ec2453d1f0c3a7356fa560b05e85d970c9c0a6efa8e2"),
-    "purephoto": Weight(NVENC_ONNX_TWO_PASS_MODELS["purephoto"], 1728354,
-                     "7976192081ae8e05e4fb1302d404f029e6eeb4b37ed0efc4de0f9e046b773ffb"),
-    "nomos": Weight(NVENC_ONNX_TWO_PASS_MODELS["nomos"], 1734552,
-                     "ecad047c13f5f7cc15c6a2b81dc25983a18956260db0495b40a79ea881265ca8"),
-    "nomos_strong": Weight(NVENC_ONNX_TWO_PASS_MODELS["nomos_strong"], 1734559,
-                     "14ff86c9daf2a432b9283e132c92dceaa1279154d307281218a065ce40410283"),
-    "nomos_multijpg": Weight(NVENC_ONNX_TWO_PASS_MODELS["nomos_multijpg"], 1732777,
-                           "7b364e7715212cf2d778b599702a769355b92e00147dac602ab391435f18c39c"),
-    "nomos_multijpg_ldl": Weight(NVENC_ONNX_TWO_PASS_MODELS["nomos_multijpg_ldl"], 1670423,
-                               "75f1f3fc09eaac18a8c2401eb0a2e03e6bb7f612566ec7826adcbcfce0218c5d"),
-    "anisd": Weight(NVENC_ONNX_TWO_PASS_MODELS["anisd"], 1671731,
-                     "f3c23b5f397943ff7253027faad27084b21b93d05a9df6ba4b98ef66313a72ba"),
-    "nomos_uni": Weight(NVENC_ONNX_TWO_PASS_MODELS["nomos_uni"], 2418373,
-                     "1c83d2de682ddc46706cd4451a81e1af0a6bc2d754da6a908c77df9ef958f19d"),
-    "lsdir_c3": Weight(NVENC_ONNX_TWO_PASS_MODELS["lsdir_c3"], 2501463,
-                     "0ee39ac6a60f5873f7c2f985823fa44e98836ab65beb89d6aff7fdc6cb06421a"),
-    "real_general": Weight(NVENC_ONNX_TWO_PASS_MODELS["real_general"], 4881899,
-                     "cfdb78fb63abce9ef0697def0186431580f74faf61b4ef5cc71f81f9cd86dd29"),
-    "real_wdn": Weight(NVENC_ONNX_TWO_PASS_MODELS["real_wdn"], 4881895,
-                     "086f010c09c502ec3cf7484d4e996b951e056fddb30cc572dcd51ee30903b630"),
-    "openproteus": Weight(NVENC_ONNX_TWO_PASS_MODELS["openproteus"], 2420775,
-                     "1f68a3a437fc7da3090c0e1ec0d2a01d1f403e7d37bc0e4f8814a0083a8b5a91"),
 }
 
 
@@ -631,7 +601,7 @@ def pending_downloads(methods, flash_files):
             yield "ONNX- und TensorRT-Laufzeit", NVENC_ONNX_SIZE
 
 
-def provision(methods, cancel, update, *, approve_downloads, second_pass=False, device=GPU_DEVICE):
+def provision(methods, cancel, update, *, approve_downloads, device=GPU_DEVICE):
     if device != GPU_DEVICE:
         if FLASHVSR_TURBO in methods:
             raise JobError("FlashVSR+ Turbo benötigt eine NVIDIA-GPU.")
@@ -654,10 +624,7 @@ def provision(methods, cancel, update, *, approve_downloads, second_pass=False, 
         if method in VIDEO_MODELS:
             install_video_model(method, cancel, update)
             continue
-        weight = ONNX_WEIGHTS[method]
-        if second_pass:
-            weight = ONNX_TWO_PASS_WEIGHTS.get(method, weight)
-        install_onnx_model(weight, cancel, update)
+        install_onnx_model(ONNX_WEIGHTS[method], cancel, update)
     if device == GPU_DEVICE and any(method in ONNX_WEIGHTS for method in methods):
         install_nvenc(cancel, update)
         install_nvenc_onnx(cancel, update)

@@ -33,7 +33,7 @@ ENGLISH = {
     "Portable Testversion": "Portable preview", "Testversion": "Preview",
     "Videodatei": "Video file", "Ausgabeordner": "Output folder", "Auswählen …": "Browse …",
     "Verfahren": "Method", "Zielgröße": "Target size", "Videoqualität": "Video quality",
-    "Gerät": "Device", "Zweiter KI-Durchlauf": "Second AI pass", "Seitenverhältnis": "Aspect ratio",
+    "Gerät": "Device", "Seitenverhältnis": "Aspect ratio",
     "Ungültiger Ausschnitt.": "Invalid crop.", "Zurücksetzen": "Reset",
     "Ausschnitt wählen …": "Choose crop …", "Testausschnitt": "Test clip", "Länge": "Length",
     "Ganzes Video": "Entire video", "Rechenzeit": "Processing time", "Ausgabe": "Output",
@@ -74,15 +74,13 @@ ENGLISH = {
     "CPU verarbeitet und kodiert das Video ohne Grafikkarte.": "CPU mode processes and encodes the video without a graphics card.",
     "Automatisch berücksichtigt das in der Datei hinterlegte Seitenverhältnis. Eine feste Vorgabe kann falsche Bildproportionen korrigieren oder einen Beschnitt bestimmen.":
         "Automatic uses the aspect ratio stored in the file. A fixed ratio can correct distorted proportions or define a crop.",
-    "Verarbeitet das bereits vergrößerte Bild erneut mit demselben Modell. Nur verfügbar, wenn die Zielgröße über der Ausgabe des ersten Durchlaufs liegt. Kann Details stärker betonen, aber auch Bildfehler verstärken. Benötigt deutlich mehr Rechenzeit.":
-        "Processes the enlarged image again with the same model. Available when the target exceeds the output of the first pass. Can emphasize detail and artifacts. Takes substantially longer.",
     "Anpassen: Streckt oder staucht das vollständige Bild auf das gewählte Seitenverhältnis.\n\nBeschneiden: Behält die Bildproportionen bei und entfernt überstehende Bildbereiche. Über ‚Ausschnitt wählen …‘ lassen sich Position und Größe ändern.":
         "Stretch fits the entire image to the selected aspect ratio.\n\nCrop preserves the proportions and trims the edges. Use ‘Choose crop …’ to move or resize the crop.",
     "Fehler bei der Ausführung.": "Execution failed.", "Die Datei enthält keine abspielbare Videospur.": "The file contains no playable video stream.",
     "Die Bildrate der Videospur konnte nicht ermittelt werden.": "Could not determine the frame rate.",
     "Die Tonspur fehlt in der Ausgabe.": "The audio stream is missing from the output.",
     "MP4 wird gespeichert …": "Saving MP4 …", "FFmpeg-Eingabe": "FFmpeg input",
-    "TensorRT-Engine wird vorbereitet …": "Preparing TensorRT engine …", "2 KI-Durchläufe": "2 AI passes",
+    "TensorRT-Engine wird vorbereitet …": "Preparing TensorRT engine …",
     "Der gewählte Ausschnitt enthält keine Frames.": "The selected clip contains no frames.",
     "Die CPU-Verarbeitung hat nicht alle Eingabeframes ausgegeben.": "CPU processing did not return all input frames.",
     "Für dieses Video ist keine freie Dateinummer verfügbar.": "No unused file number is available for this video.",

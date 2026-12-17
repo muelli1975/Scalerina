@@ -17,8 +17,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from completion import CHOICES, Completion
 from engine import (APP_DIR, ROOT, Cancelled, DEFAULT_QUALITY, JobError, ModelResult, QUALITY_LEVELS,
-                    check_cancel, format_fps, inspect_export, output_size, prepare_video, probe, run_job,
-                    second_pass_available)
+                    check_cancel, format_fps, inspect_export, prepare_video, probe, run_job)
 from export_control import ExportControl
 from export_job import ExportJob, load_paused_job, save_paused_job
 from framing import ADJUSTMENTS, ASPECT_CHOICES, Framing, parse_ratio
@@ -31,7 +30,7 @@ from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, MUTED, PANEL_BG, S
                    apply_theme, checkbox, set_control_state)
 from titlebar import install_tk_titlebars
 from version import VERSION
-from workflows import (CPU_DEVICE, GPU_DEVICE, LANCZOS, METHODS, METHOD_GROUPS, NVENC_ONNX_TWO_PASS_MODELS,
+from workflows import (CPU_DEVICE, GPU_DEVICE, LANCZOS, METHODS, METHOD_GROUPS,
                        RELATIVE_TARGETS, methods_for_device, model_name)
 
 DEFAULT_METHOD = "liveaction"
@@ -41,12 +40,6 @@ DEVICES = (GPU_DEVICE, CPU_DEVICE) if os.name == "nt" else (CPU_DEVICE,)
 HEIGHTS = (*RELATIVE_TARGETS, "720", "1080", "1440", "2160")
 SETTINGS = APP_DIR / "settings.json"
 RUN_LOG_NAME = re.compile(r"(?:Export|ComfyUI)-(\d{8}-\d{6}-\d{6})\.log")
-SECOND_PASS_TIP = (
-    "Verarbeitet das bereits vergrößerte Bild erneut mit demselben Modell. "
-    "Nur verfügbar, wenn die Zielgröße über der Ausgabe des ersten Durchlaufs liegt. "
-    "Kann Details stärker betonen, aber auch Bildfehler verstärken. "
-    "Benötigt deutlich mehr Rechenzeit."
-)
 ADJUSTMENT_TIP = (
     "Anpassen: Streckt oder staucht das vollständige Bild auf das gewählte Seitenverhältnis.\n\n"
     "Beschneiden: Behält die Bildproportionen bei und entfernt überstehende Bildbereiche. "
@@ -193,7 +186,6 @@ class App:
         self.start = tk.StringVar(value="00:00:00")
         self.length = tk.StringVar(value="00:00:10")
         self.full = tk.BooleanVar(value=True)
-        self.second_pass = tk.BooleanVar(value=False)
         self.aspect = tk.StringVar(value=ASPECT_CHOICES[0])
         self.custom_aspect = tk.StringVar(value="")
         self.adjustment = tk.StringVar(value=ADJUSTMENTS[0])
@@ -218,11 +210,10 @@ class App:
         self.source.trace_add("write", self.source_changed)
         self.device.trace_add("write", self.update_methods)
         self.method.trace_add("write", self.method_changed)
-        self.height.trace_add("write", self.update_second_pass_state)
         self.aspect.trace_add("write", self.aspect_changed)
         self.custom_aspect.trace_add("write", self.aspect_changed)
-        self.adjustment.trace_add("write", self.update_second_pass_state)
-        self.update_second_pass_state()
+        self.adjustment.trace_add("write", self.refresh_framing)
+        self.refresh_framing()
         self.cut_state()
         for field in (*self.controls, self.completion_selector):
             if isinstance(field, ttk.Entry):
@@ -313,10 +304,7 @@ class App:
         device = ttk.Combobox(processing, textvariable=self.device, values=DEVICES, state="readonly", width=9)
         device.grid(row=1, column=1, sticky="nsw")
         self.device_tip = Tooltip(device, "CPU verarbeitet und kodiert das Video ohne Grafikkarte.")
-        self.second_pass_box = checkbox(processing, "Zweiter KI-Durchlauf", variable=self.second_pass)
-        self.second_pass_box.grid(row=2, column=0, columnspan=2, sticky="w", pady=(row_pad, 0))
-        self.second_pass_tip = Tooltip(self.second_pass_box, SECOND_PASS_TIP)
-        self.controls += [self.method_button, device, self.second_pass_box]
+        self.controls += [self.method_button, device]
 
         output_options = ttk.Frame(form)
         output_options.grid(row=4, column=1, columnspan=2, sticky="w", pady=row_pad)
@@ -435,7 +423,7 @@ class App:
             field.refresh()
         self.update_methods()
         self.model_hints.hide()
-        for tip in (self.device_tip, self.second_pass_tip, self.aspect_tip, self.adjust_tip):
+        for tip in (self.device_tip, self.aspect_tip, self.adjust_tip):
             tip.hide()
         if self.crop_preview is not None:
             self.crop_preview.refresh_language()
@@ -459,11 +447,11 @@ class App:
         self.adjustment.set(ADJUSTMENTS[0])
         self.info.set("Ordnerstapel · Alle Videos im Ordner" if self.source_is_folder() else "")
         self.cut_state()
-        self.update_second_pass_state()
+        self.refresh_framing()
 
     def aspect_changed(self, *_):
         self.crop_rect = None
-        self.update_second_pass_state()
+        self.refresh_framing()
 
     def current_framing(self):
         if self.aspect.get() == ASPECT_CHOICES[0]:
@@ -515,28 +503,21 @@ class App:
 
         def apply_crop(rect):
             self.crop_rect = rect
-            self.update_second_pass_state()
+            self.refresh_framing()
 
         self.crop_preview = CropPreview(self.root, source, self.source_video, framing, start, duration,
             apply_crop, lambda: setattr(self, "crop_preview", None), parse_duration, format_duration)
 
-    def update_second_pass_state(self, *_):
+    def refresh_framing(self, *_):
         self.update_framing_controls()
-        available = (self.source_is_folder() and self.method.get() in NVENC_ONNX_TWO_PASS_MODELS)
         if (self.source_video is not None
                 and self.probed_source == self.source.get().strip().strip('"')):
             video = self.source_video
             try:
-                height = self.height.get()
                 video = prepare_video(self.source_video, self.current_framing())
-                size = output_size(video, height if height in RELATIVE_TARGETS else int(height))
-                available = second_pass_available(video, size, self.methods()[0])
-            except (ValueError, KeyError, JobError):
+            except (ValueError, JobError):
                 pass
             self.update_source_info(self.source_video, video)
-        if not available and not self.busy:
-            self.second_pass.set(False)
-        set_control_state(self.second_pass_box, "normal" if available and not self.busy else "disabled")
 
     def update_methods(self, *_):
         selected = self.method.get()
@@ -562,7 +543,6 @@ class App:
     def method_changed(self, *_):
         self.model_hints.hide()
         self.method_display.set(METHODS[self.method.get()].name)
-        self.update_second_pass_state()
 
     def persist(self):
         data = {
@@ -674,7 +654,7 @@ class App:
             state = "disabled" if active else "readonly" if isinstance(widget, ttk.Combobox) else "normal"
             set_control_state(widget, state)
         self.cut_state()
-        self.update_second_pass_state()
+        self.refresh_framing()
         self.export_button.configure(state="disabled" if active else "normal")
         self.cancel_button.configure(state="normal" if active else "disabled")
         self.update_pause_button()
@@ -730,7 +710,6 @@ class App:
             if self.aspect.get() == ASPECT_CHOICES[-1]:
                 self.custom_aspect.set(standard)
         self.crop_rect = job.framing.crop
-        self.second_pass.set(job.second_pass)
         self.inspect()
         self.start_job(job, previous_results)
 
@@ -765,7 +744,6 @@ class App:
                 raise JobError("Bitte eine gültige Videoqualität auswählen.")
             methods = self.methods()
             device = self.device.get()
-            second_pass = self.second_pass.get()
             framing = self.current_framing()
             dest = self.output.get().strip().strip('"')
             output = Path(dest).expanduser().resolve() if dest else (source if batch else source.parent) / "output"
@@ -785,7 +763,7 @@ class App:
                 messagebox.showerror("Scalerina", str(exc), parent=self.root)
                 return
         job = ExportJob(source, sources, batch, output, height, start, duration, methods[0], device,
-                        quality, second_pass, framing, dest)
+                        quality, framing, dest)
         self.start_job(job, {})
 
     def start_job(self, job, previous_results):
@@ -848,7 +826,7 @@ class App:
 
                 completed = dict(previous_results)
                 save_paused_job(self.resume_file, job, completed)
-                prepared_passes = set()
+                provisioned = False
                 method, = methods
                 for index, path in enumerate(job.sources, start=1):
                     check_cancel(self.cancel)
@@ -867,14 +845,13 @@ class App:
                         logger.exception("Datei konnte nicht vorbereitet werden")
                         self.events.put(("result", item_id, ModelResult(method, None, 0, str(exc), export_log)))
                         continue
-                    use_second_pass = job.second_pass and second_pass_available(*media, method)
                     # Setup errors stop the job. File-specific export errors are reported and the batch continues.
-                    if use_second_pass not in prepared_passes:
+                    if not provisioned:
                         self.events.put(("pause_ready", False))
                         check_cancel(self.cancel)
                         provision(methods, self.cancel, setup_progress, approve_downloads=approve_downloads,
-                                  second_pass=use_second_pass, device=job.device)
-                        prepared_passes.add(use_second_pass)
+                                  device=job.device)
+                        provisioned = True
                     self.events.put(("pause_ready", True))
 
                     def result(entry):
@@ -896,7 +873,7 @@ class App:
                     try:
                         run_job(path, job.output, methods, job.height, job.start, job.duration,
                                 self.cancel, update, lambda _method: None, result, media=media,
-                                quality=job.quality, second_pass=use_second_pass, device=job.device,
+                                quality=job.quality, device=job.device,
                                 checkpoint=job.checkpoint_dir / item_id)
                     except (JobError, OSError, ValueError) as exc:
                         if not job.batch:
@@ -944,7 +921,7 @@ class App:
                         self.info.set(info)
                         self.source_video = video
                         self.probed_source = path if video is not None else None
-                        self.update_second_pass_state()
+                        self.refresh_framing()
                 elif kind == "approve_downloads":
                     downloads, reply = data
                     self.remaining.set("")

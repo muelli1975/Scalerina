@@ -25,7 +25,7 @@ def run_phase(root, phase):
     else:
         output = root / ("reference" if phase == "reference" else "resumed")
         job = ExportJob(source, (source,), False, output, "2×", 0, None, "pulse_fast",
-                        CPU_DEVICE, 20, False, Framing(), str(output))
+                        CPU_DEVICE, 20, Framing(), str(output))
     checkpoint = job.checkpoint_dir / "1"
     engine.PART_FRAMES = 7
     first_frames = []

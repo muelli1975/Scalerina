@@ -21,7 +21,7 @@ import psutil
 
 from cuda_runtime import model_python
 from workflows import (CPU_DEVICE, FLASHVSR_RUNTIME, FLASHVSR_TURBO, GPU_DEVICE, LANCZOS, METHODS,
-                       NVENC_ONNX_MODELS, NVENC_ONNX_TWO_PASS_MODELS, ONNX_RESIZE, RELATIVE_TARGETS, model_name)
+                       NVENC_ONNX_MODELS, ONNX_RESIZE, RELATIVE_TARGETS, model_name)
 from export_control import ExportControl, paused_time, stop_process, track_process
 from framing import FrameGeometry, frame_geometry
 from video_diffusion_config import RECAVSR, VIDEO_MODELS, video_model_paths, video_worker_command
@@ -510,10 +510,9 @@ def check_onnx_provider(output, method):
 
 
 def run_nvenc(source, video, start, duration, size, encoded, work, cancel, update, started, native, *,
-              method, quality=DEFAULT_QUALITY, native_size=False, passes=1, fragmented=False):
+              method, quality=DEFAULT_QUALITY, native_size=False, fragmented=False):
     width, height = size
-    weights = NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS
-    onnx_model = weights[method]
+    onnx_model = NVENC_ONNX_MODELS[method]
     backend = NVENC_ONNX_DIR
     name = backend / NVENC_EXE
     color = ["--colorrange", "auto", "--colormatrix", "auto", "--colorprim", "auto", "--transfer", "auto"]
@@ -628,7 +627,7 @@ def run_nvenc(source, video, start, duration, size, encoded, work, cancel, updat
 
 
 def export_nvenc(source, video, start, duration, size, target, work, cancel, update, *,
-                 method, quality=DEFAULT_QUALITY, native_size=False, passes=1):
+                 method, quality=DEFAULT_QUALITY, native_size=False):
     encoded = work / "nvenc.mp4"
     started = export_time()
     try:
@@ -637,7 +636,7 @@ def export_nvenc(source, video, start, duration, size, target, work, cancel, upd
         if start == 0 and duration is None and video.native_frames and supported_matrix and full_input:
             try:
                 frames = run_nvenc(source, video, start, duration, size, encoded, work, cancel, update, started,
-                                   True, method=method, quality=quality, native_size=native_size, passes=passes)
+                                   True, method=method, quality=quality, native_size=native_size)
             except OnnxProviderError:
                 raise
             except JobError as exc:
@@ -647,7 +646,7 @@ def export_nvenc(source, video, start, duration, size, target, work, cancel, upd
                 finish_export(encoded, source, video, start, frames, size, target, cancel, update, method)
                 return frames
         frames = run_nvenc(source, video, start, duration, size, encoded, work, cancel, update, export_time(),
-                           False, method=method, quality=quality, native_size=native_size, passes=passes)
+                           False, method=method, quality=quality, native_size=native_size)
         finish_export(encoded, source, video, start, frames, size, target, cancel, update, method)
         return frames
     finally:
@@ -886,10 +885,9 @@ def export_lanczos(source, video, start, duration, size, target, work, cancel, u
 
 
 def export_cpu(source, video, start, duration, size, target, work, cancel, update, *,
-               method, quality=DEFAULT_QUALITY, passes=1):
-    weights = NVENC_ONNX_TWO_PASS_MODELS if passes == 2 else NVENC_ONNX_MODELS
-    model = MODELS / "onnx" / weights[method]
-    factor = METHODS[method].scale ** passes
+               method, quality=DEFAULT_QUALITY):
+    model = MODELS / "onnx" / NVENC_ONNX_MODELS[method]
+    factor = METHODS[method].scale
     model_width, model_height = video.width * factor, video.height * factor
     limit = ["-t", f"{duration:.9f}"] if duration is not None else []
     rgb_filter = ("scale=flags=accurate_rnd:in_color_matrix=bt709:in_range=tv:out_range=pc,"
@@ -970,7 +968,7 @@ def export_cpu(source, video, start, duration, size, target, work, cancel, updat
     return frames
 
 
-def commit_result(temp, output, source_stem, method, height, *, passes=1):
+def commit_result(temp, output, source_stem, method, height):
     digest = sha256(source_stem.casefold().encode("utf-8")).hexdigest()
     encoded = source_stem.encode("utf-8")
     stem = source_stem if len(encoded) <= 180 else encoded[:168].decode("utf-8", "ignore") + "-" + digest[:10]
@@ -993,8 +991,7 @@ def commit_result(temp, output, source_stem, method, height, *, passes=1):
             if current > number:
                 number = current
                 continue
-            pass_label = "-2Pass" if passes == 2 else ""
-            target = output / f"{stem}_{number:02d}_{METHODS[method].filename_label}{pass_label}_{height}p.mp4"
+            target = output / f"{stem}_{number:02d}_{METHODS[method].filename_label}_{height}p.mp4"
             if WINDOWS:
                 temp.rename(target)
             else:
@@ -1044,13 +1041,6 @@ def output_size(video, height):
     return width, height
 
 
-def second_pass_available(video, size, method):
-    scale = METHODS[method].scale
-    # Target sizes are height-based. Codec rounding of the width alone must
-    # not activate another AI pass when the native output already covers it.
-    return method in NVENC_ONNX_TWO_PASS_MODELS and size[1] > video.height * scale
-
-
 def inspect_export(source, height, start, duration, cancel, *, framing=None):
     if not source.is_file():
         raise JobError("Bitte eine vorhandene Videodatei auswählen.")
@@ -1066,7 +1056,7 @@ def inspect_export(source, height, start, duration, cancel, *, framing=None):
     return video, output_size(video, height)
 
 
-def render_video(source, video, start, duration, size, result, work, cancel, update, method, quality, passes, device):
+def render_video(source, video, start, duration, size, result, work, cancel, update, method, quality, device):
     if method == LANCZOS:
         return export_lanczos(source, video, start, duration, size, result, work, cancel, update, quality=quality)
     if method == FLASHVSR_TURBO:
@@ -1076,10 +1066,10 @@ def render_video(source, video, start, duration, size, result, work, cancel, upd
                                   method=method, quality=quality)
     if device == CPU_DEVICE:
         return export_cpu(source, video, start, duration, size, result, work, cancel, update,
-                          method=method, passes=passes, quality=quality)
-    scale = METHODS[method].scale ** passes
+                          method=method, quality=quality)
+    scale = METHODS[method].scale
     return export_nvenc(source, video, start, duration, size, result, work, cancel, update,
-                        method=method, passes=passes, native_size=size == (video.width * scale, video.height * scale),
+                        method=method, native_size=size == (video.width * scale, video.height * scale),
                         quality=quality)
 
 
@@ -1172,12 +1162,12 @@ def recover_nvenc_recordings(checkpoint, size, cancel):
 
 
 def render_nvenc_recording(source, video, start, duration, size, target, work, cancel, update,
-                           method, quality, passes, checkpoint):
+                           method, quality, checkpoint):
     checkpoint.mkdir(parents=True, exist_ok=True)
     manifest = checkpoint / "nvenc.json"
     stat = source.stat()
     identity = [1, str(source.resolve()), stat.st_size, stat.st_mtime_ns, start, duration, video.fps_arg,
-                repr(video.geometry), list(size), method, quality, passes]
+                repr(video.geometry), list(size), method, quality]
     native = (start == 0 and duration is None and bool(video.native_frames)
               and video.matrix in ONNX_MATRICES | {None})
     if manifest.is_file():
@@ -1202,7 +1192,7 @@ def render_nvenc_recording(source, video, start, duration, size, target, work, c
         started = export_time()
         section = video if native_input and first == 0 else replace(
             video, window=FrameWindow(start, first, total if total is not None else OPEN_ENDED_WINDOW))
-        scale = METHODS[method].scale ** passes
+        scale = METHODS[method].scale
         sample_time, sample_frame = None, first
 
         def progress(done, _count, _message, _remaining, stage):
@@ -1215,7 +1205,7 @@ def render_nvenc_recording(source, video, start, duration, size, target, work, c
             return run_nvenc(source, section, start, duration if first == 0 else None, size,
                              encoded, work, cancel, progress if first else update, started, native_input, method=method,
                              quality=quality, native_size=size == (video.width * scale, video.height * scale),
-                             passes=passes, fragmented=True)
+                             fragmented=True)
         finally:
             state["seconds"] += export_time() - started
             write_part_state(manifest, state)
@@ -1263,12 +1253,12 @@ def render_nvenc_recording(source, video, start, duration, size, target, work, c
 
 
 def render_checked_parts(source, video, start, duration, size, target, work, cancel, update,
-                         method, quality, passes, device, checkpoint):
+                         method, quality, device, checkpoint):
     checkpoint.mkdir(parents=True, exist_ok=True)
     manifest = checkpoint / "parts.json"
     stat = source.stat()
     identity = [1, str(source.resolve()), stat.st_size, stat.st_mtime_ns, start, duration, video.fps_arg,
-                repr(video.geometry), list(size), method, quality, passes, device, PART_FRAMES, CONTEXT_FRAMES]
+                repr(video.geometry), list(size), method, quality, device, PART_FRAMES, CONTEXT_FRAMES]
     if manifest.is_file():
         state = json.loads(manifest.read_text(encoding="utf-8"))
         if state["source"] != identity:
@@ -1327,7 +1317,7 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
 
             pending = work / "part.mp4"
             written = render_video(source, section, start, None, size, pending, work, cancel,
-                                   progress, method, quality, passes, device)
+                                   progress, method, quality, device)
             if written != stop - first + warmup:
                 raise JobError(f"Exportprüfung fehlgeschlagen: {written} statt {stop - first + warmup} Frames.")
             pending.replace(part)
@@ -1354,7 +1344,7 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
 
 
 def run_job(source, output, methods, height, start, duration, cancel, update, on_start, on_result,
-            media=None, *, quality=DEFAULT_QUALITY, second_pass=False, framing=None, device=GPU_DEVICE, checkpoint=None):
+            media=None, *, quality=DEFAULT_QUALITY, framing=None, device=GPU_DEVICE, checkpoint=None):
     if quality not in QUALITY_LEVELS.values():
         raise JobError("Bitte eine gültige Videoqualität auswählen.")
     unknown = set(methods) - METHODS.keys()
@@ -1389,38 +1379,32 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
             started = export_time()
             on_start(method)
             try:
-                passes = 2 if second_pass and second_pass_available(video, size, method) else 1
-                scale = METHODS[method].scale ** passes
-                pass_label = "2 KI-Durchläufe" if passes == 2 else "1 KI-Durchlauf"
+                scale = METHODS[method].scale
                 if method == LANCZOS:
                     LOG.info("Lanczos · %d × %d → %d × %d px", video.width, video.height, *size)
                 elif method == FLASHVSR_TURBO or method in VIDEO_MODELS:
-                    LOG.info("%s · %s · %d × %d → %d × %d px",
-                             model_name(method, device), pass_label, video.width, video.height, *size)
+                    LOG.info("%s · %d × %d → %d × %d px",
+                             model_name(method, device), video.width, video.height, *size)
                 else:
-                    LOG.info("%s · %s · %d × %d → %d × %d → %d × %d px",
-                             model_name(method, device), pass_label, video.width, video.height,
+                    LOG.info("%s · %d × %d → %d × %d → %d × %d px",
+                             model_name(method, device), video.width, video.height,
                              video.width * scale, video.height * scale, *size)
-                job_update = update
-                if passes == 2:
-                    def job_update(done, total, message, *estimate):
-                        update(done, total, message + " · 2 KI-Durchläufe", *estimate)
                 previous_seconds = 0.0
                 if checkpoint is None:
                     frames = render_video(source, video, start, duration, size, result, work, cancel,
-                                          job_update, method, quality, passes, device)
+                                          update, method, quality, device)
                 else:
                     parts = checkpoint if len(methods) == 1 else checkpoint / method
                     if device == GPU_DEVICE and method in NVENC_ONNX_MODELS and not (parts / "parts.json").is_file():
                         frames, previous_seconds = render_nvenc_recording(
-                            source, video, start, duration, size, result, work, cancel, job_update,
-                            method, quality, passes, parts)
+                            source, video, start, duration, size, result, work, cancel, update,
+                            method, quality, parts)
                     else:
                         frames, previous_seconds = render_checked_parts(
-                            source, video, start, duration, size, result, work, cancel, job_update,
-                            method, quality, passes, device, parts)
+                            source, video, start, duration, size, result, work, cancel, update,
+                            method, quality, device, parts)
                 report_export_stage(update, method, "Ausgabedatei wird abgelegt …", frames=frames)
-                dest = commit_result(result, output, source.stem, method, size[1], passes=passes)
+                dest = commit_result(result, output, source.stem, method, size[1])
             except (JobError, OSError, ValueError) as exc:
                 LOG.exception("Modell %s", method)
                 on_result(ModelResult(method, None, export_time() - started, str(exc)))

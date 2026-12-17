@@ -39,7 +39,7 @@ jobs:
             [[ "$MESSAGE" =~ $pattern ]]
             [[ "${BASH_REMATCH[1]}" == "$version" ]]
             checksums="${BASH_REMATCH[2]}"
-            gh api "repos/$GITHUB_REPOSITORY/compare/$main_sha...$GITHUB_SHA" --jq .status | grep -Fx ahead
+            gh api "repos/$GITHUB_REPOSITORY/compare/v$version...$GITHUB_SHA" --jq .status | grep -Fx ahead
             gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" | jq -e --arg digest "sha256:$checksums" '(.draft | not) and (.immutable | not) and any(.assets[]; .name == "SHA256SUMS.txt" and .digest == $digest and .state == "uploaded")'
             echo "refresh=true" >> "$GITHUB_OUTPUT"
             echo "checksums=$checksums" >> "$GITHUB_OUTPUT"
@@ -103,7 +103,6 @@ jobs:
           assert checksums == {name: digest for name, digest in plan["assets"].items() if name != "SHA256SUMS.txt"}
           assert set(plan["assets"]) == {p.name for p in Path("packages").iterdir()}
           PY
-            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false --jq .object.sha | grep -Fx "$GITHUB_SHA"
             python3 .github/scripts/replace-release-assets.py "$tag" refresh-plan.json packages
           else
             test "$MAIN_SHA" = "$GITHUB_SHA"

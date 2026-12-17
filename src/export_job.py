@@ -24,7 +24,6 @@ class ExportJob:
     method: str
     device: str
     quality: int
-    second_pass: bool
     framing: Framing
     output_setting: str
     resume_id: str = field(default_factory=lambda: uuid4().hex)

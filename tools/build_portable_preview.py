@@ -14,7 +14,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from setup_backend import ONNX_TWO_PASS_WEIGHTS, ONNX_WEIGHTS, tar_command
+from setup_backend import ONNX_WEIGHTS, tar_command
 from version import VERSION
 
 UPSTREAM_MODEL_URLS = {
@@ -95,15 +95,15 @@ def bundle_upstream_model(method, directory, build_dependencies):
 
 def bundle_archive_model(method, archive, directory):
     directory.mkdir(parents=True, exist_ok=True)
-    for weight in (ONNX_WEIGHTS[method], ONNX_TWO_PASS_WEIGHTS[method]):
-        entry = archive.getinfo(weight.path)
-        if entry.file_size != weight.size:
-            raise ValueError(f"Unexpected model file size: {weight.path}")
-        destination = directory / weight.path
-        with archive.open(entry) as source, destination.open("wb") as output:
-            shutil.copyfileobj(source, output)
-        if sha256(destination) != weight.sha256:
-            raise ValueError(f"Unexpected model SHA-256: {weight.path}")
+    weight = ONNX_WEIGHTS[method]
+    entry = archive.getinfo(weight.path)
+    if entry.file_size != weight.size:
+        raise ValueError(f"Unexpected model file size: {weight.path}")
+    destination = directory / weight.path
+    with archive.open(entry) as source, destination.open("wb") as output:
+        shutil.copyfileobj(source, output)
+    if sha256(destination) != weight.sha256:
+        raise ValueError(f"Unexpected model SHA-256: {weight.path}")
 
 
 def bundle_models(application):
@@ -154,7 +154,7 @@ def verify_archive(archive, extracted):
                     str(application)], cwd=extracted, check=True)
     python = internal / "runtime" / "python" / "python.exe"
     subprocess.run([str(python), "-I", "-B", str(ROOT / "tests" / "windows_cpu_export.py"),
-                    str(internal), "--two-pass", *ONNX_WEIGHTS], cwd=application, check=True)
+                    str(internal), *ONNX_WEIGHTS], cwd=application, check=True)
     subprocess.run([str(python), "-I", "-B", "-c", """
 import sys
 from pathlib import Path

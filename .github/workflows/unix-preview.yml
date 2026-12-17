@@ -67,7 +67,7 @@ jobs:
             xvfb-run -a "$py" -I -B tests/release_smoke.py "$root"
           fi
           models=$("$py" -B -c 'import sys; sys.path.insert(0,sys.argv[1]); from workflows import METHODS; print(" ".join(METHODS))' "$root/_internal")
-          "$py" -I -B tests/windows_cpu_export.py "$root/_internal" --two-pass $models
+          "$py" -I -B tests/windows_cpu_export.py "$root/_internal" $models
       - uses: actions/upload-artifact@v4
         with:
           name: scalerina-packages-${{ matrix.os }}

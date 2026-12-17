@@ -8,7 +8,7 @@
 
 ## CPU export
 
-The CPU path uses FFmpeg for decoding and encoding and the ONNX Runtime CPU provider for the model. It shares the aspect and crop controls, output naming, audio muxing and export verification with the NVIDIA path. The source-level Windows check uses a synthetic moving clip with audio. The release workflow also exercises every bundled CPU model after extraction, including a second pass where supported.
+The CPU path uses FFmpeg for decoding and encoding and the ONNX Runtime CPU provider for the model. It shares the aspect and crop controls, output naming, audio muxing and export verification with the NVIDIA path. The source-level Windows check uses a synthetic moving clip with audio. The release workflow also exercises every bundled CPU model after extraction.
 
 ## H.264 quality settings
 

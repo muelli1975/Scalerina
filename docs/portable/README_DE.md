@@ -24,7 +24,7 @@ Unter **Bereinigung bei Originalgröße** findest du **1× Remaster DRUNet** fü
 
 Unter **Ausschnitt wählen …** kannst du störende Ränder entfernen. Bei **Automatisch (Quelle)** lassen sich die Ränder unabhängig verschieben. Mit festem Seitenverhältnis und **Beschneiden** bleibt das gewählte Verhältnis erhalten. Die Video-Info zeigt auch die Maße des beschnittenen Bildes. Beim Öffnen einer neuen Quelle setzt Scalerina Seitenverhältnis und Bildausschnitt zurück.
 
-**Zweiter KI-Durchlauf** ist verfügbar, wenn die Zielhöhe über der nativen Ausgabe des Modells liegt. Bei 240 Pixeln Eingangshöhe liefert 2× LiveActionV1 SPAN im ersten Durchlauf 480 Pixel. Für eine Zielhöhe von 720 Pixeln kannst du den zweiten Durchlauf wählen.
+KI-Upscaler verarbeiten jedes Bild einmal. Weicht die gewählte Zielgröße von der nativen Ausgabe des Modells ab, skaliert Scalerina anschließend auf die Zielgröße.
 
 ## Pausieren und fortsetzen
 

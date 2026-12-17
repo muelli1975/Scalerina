@@ -40,10 +40,6 @@ NVENC_ONNX_MODELS = {"liveaction": LIVEACTION_MODEL, "clearreality": CLEARREALIT
                     "real_wdn": REAL_WDN_MODEL, "openproteus": OPENPROTEUS_MODEL,
                     "nerve": NERVE_MODEL, "pulse_fast": PULSE_FAST_MODEL,
                     "remaster_drunet": REMASTER_DRUNET_MODEL, "rgb_max_denoise": RGB_MAX_DENOISE_MODEL}
-NVENC_ONNX_TWO_PASS_MODELS = {key: name[:-5] + "_2pass.onnx"
-                            for key, name in NVENC_ONNX_MODELS.items()
-                            if key not in {"nerve", "pulse_fast", "spankendata", "remaster_drunet",
-                                           "rgb_max_denoise"}}
 # Resize follows inference at the model's native scale.
 ONNX_RESIZE = {method: "lanczos4" for method in NVENC_ONNX_MODELS}
 

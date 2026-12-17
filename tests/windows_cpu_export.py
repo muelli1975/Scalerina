@@ -15,10 +15,10 @@ sys.path.insert(0, str(source_path))
 
 import engine
 from framing import Framing, drag_crop
-from engine import prepare_video, decode_filters, output_size, second_pass_available
+from engine import prepare_video, decode_filters, output_size
 from engine import FrameWindow, QUALITY_LEVELS, capture, ffmpeg, probe, report_frames, run_job, run_nvenc
 from setup_backend import provision
-from workflows import CPU_DEVICE, LANCZOS, METHODS, NVENC_ONNX_TWO_PASS_MODELS
+from workflows import CPU_DEVICE, LANCZOS, METHODS
 
 
 def verify_nvenc_quality(source, work, cancel):
@@ -70,13 +70,11 @@ def verify_resized_crop(source, root, cancel):
     prepared = prepare_video(video, Framing(crop=rect))
     assert prepared.native_frames is None and "crop=84:56:8:0" in decode_filters(prepared)
     assert output_size(prepared, "4×") == (336, 224)
-    assert second_pass_available(prepared, (360, 240), "purephoto")
-    assert not second_pass_available(video, (360, 240), "purephoto")
     results = []
-    run_job(source, root / "crop-output", ("purephoto",), "4×", 0, None, cancel,
+    run_job(source, root / "crop-output", ("purephoto",), 240, 0, None, cancel,
             print, print, results.append, device=CPU_DEVICE, framing=Framing(crop=rect))
     result, count = probe(results[0].output, cancel, count=True)
-    assert (result.width, result.height, count, result.audio) == (336, 224, 15, True)
+    assert (result.width, result.height, count, result.audio) == (360, 240, 15, True)
     # Pull the same source pixels through the FFmpeg filter used by both devices.
     def decoded(frame):
         return capture(ffmpeg("-i", source, "-frames:v", "1", "-vf", decode_filters(frame),
@@ -85,7 +83,7 @@ def verify_resized_crop(source, root, cancel):
     assert cropped[:84 * 56] == b"".join(original[y*96+8:y*96+92] for y in range(56))
     fixed = drag_crop((80, 60, 8, 2), "se", -16, -12, 96, 64, Fraction(4, 3))
     assert fixed == (64, 48, 8, 2)
-    print("Resized crop verified for decoded pixels, export dimensions, audio and second pass.")
+    print("Resized crop verified for decoded pixels, above-native target dimensions and audio.")
 
 
 def verify_precise_source_rate(root, cancel):
@@ -113,9 +111,9 @@ def verify_precise_source_rate(root, cancel):
     print(f"CPU PULSE export verified for {source_fps} fps source: {actual_count} frames at {exported.fps} fps with audio.")
 
 
-def verify_cpu_exports(root, methods, cancel, *, width, height, count, second_pass=False):
+def verify_cpu_exports(root, methods, cancel, *, width, height, count):
     fps = Fraction(30000, 1001)
-    source = root / ("moving-two-pass.mp4" if second_pass else "moving-single-pass.mp4")
+    source = root / "moving.mp4"
     capture(ffmpeg(
         "-f", "lavfi", "-i", f"testsrc2=size={width}x{height}:rate={fps}",
         "-f", "lavfi", "-i", f"sine=frequency=880:sample_rate=48000:duration={float((count + 2) / fps):.9f}",
@@ -125,29 +123,26 @@ def verify_cpu_exports(root, methods, cancel, *, width, height, count, second_pa
     _, source_count = probe(source, cancel, count=True)
     assert source_count == count, (source_count, count)
     approve_downloads = Mock(side_effect=AssertionError("Bundled CPU models must run offline"))
-    provision(methods, cancel, print, device=CPU_DEVICE, second_pass=second_pass,
+    provision(methods, cancel, print, device=CPU_DEVICE,
               approve_downloads=approve_downloads)
     approve_downloads.assert_not_called()
-    if not second_pass:
-        verify_nvenc_quality(source, root, cancel)
-        if "purephoto" in methods:
-            verify_resized_crop(source, root, cancel)
+    verify_nvenc_quality(source, root, cancel)
+    if "purephoto" in methods:
+        verify_resized_crop(source, root, cancel)
     for method in methods:
         results = []
         scale = 2 if method == LANCZOS else METHODS[method].scale
-        factor = scale ** 2 if second_pass else scale
-        target = height * factor if second_pass else f"{scale}×"
+        target = f"{scale}×"
         run_job(source, root / "output", (method,), target, 0, None, cancel, print,
-                print, results.append, device=CPU_DEVICE, second_pass=second_pass)
+                print, results.append, device=CPU_DEVICE)
         if len(results) != 1 or results[0].output is None:
             raise AssertionError(results)
         output, actual_count = probe(results[0].output, cancel, count=True)
-        assert (output.width, output.height) == (width * factor, height * factor), output
+        assert (output.width, output.height) == (width * scale, height * scale), output
         assert output.fps == fps, output
         assert actual_count == count, actual_count
         assert output.audio, output
-        mode = "two-pass" if second_pass else "single-pass"
-        print(f"CPU {mode} export verified for {method}: {actual_count} frames at {fps} fps with audio.")
+        print(f"CPU export verified for {method}: {actual_count} frames at {fps} fps with audio.")
 
 
 def verify_probe_timeout(root):
@@ -253,8 +248,7 @@ def verify_probe_timeout(root):
 def main():
     logging.basicConfig(level=logging.DEBUG)
     cancel = threading.Event()
-    two_pass = sys.argv[2:3] == ["--two-pass"]
-    methods = tuple(sys.argv[3 if two_pass else 2:]) or ("purephoto",)
+    methods = tuple(sys.argv[2:]) or ("purephoto",)
     verify_progress()
 
     with tempfile.TemporaryDirectory(prefix="scalerina-ci-") as folder:
@@ -270,10 +264,6 @@ def main():
             verify_cpu_exports(root, restoration, cancel, width=98, height=66, count=5)
         if "pulse_fast" in methods:
             verify_precise_source_rate(root, cancel)
-        if two_pass:
-            supported = tuple(method for method in methods if method in NVENC_ONNX_TWO_PASS_MODELS)
-            if supported:
-                verify_cpu_exports(root, supported, cancel, width=32, height=32, count=2, second_pass=True)
 
 
 if __name__ == "__main__":
