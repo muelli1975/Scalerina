@@ -112,6 +112,6 @@ jobs:
             if [[ "$MAIN_SHA" != "$GITHUB_SHA" ]]; then
               gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false --jq .object.sha | grep -Fx "$GITHUB_SHA"
             fi
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Scalerina $VERSION" --notes "Verified source: https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA. See SHA256SUMS.txt." packages/Scalerina_* packages/SHA256SUMS.txt
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Scalerina $VERSION" --notes-file "docs/releases/$VERSION.md" packages/Scalerina_* packages/SHA256SUMS.txt
             gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
           fi
