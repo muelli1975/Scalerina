@@ -13,7 +13,8 @@ import sys
 import threading
 import tkinter as tk
 from tkinter import font as tkfont
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
+import app_dialogs as messagebox
 
 from completion import CHOICES, Completion
 from engine import (APP_DIR, ROOT, Cancelled, DEFAULT_QUALITY, JobError, ModelResult, QUALITY_LEVELS,
@@ -783,7 +784,7 @@ class App:
             return
         if self.saved_job:
             if not messagebox.askyesno("Scalerina", translate("Gespeicherten Auftrag verwerfen und neu starten?"),
-                                       parent=self.root, default=messagebox.NO):
+                                       parent=self.root, language=self.language, action=('Verwerfen und neu starten', 'Discard and restart')):
                 return
             try:
                 self.forget_paused_job()
@@ -939,7 +940,7 @@ class App:
             + translate("Jetzt herunterladen und einrichten?")
         )
         return messagebox.askyesno(translate("Downloads und Einrichtung"), message,
-                                   default=messagebox.NO, parent=self.root)
+                                   parent=self.root, language=self.language, action=('Vorbereiten', 'Prepare'))
 
     def poll(self):
         try:
@@ -1192,18 +1193,18 @@ class App:
             if not messagebox.askyesno(
                 "Scalerina",
                 translate("Auftrag speichern und Scalerina schließen? Fertige Videos und gesicherte Bilder bleiben erhalten."),
-                parent=self.root,
+                parent=self.root, language=self.language, action=('Speichern und schließen', 'Save and close'),
             ):
                 return
             # The export thread owns the durable job and its completed-file list.
             self.keep_saved_job = True
         elif self.busy and not self.cancel.is_set():
             if not messagebox.askyesno("Scalerina", translate("Laufenden Auftrag abbrechen und Scalerina schließen?"),
-                                       parent=self.root):
+                                       parent=self.root, language=self.language, action=('Beenden und schließen', 'Stop and close')):
                 return
         if self.preloads.active:
             if not messagebox.askyesno("Scalerina", translate("Modelldownloads abbrechen und Scalerina schließen?"),
-                                       parent=self.root):
+                                       parent=self.root, language=self.language, action=('Beenden und schließen', 'Stop and close')):
                 self.keep_saved_job = False
                 return
             self.preloads.abort()
