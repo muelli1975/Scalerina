@@ -373,7 +373,7 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
             assert list((source / "output").glob(".scalerina-*")) == []
             verify_av(items[0].output)
 
-            assert list(app.method_menu.choices)[-1] == LANCZOS
+            assert list(app.method_menu.choices)[0] == LANCZOS
             app.method.set(LANCZOS)
             app.aspect.set(gui.ASPECT_CHOICES[-1])
             app.custom_aspect.set("4:3")

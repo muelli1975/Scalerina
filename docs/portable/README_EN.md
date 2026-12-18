@@ -22,6 +22,8 @@ The footer shows the remaining download size and runtime status. Shared download
 
 Use **Hide** and **Model downloads …** to hide and reopen the progress window. You can export with ready methods while other weights download. Runtime setup waits for a running export to finish. Cancelling preserves resumable partial downloads.
 
+Lanczos comes first in the method menu, followed by restoration at original size and single-frame upscalers grouped by architecture. Available generative video methods appear at the end. Model hints describe suitable sources and typical visual effects.
+
 ## Upscaling a video
 
 Choose a video file, an output folder, an upscaler and a target size. Scalerina exports progressive SDR footage as H.264 MP4. **4× Nomos8k SPAN OTF Strong**, **1080p** and **Entire video** are selected on first launch. To export a short test clip, clear **Entire video** and set its start time and length. The status bar shows the processing speed in frames per second.

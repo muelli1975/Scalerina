@@ -95,13 +95,12 @@ METHODS[LANCZOS] = Method("Lanczos", "Lanczos", 1)
 
 
 METHOD_GROUPS = (
-    ("Realfilm und Digitalvideo", ("liveaction", "openproteus")),
-    ("Schnelle Allrounder", ("pulse_fast", "real_wdn", "real_general")),
-    ("Saubere Aufnahmen", ("clearreality", "purephoto", "spankendata")),
-    ("Kleine und komprimierte Vorlagen", ("nomos_multijpg_ldl", "nomos_multijpg", "lsdir_c3")),
     ("Bereinigung bei Originalgröße", ("remaster_drunet", "rgb_max_denoise")),
-    ("Detailrekonstruktion", ("nomos_uni", "nerve", "nomos", "nomos_strong")),
-    ("Zeichnungen und Anime", ("anisd",)),
+    ("Compact", ("lsdir_c3", "nomos_uni", "openproteus", "real_general", "real_wdn")),
+    ("NERVE", ("nerve",)),
+    ("PULSE", ("pulse_fast",)),
+    ("SPAN", ("anisd", "clearreality", "liveaction", "nomos", "nomos_strong",
+              "nomos_multijpg", "nomos_multijpg_ldl", "purephoto", "spankendata")),
     ("Generative Videorestaurierung", ("fastvr", FLASHVSR_TURBO, RECAVSR)),
 )
 

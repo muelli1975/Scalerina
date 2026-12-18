@@ -14,6 +14,8 @@ Entpacke das gesamte Archiv in einen beschreibbaren Ordner.
 
 Die macOS-App ist ad hoc signiert. Python, FFmpeg, FFprobe und die Gewichte der Upscaler sind enthalten. FFmpeg und FFprobe liegen in `tools`, die mitgelieferten ONNX-Modelle in `models/onnx`. Der CPU-Export funktioniert offline und kodiert H.264 mit x264.
 
+Im Verfahrensmenü steht Lanczos zuerst. Es folgen die Bereinigung bei Originalgröße und die Einzelbild-Upscaler nach Architektur. Verfügbare generative Videoverfahren stehen am Ende. Die Modellhinweise beschreiben geeignete Vorlagen und typische Bildeffekte.
+
 ## Modelle vorab laden
 
 Wähle das Gerät und öffne **Modelle vorab laden …** rechts neben der Gerätewahl. Ein Quellvideo ist dafür nicht nötig. Die Modelle stehen in denselben Gruppen und in derselben Reihenfolge wie im Verfahrensmenü. Auch die mitgelieferten ONNX-Modelle sind aufgeführt. Neben den Modellen findest du ihre Lizenzhinweise. Scalerina hakt Modelle an, wenn alle zugehörigen Dateien mit der erwarteten Größe vorliegen. Die Inhaltsprüfung erfolgt beim Herunterladen oder vor der Verwendung. Du kannst die Auswahl schon während der Größenprüfung ändern.

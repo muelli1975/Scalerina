@@ -44,12 +44,7 @@ ENGLISH = {
         "Export complete. The computer will shut down in {} seconds.",
     "Herunterfahren angefordert …": "Shutdown requested …",
     "Herunterfahren nicht möglich: {}": "Could not shut down: {}",
-    "Realfilm und Digitalvideo": "Live action and digital video",
-    "Schnelle Allrounder": "Fast general-purpose models",
-    "Saubere Aufnahmen": "Clean footage",
-    "Kleine und komprimierte Vorlagen": "Low-resolution and compressed sources",
     "Bereinigung bei Originalgröße": "Restoration at original size",
-    "Detailrekonstruktion": "Detail reconstruction", "Zeichnungen und Anime": "Animation and illustrations",
     "Generative Videorestaurierung": "Generative video restoration",
     "Variable Bildrate → Export mit konstanter Bildrate": "Variable frame rate → constant frame rate export",
 

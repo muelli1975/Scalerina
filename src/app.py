@@ -536,12 +536,12 @@ class App:
             selected = next((method for method in available if selected in
                              (METHODS[method].name, model_name(method, GPU_DEVICE))), DEFAULT_METHOD)
         self.method_menu.clear_entries()
+        self.method_menu.add_choice(METHODS[LANCZOS].name, LANCZOS, self.method_changed)
+        self.method_menu.add_separator()
         for category, keys in grouped_methods(available):
             self.method_menu.add_heading(translate(category))
             for method in keys:
                 self.method_menu.add_choice(METHODS[method].name, method, self.method_changed)
-        self.method_menu.add_separator()
-        self.method_menu.add_choice(METHODS[LANCZOS].name, LANCZOS, self.method_changed)
         self.method.set(selected)
         self.method_display.set(METHODS[selected].name)
         self.method_menu.update_marks()

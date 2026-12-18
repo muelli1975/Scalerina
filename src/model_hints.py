@@ -32,8 +32,8 @@ DESCRIPTIONS = {
         "For live-action film and digital video with compression artifacts, resizing blur or edge halos. Preserves grain. Heavy grain can obscure fine detail."),
     # https://openmodeldb.info/models/4x-ClearRealityV1
     "clearreality": (
-        "Für relativ klare Aufnahmen mit wenig Korn, besonders Gesichter, Haare und Naturmotive. Ziel ist ein weiches, natürliches Ergebnis. Bei geringer Schärfentiefe oder Bokeh können Artefakte entstehen.",
-        "For fairly clear shots with little grain, especially faces, hair and nature scenes. Aims for a soft, natural look. Shallow depth of field or bokeh can produce artifacts."),
+        "Für relativ klare Aufnahmen mit wenig Korn, besonders Gesichter, Haare und Naturmotive. Zeichnet eher weich und natürlich. In unscharfen Hintergründen können Artefakte entstehen.",
+        "For fairly clear images with little grain, especially faces, hair and nature scenes. Produces a soft, natural look. Out-of-focus backgrounds may develop artifacts."),
     # https://openmodeldb.info/models/4x-PurePhoto-span
     "purephoto": (
         "Für Amateur- und Profifotos, besonders für Haare und Tierfell. Auch kleine Fotos können gelingen. Als Richtwert nennt der Autor je nach Motiv etwa 300 Pixel an der kürzeren Seite.",
