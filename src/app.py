@@ -1242,8 +1242,7 @@ def main():
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError:
             lock.close()
-            from ctypes import windll
-            windll.user32.MessageBoxW(None, "Scalerina ist bereits geöffnet.\nScalerina is already open.", "Scalerina", 64)
+            messagebox.showinfo("Scalerina", "Scalerina ist bereits geöffnet.\nScalerina is already open.")
             return
     try:
         if os.name != "nt":
