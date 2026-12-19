@@ -34,6 +34,7 @@ class CropPreview:
         self.image = self.photo = self.drag = self.timer = None
         self.display_box = None
         self.dialog = tk.Toplevel(parent, background=APP_BG)
+        self.dialog.attributes("-alpha", 0)
         self.dialog.geometry("820x620")
         self.dialog.minsize(600, 440)
         self.dialog.transient(parent)
@@ -89,6 +90,7 @@ class CropPreview:
         self.refresh_language()
         self.dialog.update_idletasks()
         restyle_tk_titlebar(self.dialog)
+        self.dialog.attributes("-alpha", 1)
         self.dialog.grab_set()
         self.timer = self.dialog.after(50, self.poll)
         self.request()

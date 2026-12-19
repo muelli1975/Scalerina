@@ -144,6 +144,11 @@ class App:
         self.root = root
         if os.name == "nt":
             root.iconbitmap(default=str(ROOT / "assets" / "scalerina.ico"))
+        elif root.tk.call("tk", "windowingsystem") == "x11":
+            from PIL import Image, ImageTk
+            with Image.open(ROOT / "assets/scalerina.ico") as source:
+                self.program_icon = ImageTk.PhotoImage(source, master=root)
+            root.iconphoto(True, self.program_icon)
         self.events = queue.Queue()
         self.cancel = ExportControl(lambda state: self.events.put((state,)))
         self.job = None
@@ -1150,6 +1155,7 @@ class App:
             messagebox.showerror(title, message, parent=self.root)
             return
         dialog = tk.Toplevel(self.root)
+        dialog.withdraw()
         dialog.title(title)
         dialog.transient(self.root)
         dialog.configure(background=BG)
@@ -1174,6 +1180,8 @@ class App:
         x = self.root.winfo_rootx() + (self.root.winfo_width() - dialog.winfo_reqwidth()) // 2
         y = self.root.winfo_rooty() + (self.root.winfo_height() - dialog.winfo_reqheight()) // 2
         dialog.geometry(f"+{max(0, x)}+{max(0, y)}")
+        dialog.deiconify()
+        dialog.update_idletasks()
         dialog.grab_set()
         close.focus_set()
 

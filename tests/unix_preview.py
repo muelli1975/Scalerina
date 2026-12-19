@@ -27,6 +27,8 @@ with subprocess.Popen([entry], cwd=folder.parent) as process:
 window = tk.Tk()
 app = App(window)
 window.update()
+if window.tk.call("tk", "windowingsystem") == "x11":
+    assert app.program_icon.width() > 0
 assert DEVICES == (CPU_DEVICE,) and app.device.get() == CPU_DEVICE
 assert app.methods() == ("nomos_strong",)
 assert set(app.method_menu.choices) == set(METHODS)
