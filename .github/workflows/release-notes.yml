@@ -1,0 +1,49 @@
+name: Update published release notes
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/releases/*.md'
+      - '.github/workflows/release-notes.yml'
+permissions:
+  contents: write
+concurrency:
+  group: scalerina-release
+  cancel-in-progress: false
+jobs:
+  update:
+    if: github.event.head_commit.message == 'Sync release notes for the current package'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Synchronize descriptions of published versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          PYTHONPATH=src python - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          repo = 'repos/' + os.environ['GH_REPO']
+          def api(path):
+              return json.loads(subprocess.check_output(['gh', 'api', repo + path]))
+          from version import VERSION
+          source = Path('docs/releases') / (VERSION + '.md')
+          release = api('/releases/tags/v' + VERSION)
+          assert not release['draft']
+          body = source.read_text(encoding='utf-8').rstrip()
+          if (release['body'] or '').replace('\r\n', '\n').rstrip() == body:
+              raise SystemExit(0)
+          prefix = 'Package source / Paket-Quellstand: '
+          live_sources = [s for s in release['body'].splitlines() if s.startswith(prefix)]
+          assert live_sources and live_sources == [s for s in body.splitlines() if s.startswith(prefix)]
+          path = '/releases/' + str(release['id'])
+          assert api('/branches/main')['commit']['sha'] == os.environ['GITHUB_SHA']
+          assert api(path)['body'] == release['body']
+          payload = json.dumps({'body': body}).encode()
+          subprocess.run(['gh', 'api', '--method', 'PATCH', repo + path, '--input', '-'],
+                         input=payload, stdout=subprocess.DEVNULL, check=True)
+          assert api(path)['body'] == body
+          PY
