@@ -224,7 +224,9 @@ def main():
         assert not any(Path(folder).iterdir())
 
         cancel.clear()
-        setup_backend.provision(methods, cancel, lambda *args: None, approve_downloads=lambda needs: True)
+        with patch.object(setup_backend.ModelFile, "fetch", autospec=True) as fetch:
+            setup_backend.provision(methods, cancel, lambda *args: None, approve_downloads=lambda needs: True)
+            assert fetch.call_count == len(setup_backend.FASTVR_FILES) + len(recavsr_setup.WEIGHTS)
         assert [call.args[0] for call in install.call_args_list] == list(methods)
         onnx.assert_not_called()
         nvenc.assert_not_called()
