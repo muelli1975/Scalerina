@@ -1,0 +1,197 @@
+"""Bilingual download consent and selection summary for portable applications."""
+import tkinter as tk
+from pathlib import PurePosixPath
+from tkinter import font, simpledialog, ttk
+
+
+def format_size(size, language):
+    for divisor, unit in ((10**9, 'GB'), (10**6, 'MB'), (1000, 'kB')):
+        if size >= divisor:
+            number = f'{size / divisor:.1f}'
+            return f'{number.replace(".", ",") if language == "de" else number} {unit}'
+    return f'{size} {"Byte" if language == "de" else "bytes"}'
+
+
+def summary(rows, language):
+    sizes = [size for _, size in rows]
+    unknown = sizes.count(None)
+    total = sum(size for size in sizes if size is not None)
+    if not unknown:
+        return format_size(total, language)
+    if unknown == len(sizes):
+        return 'Noch unbekannt' if language == 'de' else 'Size unknown'
+    if language == 'de':
+        label = 'Komponente unbekannter Größe' if unknown == 1 else 'Komponenten unbekannter Größe'
+    else:
+        label = 'component of unknown size' if unknown == 1 else 'components of unknown size'
+    return f'{format_size(total, language)} + {unknown} {label}'
+
+
+def component_rows(files):
+    """Callers deduplicate by the full catalogue path before formatting labels."""
+    rows = []
+    for path, size in files.items():
+        if size == 0:
+            continue
+        name = PurePosixPath(path).name
+        if name.startswith('cudart-llama-'):
+            name = 'CUDA Runtime'
+        elif name.startswith('llama-') and name.endswith('.zip'):
+            name = 'llama.cpp · ' + ('CUDA' if 'cuda' in name else 'CPU')
+        rows.append((name, size))
+    return rows
+
+
+class DownloadList(tk.Frame):
+    """Wrap component names at the actual column width and keep the total fixed."""
+    def __init__(self, parent, language, height=3, *, preload=True):
+        super().__init__(parent, background='#202020')
+        self.language = language
+        german = language == 'de'
+        self.rows = []
+        self.face = font.nametofont('TkDefaultFont', self)
+        self.bold = self.face.copy()
+        self.bold.configure(weight='bold')
+        line = self.face.metrics('linespace')
+        column = tk.Frame(self, background='#202020')
+        column.pack(fill='x', padx=8, pady=(4, 2))
+        left = ('Ausstehende Downloads' if german else 'Pending downloads') if preload else (
+            'Komponente' if german else 'Component')
+        tk.Label(column, text=left, font=self.bold, background='#202020',
+                 foreground='#c6a95e', anchor='w').pack(side='left')
+        tk.Label(column, text='Downloadgröße' if german else 'Download size', font=self.bold,
+                 background='#202020', foreground='#c6a95e').pack(side='right')
+        area = tk.Frame(self, background='#181818')
+        area.pack(fill='x')
+        self.canvas = tk.Canvas(area, bg='#181818', highlightthickness=0, borderwidth=0,
+                                height=(line + 5)*height, width=self.face.measure('0')*45,
+                                takefocus=True, yscrollincrement=max(1,line//2))
+        self.bar = ttk.Scrollbar(area, orient='vertical', command=self.canvas.yview)
+        self.bar.pack(side='right', fill='y')
+        self.canvas.pack(side='left', fill='both', expand=True)
+        self.canvas.configure(yscrollcommand=self.bar.set)
+        self.canvas.bind('<Configure>', lambda _: self.draw())
+        for event, units in (('<Up>',-1),('<Down>',1),('<Button-4>',-3),('<Button-5>',3)):
+            self.canvas.bind(event, lambda _, units=units: self.scroll(units))
+        self.canvas.bind('<MouseWheel>', lambda e: self.scroll(-3 if e.delta > 0 else 3))
+        self.total = tk.Label(self, anchor='e', justify='right', font=self.bold,
+                              bg='#202020', fg='#f2f2f2')
+        self.total.pack(fill='x', padx=8, pady=(3, 5))
+        self.bind('<Configure>', lambda e: self.total.configure(wraplength=max(1,e.width-16)))
+        self.update_rows([])
+
+    def scroll(self, units):
+        self.canvas.yview_scroll(units, 'units')
+        return 'break'
+
+    def draw(self):
+        canvas = self.canvas
+        width = canvas.winfo_width()
+        if width < 10:
+            return
+        canvas.delete('all')
+        german = self.language == 'de'
+        unknown = 'Größe unbekannt' if german else 'Size unknown'
+        amounts = [unknown if size is None else format_size(size,self.language) for _,size in self.rows]
+        size_width = max((self.face.measure(text) for text in amounts), default=0)
+        name_width = max(1, width - size_width - 28)
+        y = 3
+        for (name, _), amount in zip(self.rows, amounts):
+            item = canvas.create_text(8, y, text=name, width=name_width, font=self.face,
+                                      fill='#f2f2f2', anchor='nw', tags='name')
+            number = canvas.create_text(width-8, y, text=amount, font=self.face,
+                                        fill='#f2f2f2', anchor='ne', tags='amount')
+            y = max(canvas.bbox(item)[3],canvas.bbox(number)[3]) + 4
+        canvas.configure(scrollregion=(0,0,width,max(y,canvas.winfo_height())))
+
+    def update_rows(self, rows):
+        if self.rows != rows:
+            self.rows = list(rows)
+            self.canvas.yview_moveto(0)
+            self.draw()
+        prefix = 'Download gesamt' if self.language == 'de' else 'Total download'
+        self.total.configure(text=f'{prefix}   {summary(rows, self.language)}')
+
+
+class DownloadDialog(simpledialog.Dialog):
+    def __init__(self, parent, rows, language, note=''):
+        self.rows = rows
+        self.language = language
+        self.note = note
+        self.german = language == 'de'
+        title = ('Download erforderlich' if self.german else 'Download required') if rows else (
+            'Lokale Pakete einrichten' if self.german else 'Set up local packages')
+        previous = parent.grab_current()
+        try:
+            super().__init__(parent, title)
+        finally:
+            if previous is not None and previous.winfo_exists():
+                previous.grab_set()
+
+    def body(self, master):
+        self.configure(background='#202020')
+        master.configure(background='#202020')
+        text = ('Für diesen Auftrag müssen folgende Komponenten heruntergeladen werden.' if self.german else
+                'The following components must be downloaded for this job.') if self.rows else (
+                'Die vorhandenen Dateien müssen für diesen Auftrag eingerichtet werden.' if self.german else
+                'The existing files must be set up for this job.')
+        tk.Label(master, text=text, wraplength=480, justify='left', anchor='w',
+                 bg='#202020', fg='#f2f2f2').pack(fill='x', padx=8, pady=6)
+        if self.rows:
+            listing = DownloadList(master, self.language, height=max(3, min(7, len(self.rows))), preload=False)
+            listing.pack(fill='both', expand=True, padx=8)
+            listing.update_rows(self.rows)
+        if self.note:
+            tk.Label(master, text=self.note, wraplength=480, justify='left', bg='#202020',
+                     fg='#b8b8b8').pack(anchor='w', padx=8, pady=5)
+
+    def buttonbox(self):
+        actions = tk.Frame(self, bg='#202020')
+        actions.pack(fill='x', padx=12, pady=8)
+        text = ('Herunterladen und starten' if self.german else 'Download and start') if self.rows else (
+                'Einrichten und starten' if self.german else 'Set up and start')
+        ttk.Button(actions, text=text, command=self.ok).pack(side='right')
+        cancel = ttk.Button(actions, text='Abbrechen' if self.german else 'Cancel', command=self.cancel)
+        cancel.pack(side='right', padx=6)
+        self.initial_focus = cancel
+        self.bind('<Escape>', self.cancel)
+
+    def apply(self):
+        self.result = True
+
+
+def confirm(parent, rows, language, note=''):
+    return bool(DownloadDialog(parent, rows, language, note).result)
+class SelectionViewport(tk.Frame):
+    """Keep long model selections scrollable above the fixed download footer."""
+    def __init__(self, parent, background):
+        super().__init__(parent, bg=background)
+        self.pack(fill='both', expand=True)
+        self.canvas = tk.Canvas(self, highlightthickness=0, borderwidth=0, bg=background)
+        self.canvas.grid(row=0, column=0, sticky='nsew')
+        self.rowconfigure(0, weight=1)
+        self.columnconfigure(0, weight=1)
+        self.vertical = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview)
+        self.horizontal = ttk.Scrollbar(self, orient='horizontal', command=self.canvas.xview)
+        self.canvas.configure(yscrollcommand=self.vertical.set, xscrollcommand=self.horizontal.set)
+        self.content = tk.Frame(self.canvas, bg=background, padx=14, pady=12)
+        self.canvas.create_window(0, 0, window=self.content, anchor='nw')
+
+    def fit(self, footer):
+        self.update_idletasks()
+        window = self.winfo_toplevel()
+        width = self.content.winfo_reqwidth()
+        height = self.content.winfo_reqheight()
+        max_width = max(120,window.winfo_screenwidth()-44-self.vertical.winfo_reqwidth())
+        max_height = max(60,window.winfo_screenheight()-footer.winfo_reqheight()-100)
+        if width > max_width:
+            self.horizontal.grid(row=1,column=0,sticky='ew')
+            max_height -= self.horizontal.winfo_reqheight()
+        if height > max_height:
+            self.vertical.grid(row=0,column=1,sticky='ns')
+            window.bind('<MouseWheel>', lambda e: self.canvas.yview_scroll(-2 if e.delta > 0 else 2,'units'), add='+')
+            if self.tk.call('tk','windowingsystem') == 'x11':
+                window.bind('<Button-4>',lambda _:self.canvas.yview_scroll(-2,'units'),add='+')
+                window.bind('<Button-5>',lambda _:self.canvas.yview_scroll(2,'units'),add='+')
+        self.canvas.configure(width=min(width,max_width),height=min(height,max_height),
+                              scrollregion=(0,0,width,height))

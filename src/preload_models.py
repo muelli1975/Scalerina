@@ -1,4 +1,5 @@
 """Choose and prepare optional models independently of an export."""
+import download_view
 from dataclasses import dataclass
 from queue import Empty, Queue
 from threading import Event, Thread
@@ -95,8 +96,8 @@ class PreloadDialog(tk.Toplevel):
         self.cancel = Event()
         self.events = Queue()
         self.timer = None
-        body = tk.Frame(self, bg=APP_BG, padx=14, pady=12)
-        body.pack(fill="both", expand=True)
+        viewport = download_view.SelectionViewport(self, APP_BG)
+        body = viewport.content
         groups = list(grouped_methods(methods_for_device(device)))
         split = max(1, len(groups) // 2)
         for column, sections in enumerate((groups[:split], groups[split:])):
@@ -110,6 +111,8 @@ class PreloadDialog(tk.Toplevel):
 
         footer = tk.Frame(self, bg=APP_BG, padx=14, pady=10)
         footer.pack(fill="x")
+        self.download_list = download_view.DownloadList(footer, 'en' if translate('Abbrechen') == 'Cancel' else 'de')
+        self.download_list.pack(fill='x', pady=(0, 3))
         self.total = tk.StringVar(self)
         self.runtime = tk.StringVar(self)
         for value in (self.total, self.runtime):
@@ -127,6 +130,7 @@ class PreloadDialog(tk.Toplevel):
         self.bind("<Escape>", lambda _: self.destroy())
         self.bind("<Return>", lambda _: self.apply())
         self.update_total()
+        viewport.fit(footer)
         self.timer = self.after(50, self.poll)
         Thread(target=self.scan, args=(tuple(self.values),), daemon=True).start()
 
@@ -211,7 +215,10 @@ class PreloadDialog(tk.Toplevel):
         amount = download_amount(downloads) if selected else translate("Keine Auswahl")
         if len(self.options) + len(self.errors) < len(self.values):
             amount += " · " + translate("Modelldateien werden geprüft …")
-        self.total.set(translate("Berechnung: {}").format(self.device) + " · " + amount)
+        self.download_list.update_rows([(translate(name), size) for name, size in downloads.items()])
+        if downloads:
+            amount = translate("Modelldateien werden geprüft …") if len(self.options) + len(self.errors) < len(self.values) else ""
+        self.total.set(" · ".join(filter(None, (translate("Berechnung: {}").format(self.device), amount))))
         status = ""
         if options:
             status = (translate("Laufzeit wird eingerichtet: {}").format(", ".join(translate(k) for k in runtimes))
