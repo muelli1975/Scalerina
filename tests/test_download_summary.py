@@ -62,6 +62,8 @@ def check_preload_rows(dialog):
            (dialog.winfo_reqwidth(), dialog.winfo_reqheight())):
         settle()
         assert time.monotonic() < deadline, (geometry(), dialog.wm_geometry())
+    for _ in range(5):
+        settle()
     original = geometry()
     original_rows = panel.rows.copy()
     # Measure with the live font so this name wraps on every test platform.
@@ -83,7 +85,19 @@ def check_preload_rows(dialog):
             bottom = max(canvas.bbox(t)[3] for t in (text_items[-1], canvas.find_withtag('amount')[-1]))
             assert bottom <= canvas.canvasy(canvas.winfo_height()), (bottom, canvas.canvasy(canvas.winfo_height()))
         if panel.catalog_bar.winfo_ismapped():
-            assert panel.catalog.yview() != (0.0, 1.0)
+            catalog, bar = panel.catalog, panel.catalog_bar
+            body = catalog.nametowidget(catalog.itemcget(catalog.find_all()[0], 'window'))
+            columns = body.grid_slaves(row=0)
+            catalog.yview_moveto(0)
+            dialog.update_idletasks()
+            assert catalog.winfo_rootx() + catalog.winfo_width() == bar.winfo_rootx()
+            assert all(col.winfo_rooty() == bar.winfo_rooty() for col in columns)
+            assert catalog.yview() != (0.0, 1.0)
+            catalog.yview_moveto(1)
+            dialog.update_idletasks()
+            lower = bar.winfo_rooty() + bar.winfo_height()
+            assert all(abs(col.winfo_rooty() + col.winfo_height() - lower) <= 1 for col in columns)
+            catalog.yview_moveto(0)
         else:
             assert panel.catalog.yview() == (0.0, 1.0)
     panel.update_rows(original_rows)
