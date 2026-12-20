@@ -1,4 +1,5 @@
 """Choose and prepare optional models independently of an export."""
+from dialog_buttons import DialogButton
 import download_view
 from dataclasses import dataclass
 from queue import Empty, Queue
@@ -123,12 +124,12 @@ class PreloadDialog(tk.Toplevel):
                      wraplength=650).pack(anchor="w", pady=(0, 8))
         actions = tk.Frame(footer, bg=APP_BG)
         actions.pack(fill="x")
-        ttk.Button(actions, text=translate("Alle auswählen"),
+        DialogButton(actions, text=translate("Alle auswählen"),
                    command=lambda: self.select_all(True)).pack(side="left")
-        ttk.Button(actions, text=translate("Auswahl leeren"),
+        DialogButton(actions, text=translate("Auswahl leeren"),
                    command=lambda: self.select_all(False)).pack(side="left", padx=6)
-        cancel = ttk.Button(actions, text=translate("Abbrechen"), command=self.destroy)
-        self.submit = ttk.Button(actions, text=translate("Vorab laden"), command=self.apply, style="Primary.TButton")
+        cancel = DialogButton(actions, text=translate("Abbrechen"), command=self.destroy)
+        self.submit = DialogButton(actions, text=translate("Vorab laden"), command=self.apply, style="Primary.TButton")
         self.submit.pack(side="right")
         cancel.pack(side="right", padx=6)
         self.bind("<Escape>", lambda _: self.destroy())
@@ -319,11 +320,11 @@ class ModelDownloads:
         self.extra_text.pack(fill="both", expand=True)
         actions = tk.Frame(self.window, bg=APP_BG)
         actions.pack(fill="x", pady=(8, 0))
-        self.hide = ttk.Button(actions, command=self.dismiss)
+        self.hide = DialogButton(actions, command=self.dismiss)
         self.hide.pack(side="left")
-        self.stop = ttk.Button(actions, command=self.abort)
+        self.stop = DialogButton(actions, command=self.abort)
         self.stop.pack(side="right", padx=(4, 6))
-        self.accept = ttk.Button(actions, style="Primary.TButton", command=self.approve_extra)
+        self.accept = DialogButton(actions, style="Primary.TButton", command=self.approve_extra)
         self.progress(None, None, "Modelldateien werden geprüft …")
         self.app.update_download_controls()
         Thread(target=self.prepare, args=(False,), daemon=True).start()

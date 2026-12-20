@@ -1,4 +1,5 @@
 """Scalerina desktop application."""
+from dialog_buttons import DialogButton
 import download_view
 from dataclasses import replace as replace_result
 from datetime import datetime
@@ -1161,8 +1162,8 @@ class App:
             except OSError as exc:
                 messagebox.showerror(translate("Protokoll öffnen"), str(exc), parent=dialog)
 
-        ttk.Button(actions, text=translate("Protokoll öffnen"), command=open_log).pack(side="left")
-        close = ttk.Button(actions, text=translate("Schließen"), command=dialog.destroy, style="Primary.TButton")
+        DialogButton(actions, text=translate("Protokoll öffnen"), command=open_log).pack(side="left")
+        close = DialogButton(actions, text=translate("Schließen"), command=dialog.destroy, style="Primary.TButton")
         close.pack(side="right", padx=(10, 0))
         dialog.bind("<Escape>", lambda _event: dialog.destroy())
         dialog.update_idletasks()
