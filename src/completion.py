@@ -7,7 +7,8 @@ import sys
 import threading
 import time
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
+import app_dialogs as messagebox
 
 from language import translate
 from theme import APP_BG
