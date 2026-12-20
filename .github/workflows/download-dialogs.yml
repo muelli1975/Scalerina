@@ -1,0 +1,30 @@
+name: Verify and refresh Scalerina 1.1 download dialogs
+on:
+  push:
+    branches: [maintenance/download-dialogs-1.1]
+permissions:
+  contents: read
+concurrency: scalerina-download-dialogs-1.1
+jobs:
+  windows:
+    uses: ./.github/workflows/portable-windows.yml
+  unix:
+    uses: ./.github/workflows/unix-preview.yml
+
+  publish:
+    needs: [windows, unix]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scalerina-packages-*
+          path: packages
+          merge-multiple: true
+      - run: python .github/scripts/refresh_assets.py 1.1 packages
+        env:
+          GH_TOKEN: ${{ github.token }}
