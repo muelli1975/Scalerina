@@ -1,4 +1,5 @@
 """Optional crop selection using TransCora's still-frame timeline controls."""
+from dialog_buttons import DialogButton
 from dataclasses import replace
 import io
 import queue
@@ -79,12 +80,12 @@ class CropPreview:
             row=4, column=0, sticky="w", pady=(3, 0))
         actions = ttk.Frame(body)
         actions.grid(row=5, column=0, sticky="ew", pady=(12, 0))
-        ttk.Button(actions, text="Zentrieren", command=self.center).pack(side="left")
-        ttk.Button(actions, text="Zurücksetzen", command=self.reset).pack(side="left", padx=8)
-        self.apply_button = ttk.Button(actions, text="Übernehmen", command=self.apply,
+        DialogButton(actions, text="Zentrieren", command=self.center).pack(side="left")
+        DialogButton(actions, text="Zurücksetzen", command=self.reset).pack(side="left", padx=8)
+        self.apply_button = DialogButton(actions, text="Übernehmen", command=self.apply,
                                        style="Primary.TButton", state="disabled")
         self.apply_button.pack(side="right")
-        ttk.Button(actions, text="Abbrechen", command=self.close).pack(side="right", padx=(0, 8))
+        DialogButton(actions, text="Abbrechen", command=self.close).pack(side="right", padx=(0, 8))
         self.static_labels = static_labels(body)
         self.refresh_language()
         self.dialog.update_idletasks()
