@@ -2,19 +2,13 @@
   "program": "Scalerina",
   "version": "1.1",
   "modules": {
-    "dialog_buttons": "src/dialog_buttons.py",
-    "app": "src/app.py",
-    "app_dialogs": "src/app_dialogs.py",
-    "completion": "src/completion.py",
-    "crop_preview": "src/crop_preview.py",
-    "download_view": "src/download_view.py",
-    "preload_models": "src/preload_models.py"
+    "dialog_buttons": "src/dialog_buttons.py"
   },
   "assets": {
-    "Scalerina_1.1_Linux_x64.tar.gz": "sha256:2c0cd615d645183ea8235534e867676a52b8d95b5bbc5e6fe6160bd3329ea9f0",
-    "Scalerina_1.1_macOS_AppleSilicon.zip": "sha256:242217b803967a3031bc240bd08727aabb9a7b6f4c4f7524705637532280ddff",
-    "Scalerina_1.1_Windows_x64.zip": "sha256:1903b1dd86045c46d2811ffc91762842d8df0a1d0c907da3e95ab1f590ed3deb",
-    "SHA256SUMS.txt": "sha256:1e686e160d59e0c409f22597c7289d8b8c9811cab6c66160c6118f8fb0ede60a"
+    "Scalerina_1.1_Linux_x64.tar.gz": "sha256:a2ecae7cb39a6977b3479353d61ba2ff854b84e09be0444c1e4db8e532076517",
+    "Scalerina_1.1_macOS_AppleSilicon.zip": "sha256:60ac7fc8caaf9cb2b147fb93fd1e69e2a5d361672375c48eee1ae8e30945ab5d",
+    "Scalerina_1.1_Windows_x64.zip": "sha256:29fb7f5624a609c0b1215e267aa423c80d8bac79e35e0b93b847961f9003777f",
+    "SHA256SUMS.txt": "sha256:473fad183c2a9e5f1a1a1982de7a493299a2b6f6e1a5b1a2f22cc79716f8e53d"
   },
   "archives": [
     "Scalerina_1.1_Linux_x64.tar.gz",
@@ -23,23 +17,8 @@
   ],
   "windows": "Scalerina_1.1_Windows_x64.zip",
   "baseline": {
-    "app": [
-      "8af1248bbfd312da3b6c4418f57557c36f71f9f4673519b9d9b6af3229f6c775"
-    ],
-    "app_dialogs": [
-      "2506152588c96f5a3a3319982e4967be517994878b5b848f5b4e9a771a1eed16"
-    ],
-    "completion": [
-      "9824db710a0ede378265478c62eb58fd5d345167174bc98865dd5c2064d4c773"
-    ],
-    "crop_preview": [
-      "5f8168f226f07f56c0be1194b74e2dec440b57623a4569544fac13b3cb29caa1"
-    ],
-    "download_view": [
-      "1873e6a3a815f5dcebc210a62b43f781a007c1de4145a521e42fa95ac45681cd"
-    ],
-    "preload_models": [
-      "f5bce7afaca1c208216dfd803f65a277a291044a14b8f87bbfe3baa5296c19b4"
+    "dialog_buttons": [
+      "5fd78f04b6c430aed265199eb1c39801a8f22f151ec5a838dfb55d47af7061ca"
     ]
   }
 }
