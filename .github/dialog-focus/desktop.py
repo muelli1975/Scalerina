@@ -79,7 +79,11 @@ def position(rows,labels,last=False):
             return a[1]+a[3]*frac,a[2]+a[4]/2
 def snap(w,stem,slot,rows):
     if slot=='main':return
-    user.SetForegroundWindow(W.HWND(w));user.SetCursorPos(4,4);time.sleep(.45)
+    user.SetForegroundWindow(W.HWND(w))
+    # Stay inside the grabbed modal so Tk receives the pointer-leave event.
+    left,top,_,_=geometry(w)
+    park=lambda:user.SetCursorPos(left+9,top+43)
+    park();time.sleep(.45)
     frame=lambda:ImageGrab.grab(geometry(w)).convert('RGB')
     image=frame()
     prefix=OUT/(stem+'_'+slot)
@@ -143,7 +147,7 @@ def snap(w,stem,slot,rows):
                 if other!=idx:verify_surface(hover,rects[idx],[24,24,24])
                 assert geometry(w)==origin
                 hover.save(str(prefix)+'_Fokus'+str(idx)+'_Maus'+str(other)+'.png')
-            user.SetCursorPos(4,4);time.sleep(.12)
+            park();time.sleep(.20)
         if visited==enabled:break
         key(9);time.sleep(.05)
     assert visited==enabled,(stem,slot,'keyboard coverage',visited,enabled)
@@ -264,7 +268,7 @@ def run(repo,tag,parts):
                 area('Preseteditor',['Preset speichern','Preset speicherm','Save preset'])
             elif repo=='AnaChroma':
                 opened('Presethinweis')
-                area('Ausgabeverfahren',['Auswählen','Auswahlen','Select','Choose'])
+                area('Ausgabeverfahren',['Auswählen','Auswahlen','Choose','Select'],last=True)
                 assert any(r['slot']=='Ausgabeverfahren' for r in records),(records,notes,scan())
             elif repo=='TransCora':
                 assert click(['Voreinstellungen','Presets'])
