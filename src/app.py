@@ -1174,7 +1174,17 @@ def main():
                 messagebox.showinfo("Scalerina", "Scalerina ist bereits geöffnet.\nScalerina is already open.")
                 return
         tk_root = tk.Tk()
+        if sys.platform == "win32":
+            tk_root.withdraw()
+            tk_root.attributes("-alpha", 0.0)
         App(tk_root)
+        if sys.platform == "win32":
+            # Realize the client area and lay out its children before the first visible frame.
+            tk_root.deiconify()
+            tk_root.update()
+            if tk_root.tk.call("info", "commands", str(tk_root)):
+                tk_root.update_idletasks()
+                tk_root.attributes("-alpha", 1.0)
         tk_root.mainloop()
     except Exception:
         import traceback
