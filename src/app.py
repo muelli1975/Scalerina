@@ -1253,7 +1253,24 @@ def main():
                 messagebox.showinfo("Scalerina", "Scalerina ist bereits geöffnet.\nScalerina is already open.")
                 return
         tk_root = tk.Tk()
+        tk_root.withdraw()
+        if sys.platform.startswith("linux"):
+            tk_root.update_idletasks()
+        tk_root.attributes("-alpha", 0.0)
         App(tk_root)
+        tk_root.update_idletasks()
+        tk_root.deiconify()
+        tk_root.update()
+        if sys.platform.startswith("linux"):
+            if not tk_root.winfo_viewable():
+                tk_root.wait_visibility()
+            painted = tk.BooleanVar(master=tk_root)
+            tk_root.after_idle(lambda: tk_root.after(32, painted.set, True))
+            tk_root.wait_variable(painted)
+            tk_root.update_idletasks()
+        if tk_root.tk.call("info", "commands", str(tk_root)):
+            tk_root.update_idletasks()
+            tk_root.attributes("-alpha", 1.0)
         tk_root.mainloop()
     except Exception:
         import traceback
