@@ -1,4 +1,5 @@
 """Scalerina desktop application."""
+import download_view
 from dataclasses import replace as replace_result
 from datetime import datetime
 import json
@@ -895,20 +896,8 @@ class App:
         threading.Thread(target=work, daemon=True).start()
 
     def confirm_downloads(self, downloads):
-        details = []
-        for name, size in downloads:
-            if size is None:
-                amount = translate("Downloadgröße noch unbekannt")
-            else:
-                amount = translate("Bis zu {}").format(format_download_size(size))
-            details.append(f"• {translate(name)} ({amount})")
-        message = (
-            translate("Für den gewählten Export werden zusätzliche Dateien benötigt.")
-            + "\n\n" + "\n".join(details) + "\n\n"
-            + translate("Jetzt herunterladen und einrichten?")
-        )
-        return messagebox.askyesno(translate("Downloads und Einrichtung"), message,
-                                   default=messagebox.NO, parent=self.root)
+        rows = [(translate(name), size) for name, size in dict(downloads).items()]
+        return download_view.confirm(self.root, rows, self.language)
 
     def poll(self):
         try:
