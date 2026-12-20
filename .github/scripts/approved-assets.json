@@ -1,9 +1,9 @@
 {
   "1.1": {
-    "Scalerina_1.1_Linux_x64.tar.gz": "2aa427b51c1deda83e57c5ef5aaead0fbd6013834962707464b7b182e637e9cd",
-    "Scalerina_1.1_macOS_AppleSilicon.zip": "5bfff5582bcfc8873b6be9f53a071dc2f71b311f53851559c611c172d500e046",
-    "Scalerina_1.1_Windows_x64.zip": "a04550577697393ba754f46522be1ac4b7943f2090379cbd95ff2e23f7185383",
-    "SHA256SUMS.txt": "31bfd2f2b6f79caeb3c55921c00f5b220bf826bc69bba2d5a7dcdf3e8d93ed5c"
+    "Scalerina_1.1_Linux_x64.tar.gz": "da70edb8f058f68f8872eca6226ee0669f37bf3433e41ca37353ef081dd60f10",
+    "Scalerina_1.1_macOS_AppleSilicon.zip": "9bdcf97fa6fc433b110d524ae6256d71967be277397a7c335465e1ba96e3f3e6",
+    "Scalerina_1.1_Windows_x64.zip": "3f663a00cb0dff572f7b01d053583c62e4cb1ed81c89ac9af386a76f54ecaf3a",
+    "SHA256SUMS.txt": "83ed6a274e05add5c7361afbbb24b035cf1f38b1a94fdee44c2da7f7e521555a"
   },
   "1.0": {
     "Scalerina_1.0_Linux_x64.tar.gz": "aff982e743f91a008099035e5bfd0395c304c889919b0a3ab720b57c66fa3548",
