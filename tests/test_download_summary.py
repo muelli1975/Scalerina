@@ -55,6 +55,13 @@ def check_preload_rows(dialog):
         return (dialog.winfo_width(), dialog.winfo_height(),
                 dialog.submit.winfo_rootx(), dialog.submit.winfo_rooty(),
                 panel.total.winfo_rooty())
+    # Aqua can report intermediate dimensions while mapping a new toplevel.
+    deadline = time.monotonic() + 8
+    while (not dialog.winfo_viewable() or
+           (dialog.winfo_width(), dialog.winfo_height()) !=
+           (dialog.winfo_reqwidth(), dialog.winfo_reqheight())):
+        settle()
+        assert time.monotonic() < deadline, (geometry(), dialog.wm_geometry())
     original = geometry()
     original_rows = panel.rows.copy()
     # Measure with the live font so this name wraps on every test platform.
@@ -66,7 +73,7 @@ def check_preload_rows(dialog):
         panel.update_rows(rows)
         settle()
         assert bool(panel.bar.winfo_ismapped()) == (count > 4), (count, canvas.yview(), panel.catalog_budget)
-        assert geometry() == original, (original,geometry())
+        assert geometry() == original, (count, original, geometry())
         if rows:
             text_items = canvas.find_withtag('name')
             assert canvas.bbox(text_items[-1])[3] - canvas.bbox(text_items[-1])[1] > panel.face.metrics('linespace')
