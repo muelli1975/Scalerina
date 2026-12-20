@@ -285,7 +285,7 @@ class SelectionViewport(tk.Frame):
     """Keep long model selections scrollable above the fixed download footer."""
     def __init__(self, parent, background):
         super().__init__(parent, bg=background)
-        self.pack(fill='both', expand=True, padx=14)
+        self.pack(fill='both', expand=True, padx=14, pady=(12, 0))
         self.canvas = tk.Canvas(self, highlightthickness=0, borderwidth=0, bg=background)
         self.canvas.grid(row=0, column=0, sticky='nsew')
         self.rowconfigure(0, weight=1)
@@ -293,7 +293,7 @@ class SelectionViewport(tk.Frame):
         self.vertical = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview)
         self.horizontal = ttk.Scrollbar(self, orient='horizontal', command=self.canvas.xview)
         self.canvas.configure(yscrollcommand=self.vertical.set, xscrollcommand=self.horizontal.set)
-        self.content = tk.Frame(self.canvas, bg=background, pady=12)
+        self.content = tk.Frame(self.canvas, bg=background)
         self.canvas.create_window(0, 0, window=self.content, anchor='nw')
 
     def fit(self, footer):
@@ -302,7 +302,7 @@ class SelectionViewport(tk.Frame):
         width = self.content.winfo_reqwidth()
         height = self.content.winfo_reqheight()
         max_width = max(120,window.winfo_screenwidth()-44-2*14)
-        max_height = max(60,window.winfo_screenheight()-footer.winfo_reqheight()-100)
+        max_height = max(60,window.winfo_screenheight()-footer.winfo_reqheight()-100-12)
         max_width -= self.vertical.winfo_reqwidth()
         if width > max_width:
             self.horizontal.grid(row=1,column=0,sticky='ew')

@@ -112,7 +112,7 @@ class PreloadDialog(tk.Toplevel):
                     self.add_model(panel, method, excluded)
 
         footer = tk.Frame(self, bg=APP_BG, padx=14, pady=10)
-        footer.pack(fill="x")
+        footer.pack(side="bottom", fill="x", before=viewport)
         self.download_list = download_view.PreloadDownloadList(footer, 'en' if translate('Abbrechen') == 'Cancel' else 'de')
         self.download_list.pack(fill='x', pady=(0, 3))
         self.total = tk.StringVar(self)
@@ -134,6 +134,7 @@ class PreloadDialog(tk.Toplevel):
         self.update_total()
         viewport.fit(footer)
         self.update_idletasks()
+        self.geometry(f'{self.winfo_reqwidth()}x{self.winfo_reqheight()}')
         self.deiconify()
         self.timer = self.after(50, self.poll)
         Thread(target=self.scan, args=(tuple(self.values),), daemon=True).start()
