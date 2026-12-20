@@ -1,4 +1,5 @@
 """Automatic, app-local preparation for the selected video processing methods."""
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 import http.client
 import json
@@ -688,27 +689,57 @@ def install_onnx_backend(device, cancel, update):
         wheel.unlink(missing_ok=True)
 
 
+def materialize_models(methods, plan, cancel, update, approve, prepare_runtime=None):
+    """Fetch approved missing weights while verifying complete files in place."""
+    missing = {file.path: file for files in plan.files.values() for file in files}
+    existing = {file.path: (method, file) for method in methods for file in model_files(method)
+                if file.path not in missing}
+    def verify():
+        return [(method, file) for method, file in existing.values() if not file.ready(cancel, update)]
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        checked = pool.submit(verify)
+        for file in missing.values():
+            check_cancel(cancel)
+            file.fetch(cancel, update)
+        if prepare_runtime:
+            prepare_runtime()
+        invalid = checked.result()
+    if invalid:
+        extra = [(f"{METHODS[method].name} · {file.path.name}", remaining_bytes(file.path, file.size))
+                 for method, file in invalid]
+        if not approve(extra):
+            cancel.set()
+            raise Cancelled
+        for _, file in invalid:
+            check_cancel(cancel)
+            file.fetch(cancel, update)
+
+
 def provision(methods, cancel, update, *, approve_downloads, device=GPU_DEVICE):
-    plan = setup_plan(methods, device, cancel, update)
+    plan = setup_plan(methods, device, cancel, update, sizes_only=True)
     check_cancel(cancel)
     if plan.downloads and not approve_downloads(tuple(plan.downloads.items())):
         cancel.set()
         raise Cancelled
     check_cancel(cancel)
 
-    if device in WHEELS and f"ONNX Runtime · {device}" in plan.downloads:
-        install_onnx_backend(device, cancel, update)
+    def install():
+        if device in WHEELS and f"ONNX Runtime · {device}" in plan.downloads:
+            install_onnx_backend(device, cancel, update)
 
-    for method in methods:
-        if method == LANCZOS:
-            continue
-        if method == FLASHVSR_TURBO:
-            install_flashvsr_turbo(plan.files[method], cancel, update)
-            continue
-        if method in VIDEO_MODELS:
-            install_video_model(method, plan.files[method], cancel, update)
-            continue
-        install_onnx_model(ONNX_WEIGHTS[method], cancel, update)
-    if device == GPU_DEVICE and any(method in ONNX_WEIGHTS for method in methods):
-        install_nvenc(cancel, update)
-        install_nvenc_onnx(cancel, update)
+        for method in methods:
+            if method == LANCZOS:
+                continue
+            if method == FLASHVSR_TURBO:
+                install_flashvsr_turbo((), cancel, update)
+                continue
+            if method in VIDEO_MODELS:
+                install_video_model(method, (), cancel, update)
+                continue
+            install_onnx_model(ONNX_WEIGHTS[method], cancel, update)
+        if device == GPU_DEVICE and any(method in ONNX_WEIGHTS for method in methods):
+            install_nvenc(cancel, update)
+            install_nvenc_onnx(cancel, update)
+
+    materialize_models(methods, plan, cancel, update, approve_downloads, install)
