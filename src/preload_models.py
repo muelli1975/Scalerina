@@ -84,6 +84,7 @@ def inspect_option(method, device, cancel):
 class PreloadDialog(tk.Toplevel):
     def __init__(self, parent, device, excluded):
         super().__init__(parent, bg=APP_BG)
+        download_view.refresh_download_caption(self)
         self.transient(parent)
         self.title(translate("Modelle vorab laden …"))
         self.resizable(False, False)
