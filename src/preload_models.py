@@ -84,6 +84,7 @@ def inspect_option(method, device, cancel):
 class PreloadDialog(tk.Toplevel):
     def __init__(self, parent, device, excluded):
         super().__init__(parent, bg=APP_BG)
+        self.withdraw()
         download_view.refresh_download_caption(self)
         self.transient(parent)
         self.title(translate("Modelle vorab laden …"))
@@ -132,6 +133,8 @@ class PreloadDialog(tk.Toplevel):
         self.bind("<Return>", lambda _: self.apply())
         self.update_total()
         viewport.fit(footer)
+        self.update_idletasks()
+        self.deiconify()
         self.timer = self.after(50, self.poll)
         Thread(target=self.scan, args=(tuple(self.values),), daemon=True).start()
 
@@ -237,7 +240,8 @@ class PreloadDialog(tk.Toplevel):
 
 def choose(parent, device, excluded):
     dialog = PreloadDialog(parent, device, excluded)
-    dialog.wait_visibility()
+    if not dialog.winfo_viewable():
+        dialog.wait_visibility()
     dialog.grab_set()
     dialog.focus_set()
     parent.wait_window(dialog)
