@@ -112,7 +112,7 @@ class PreloadDialog(tk.Toplevel):
 
         footer = tk.Frame(self, bg=APP_BG, padx=14, pady=10)
         footer.pack(fill="x")
-        self.download_list = download_view.DownloadList(footer, 'en' if translate('Abbrechen') == 'Cancel' else 'de')
+        self.download_list = download_view.PreloadDownloadList(footer, 'en' if translate('Abbrechen') == 'Cancel' else 'de')
         self.download_list.pack(fill='x', pady=(0, 3))
         self.total = tk.StringVar(self)
         self.runtime = tk.StringVar(self)

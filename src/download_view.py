@@ -131,6 +131,62 @@ class DownloadList(tk.Frame):
         self.total.configure(text=f'{prefix}   {summary(rows, self.language)}')
 
 
+class PreloadDownloadList(DownloadList):
+    """Share vertical space with the model catalogue without moving the footer."""
+    catalog = None
+
+    def share_space(self, catalog, bar, limit):
+        self.catalog = catalog
+        self.catalog_bar = bar
+        self.grid_bar = catalog.winfo_manager() == 'grid'
+        self.catalog_width = int(catalog.cget('width'))
+        self.content_height = int(catalog.cget('scrollregion').split()[-1])
+        self.base_height = int(self.canvas.cget('height'))
+        # If the whole catalogue fits, use spare desktop space for the fourth row.
+        line = self.face.metrics('linespace') + 5
+        self.catalog_budget = max(1, min(limit, self.content_height + line))
+        self._resize(self.base_height)
+        self.draw()
+
+    def _resize(self, file_height):
+        catalog = self.catalog
+        height = self.catalog_budget - (file_height - self.base_height)
+        visible = height < self.content_height
+        bar = self.catalog_bar
+        if visible and not bar.winfo_manager():
+            if self.grid_bar:
+                bar.grid(row=0, column=1, sticky='ns')
+            else:
+                bar.pack(side='right', fill='y')
+        elif not visible and bar.winfo_manager():
+            if self.grid_bar:
+                bar.grid_remove()
+            else:
+                bar.pack_forget()
+        width = self.catalog_width + (0 if visible else bar.winfo_reqwidth())
+        catalog.configure(width=width, height=height)
+        # Fill the released scrollbar gutter with the last model panel.
+        item = catalog.find_all()[0]
+        body = catalog.nametowidget(catalog.itemcget(item, 'window'))
+        body.grid_columnconfigure(max(0, body.grid_size()[0]-1), weight=1)
+        catalog.itemconfigure(item, width=max(width, body.winfo_reqwidth()))
+        self.canvas.configure(height=file_height)
+
+    def draw(self):
+        super().draw()
+        if self.catalog is None or self.canvas.winfo_width() < 10:
+            return
+        names = self.canvas.find_withtag('name')
+        desired = self.base_height
+        if names:
+            last = min(len(names), 4) - 1
+            amount = self.canvas.find_withtag('amount')[last]
+            bottom = max(self.canvas.bbox(names[last])[3], self.canvas.bbox(amount)[3])
+            desired = min(max(desired, bottom + 4), self.base_height + self.catalog_budget//2)
+        if int(self.canvas.cget('height')) != desired:
+            self._resize(desired)
+
+
 def refresh_download_caption(window):
     """Refresh this dialog's native frame on older Windows compositors."""
     if sys.platform != 'win32' or sys.getwindowsversion().build >= 22000:
@@ -247,20 +303,15 @@ class SelectionViewport(tk.Frame):
         height = self.content.winfo_reqheight()
         max_width = max(120,window.winfo_screenwidth()-44-2*14)
         max_height = max(60,window.winfo_screenheight()-footer.winfo_reqheight()-100)
-        # Allocate the vertical gutter only when the model list needs it.
-        if height > max_height:
-            max_width -= self.vertical.winfo_reqwidth()
+        max_width -= self.vertical.winfo_reqwidth()
         if width > max_width:
             self.horizontal.grid(row=1,column=0,sticky='ew')
-            before = max_height
             max_height -= self.horizontal.winfo_reqheight()
-            if max_height < height <= before:
-                max_width -= self.vertical.winfo_reqwidth()
-        if height > max_height:
-            self.vertical.grid(row=0,column=1,sticky='ns')
-            window.bind('<MouseWheel>', lambda e: self.canvas.yview_scroll(-2 if e.delta > 0 else 2,'units'), add='+')
-            if self.tk.call('tk','windowingsystem') == 'x11':
-                window.bind('<Button-4>',lambda _:self.canvas.yview_scroll(-2,'units'),add='+')
-                window.bind('<Button-5>',lambda _:self.canvas.yview_scroll(2,'units'),add='+')
+        self.vertical.grid(row=0,column=1,sticky='ns')
+        window.bind('<MouseWheel>', lambda e: self.canvas.yview_scroll(-2 if e.delta > 0 else 2,'units'), add='+')
+        if self.tk.call('tk','windowingsystem') == 'x11':
+            window.bind('<Button-4>',lambda _:self.canvas.yview_scroll(-2,'units'),add='+')
+            window.bind('<Button-5>',lambda _:self.canvas.yview_scroll(2,'units'),add='+')
         self.canvas.configure(width=min(width,max_width),height=min(height,max_height),
                               scrollregion=(0,0,width,height))
+        window.download_list.share_space(self.canvas, self.vertical, max_height)
