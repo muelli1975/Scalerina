@@ -573,6 +573,15 @@ def install_video_model(method, cancel, update):
             raise JobError("Der Download der Modellgewichte ist unvollständig.")
 
 
+def remaining_size(path, size):
+    partial = path.with_name(path.name + ".download")
+    try:
+        received = partial.stat().st_size
+    except FileNotFoundError:
+        return size
+    return size - received if 0 < received < size else size
+
+
 def pending_downloads(methods, flash_files):
     if (FLASHVSR_TURBO in methods or any(method in VIDEO_MODELS for method in methods)) and not shared_runtime_ready():
         yield "PyTorch · CUDA 13.2", None
@@ -585,7 +594,7 @@ def pending_downloads(methods, flash_files):
             if method == RECAVSR:
                 files = missing_recavsr_weights(weights)
                 if files:
-                    yield f"{name} · Modellgewichte", sum(size for _, _, size, _ in files)
+                    yield f"{name} · Modellgewichte", sum(remaining_size(path, size) for path, _, size, _ in files)
             else:
                 size = sum(size for filename, size in FASTVR_FILES if not (weights / filename).is_file())
                 if size:
@@ -593,12 +602,12 @@ def pending_downloads(methods, flash_files):
     if FLASHVSR_TURBO in methods and not flashvsr_runtime_ready():
         yield "FlashVSR+ Turbo · Python-Pakete und Modellcode", None
     if flash_files:
-        yield "FlashVSR+ Turbo · Modellgewichte", sum(size for _, _, _, size in flash_files)
+        yield "FlashVSR+ Turbo · Modellgewichte", sum(remaining_size(path, size) for _, path, _, size in flash_files)
     if any(method in ONNX_WEIGHTS for method in methods):
         if not nvenc_ready(NVENC_DIR, NVENC_FILES):
-            yield "NVEncC", NVENC_SIZE
+            yield "NVEncC", remaining_size(DOWNLOADS / NVENC_ARCHIVE, NVENC_SIZE)
         if not nvenc_ready(NVENC_ONNX_DIR, NVENC_ONNX_FILES):
-            yield "ONNX- und TensorRT-Laufzeit", NVENC_ONNX_SIZE
+            yield "ONNX- und TensorRT-Laufzeit", remaining_size(DOWNLOADS / NVENC_ONNX_ARCHIVE, NVENC_ONNX_SIZE)
 
 
 def provision(methods, cancel, update, *, approve_downloads, device=GPU_DEVICE):
