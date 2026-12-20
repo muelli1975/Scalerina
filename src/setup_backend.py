@@ -1,4 +1,5 @@
 """Automatic, app-local preparation for the selected video processing methods."""
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import http.client
 import json
@@ -330,15 +331,11 @@ def flashvsr_weight_manifest():
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def flashvsr_downloads(cancel, update):
+def flashvsr_files():
     manifest = flashvsr_weight_manifest()
     base = f"https://huggingface.co/{manifest['repo']}/resolve/{manifest['revision']}/"
     for item in manifest["files"]:
         path = MODELS / "flashvsr-plus" / item["path"]
-        if valid_size(path, item["size"]):
-            update(None, None, f"{path.name} wird geprüft …")
-            if hash_matches(path, item["sha256"], cancel):
-                continue
         yield base + item["path"], path, item["sha256"], item["size"]
 
 
@@ -381,7 +378,6 @@ def install_flashvsr_runtime(cancel, update):
 
 
 def install_flashvsr_turbo(files, cancel, update):
-    install_flashvsr_runtime(cancel, update)
     python = model_python(FLASHVSR_RUNTIME / "runtime")
     update(None, None, "FlashVSR+ Turbo wird eingerichtet …")
     status = capture([str(python), "-I", "-c", """
@@ -601,8 +597,8 @@ def pending_downloads(methods, flash_files):
                     yield f"{name} · Modellgewichte", size
     if FLASHVSR_TURBO in methods and not flashvsr_runtime_ready():
         yield "FlashVSR+ Turbo · Python-Pakete und Modellcode", None
-    if flash_files:
-        yield "FlashVSR+ Turbo · Modellgewichte", sum(remaining_size(path, size) for _, path, _, size in flash_files)
+    for _, path, _, size in flash_files:
+        yield f"FlashVSR+ Turbo · {path.name}", remaining_size(path, size)
     if any(method in ONNX_WEIGHTS for method in methods):
         if not nvenc_ready(NVENC_DIR, NVENC_FILES):
             yield "NVEncC", remaining_size(DOWNLOADS / NVENC_ARCHIVE, NVENC_SIZE)
@@ -616,7 +612,8 @@ def provision(methods, cancel, update, *, approve_downloads, device=GPU_DEVICE):
             raise JobError("FlashVSR+ Turbo benötigt eine NVIDIA-GPU.")
         if any(method in VIDEO_MODELS for method in methods):
             raise JobError("Diese Videoverfahren benötigen eine NVIDIA-GPU.")
-    flash_files = tuple(flashvsr_downloads(cancel, update)) if FLASHVSR_TURBO in methods else ()
+    inventory = tuple(flashvsr_files()) if FLASHVSR_TURBO in methods else ()
+    flash_files = tuple(item for item in inventory if not valid_size(item[1], item[3]))
     downloads = tuple(pending_downloads(methods, flash_files)) if device == GPU_DEVICE else ()
     check_cancel(cancel)
     if downloads and not approve_downloads(downloads):
@@ -624,11 +621,29 @@ def provision(methods, cancel, update, *, approve_downloads, device=GPU_DEVICE):
         raise Cancelled
     check_cancel(cancel)
 
+    if inventory:
+        def verify_local():
+            return [item for item in inventory if item not in flash_files
+                    and not hash_matches(item[1], item[2], cancel)]
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            checked = pool.submit(verify_local)
+            for url, path, digest, size in flash_files:
+                download(url, path, digest, cancel, update, size)
+            install_flashvsr_runtime(cancel, update)
+            invalid = checked.result()
+        if invalid:
+            extra = tuple((f"FlashVSR+ Turbo · {path.name}", remaining_size(path, size))
+                          for _, path, _, size in invalid)
+            if not approve_downloads(extra):
+                cancel.set()
+                raise Cancelled
+            for url, path, digest, size in invalid:
+                download(url, path, digest, cancel, update, size)
     for method in methods:
         if method == LANCZOS:
             continue
         if method == FLASHVSR_TURBO:
-            install_flashvsr_turbo(flash_files, cancel, update)
+            install_flashvsr_turbo((), cancel, update)
             continue
         if method in VIDEO_MODELS:
             install_video_model(method, cancel, update)
