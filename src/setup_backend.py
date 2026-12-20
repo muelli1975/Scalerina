@@ -571,7 +571,7 @@ def install_recavsr_sources(source, cancel, update):
         archive.unlink()
 
 
-def install_video_model(method, files, cancel, update):
+def install_video_model(method, files, cancel, update, *, weights_updated=False):
     config = VIDEO_MODELS[method]
     runtime, source, _ = video_model_paths(APP_DIR, method)
     name = METHODS[method].name.removesuffix(" (CUDA)")
@@ -604,7 +604,7 @@ def install_video_model(method, files, cancel, update):
             shutil.rmtree(runtime, ignore_errors=True)
             raise
 
-    if method == RECAVSR and files and not new_environment:
+    if method == RECAVSR and (files or weights_updated) and not new_environment:
         update(None, None, f"{name} · Laufzeit wird geprüft …")
         capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
     for file in files:
@@ -735,11 +735,13 @@ def provision(methods, cancel, update, *, approve_downloads, device=GPU_DEVICE):
                 install_flashvsr_turbo((), cancel, update)
                 continue
             if method in VIDEO_MODELS:
-                install_video_model(method, (), cancel, update)
+                install_video_model(method, (), cancel, update, weights_updated=bool(plan.files[method]))
                 continue
-            install_onnx_model(ONNX_WEIGHTS[method], cancel, update)
         if device == GPU_DEVICE and any(method in ONNX_WEIGHTS for method in methods):
             install_nvenc(cancel, update)
             install_nvenc_onnx(cancel, update)
+        for method in methods:
+            if method in ONNX_WEIGHTS:
+                install_onnx_model(ONNX_WEIGHTS[method], cancel, update)
 
     materialize_models(methods, plan, cancel, update, approve_downloads, install)
