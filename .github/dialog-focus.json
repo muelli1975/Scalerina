@@ -2,18 +2,13 @@
   "program": "Scalerina",
   "version": "1.0",
   "modules": {
-    "dialog_buttons": "src/dialog_buttons.py",
-    "app": "src/app.py",
-    "app_dialogs": "src/app_dialogs.py",
-    "completion": "src/completion.py",
-    "crop_preview": "src/crop_preview.py",
-    "download_view": "src/download_view.py"
+    "dialog_buttons": "src/dialog_buttons.py"
   },
   "assets": {
-    "Scalerina_1.0_Linux_x64.tar.gz": "sha256:16df5b74a116222ee871f2d460dc53aa729b2733e09b2f184f728cbacec5db6a",
-    "Scalerina_1.0_macOS_AppleSilicon.zip": "sha256:819b7f7e52a1625933680027d5cd2dfe949f45981fac370abe87d808be5b2731",
-    "Scalerina_1.0_Windows_x64.zip": "sha256:75b49d5651f82aa4219e83105be2ebf9caab0897103eea15d678725c66ba69fe",
-    "SHA256SUMS.txt": "sha256:305def926e55028d0c49602aaaa2d5aa2331f54635e41a463c190cbd711896af"
+    "Scalerina_1.0_Linux_x64.tar.gz": "sha256:fb3823dee8997b7fc14ccc03e3a7f652571f24933b77f577a86b30d8fb0d8ebd",
+    "Scalerina_1.0_macOS_AppleSilicon.zip": "sha256:4e224045932476664334ff84c51d72e69c3ff32e9250b94a95b06a030ee414d5",
+    "Scalerina_1.0_Windows_x64.zip": "sha256:199e179bc0cc6c3d094eb873e8e3f4557b1aa1784a3421afa131dd5068d880bc",
+    "SHA256SUMS.txt": "sha256:5ad3314a86b6ec7714484b1bc62494b88ec4d818d4bd855a2f04c86564caff44"
   },
   "archives": [
     "Scalerina_1.0_Linux_x64.tar.gz",
@@ -22,20 +17,8 @@
   ],
   "windows": "Scalerina_1.0_Windows_x64.zip",
   "baseline": {
-    "app": [
-      "6ee5037c88cd4d2bfb5d309c15f431a6575ae709cd8f7735d17cf1c071d088a8"
-    ],
-    "app_dialogs": [
-      "2506152588c96f5a3a3319982e4967be517994878b5b848f5b4e9a771a1eed16"
-    ],
-    "completion": [
-      "9824db710a0ede378265478c62eb58fd5d345167174bc98865dd5c2064d4c773"
-    ],
-    "crop_preview": [
-      "f9135eaceb312917be79e8f27206e105b9f01d256e5f9109492a4d9b22af2ec3"
-    ],
-    "download_view": [
-      "44e340993e0d40f8470606f1abab059888a3f835b38988bdd2aced2110dbcd7d"
+    "dialog_buttons": [
+      "5fd78f04b6c430aed265199eb1c39801a8f22f151ec5a838dfb55d47af7061ca"
     ]
   }
 }
