@@ -10,8 +10,9 @@ from tkinter import ttk
 from engine import APP_DIR, Cancelled, LOG, MODELS, check_cancel
 from language import translate
 from progress_track import ProgressTrack
+from progress_text import ProgressText
 from setup_backend import (ONNX_WEIGHTS, SetupPlan, format_download_size,
-                           provision, setup_plan, valid_size)
+                           provision, setup_plan, valid_size, materialize_models)
 from theme import APP_BG, BORDER, GOLD, MUTED, PANEL_BG, TEXT, checkbox
 from workflows import METHODS, grouped_methods, methods_for_device
 
@@ -126,11 +127,15 @@ class PreloadDialog(tk.Toplevel):
                    command=lambda: self.select_all(True)).pack(side="left")
         ttk.Button(actions, text=translate("Auswahl leeren"),
                    command=lambda: self.select_all(False)).pack(side="left", padx=6)
+        cancel = ttk.Button(actions, text=translate("Abbrechen"), command=self.destroy)
         self.submit = ttk.Button(actions, text=translate("Vorab laden"), command=self.apply, style="Primary.TButton")
         self.submit.pack(side="right")
-        ttk.Button(actions, text=translate("Abbrechen"), command=self.destroy).pack(side="right", padx=6)
+        cancel.pack(side="right", padx=6)
         self.bind("<Escape>", lambda _: self.destroy())
-        self.bind("<Return>", lambda _: self.apply())
+        for button in actions.winfo_children():
+            if isinstance(button, ttk.Button):
+                for key in ("<Return>", "<KP_Enter>"):
+                    button.bind(key, download_view.activate_button)
         self.update_total()
         viewport.fit(footer)
         self.update_idletasks()
@@ -280,7 +285,8 @@ class ModelDownloads:
             self.choosing = False
         if not options or self.app.closing:
             return
-        self.methods = tuple(m for m, option in options.items() if not option.models_ready or option.plan.runtimes)
+        self.methods = tuple(sorted((m for m, option in options.items() if not option.models_ready or option.plan.runtimes),
+                                    key=lambda m: not options[m].plan.files[m]))
         self.fetching = {m for m, option in options.items() if option.plan.files[m]}
         self.device = device
         self.approved = {k: v for option in options.values() for k, v in option.plan.downloads.items()}
@@ -296,16 +302,25 @@ class ModelDownloads:
         panel = tk.Frame(self.window, bg=PANEL_BG, padx=12, pady=10)
         panel.pack(fill="both", expand=True)
         panel.columnconfigure(0, weight=1, minsize=424)
-        self.label = tk.Label(panel, bg=PANEL_BG, fg=TEXT, anchor="w", justify="left", wraplength=424)
+        self.label = ProgressText(panel, bg=PANEL_BG, fg=TEXT)
         self.label.grid(row=0, column=0, sticky="ew")
         self.bar = ProgressTrack(panel, PANEL_BG, GOLD, BORDER)
         self.bar.grid(row=1, column=0, sticky="ew", pady=6)
-        self.details = tk.Label(panel, bg=PANEL_BG, fg=MUTED, anchor="nw", justify="left", wraplength=424)
+        self.details = ProgressText(panel, bg=PANEL_BG, fg=MUTED)
         self.details.grid(row=2, column=0, sticky="ew")
+        # Show multi-file consent in the space already reserved for details.
+        self.extra_frame = tk.Frame(panel, bg=PANEL_BG)
+        self.extra_text = tk.Text(self.extra_frame, wrap="char", takefocus=True, bd=0,
+                                  highlightthickness=0, bg=PANEL_BG, fg=TEXT,
+                                  font=self.label.cget("font"), padx=1, pady=1)
+        extra_bar = ttk.Scrollbar(self.extra_frame, orient="vertical", command=self.extra_text.yview)
+        extra_bar.pack(side="right", fill="y")
+        self.extra_text.configure(yscrollcommand=extra_bar.set)
+        self.extra_text.pack(fill="both", expand=True)
         actions = tk.Frame(self.window, bg=APP_BG)
         actions.pack(fill="x", pady=(8, 0))
         self.hide = ttk.Button(actions, command=self.dismiss)
-        self.hide.pack(side="right")
+        self.hide.pack(side="left")
         self.stop = ttk.Button(actions, command=self.abort)
         self.stop.pack(side="right", padx=(4, 6))
         self.accept = ttk.Button(actions, style="Primary.TButton", command=self.approve_extra)
@@ -319,8 +334,8 @@ class ModelDownloads:
             self.hide.configure(text=translate("Ausblenden" if self.active else "Schließen"))
             self.stop.configure(text=translate("Abbrechen"))
             self.accept.configure(text=translate("Herunterladen"))
-            self.label.configure(text=translate(self.message))
-            self.details.configure(text="\n".join(translate(line) for line in self.detail.splitlines()))
+            self.label.set_text(translate(self.message))
+            self.details.set_text("\n".join(translate(line) for line in self.detail.splitlines()))
 
     def dismiss(self):
         if self.active:
@@ -335,6 +350,7 @@ class ModelDownloads:
             self.cancel.set()
             self.answer = None
             self.accept.pack_forget()
+            self.extra_frame.place_forget()
             self.stop.configure(state="disabled")
             self.progress(None, None, "Wird abgebrochen …")
 
@@ -354,7 +370,14 @@ class ModelDownloads:
                                 for name, size in downloads)
         self.bar.set(0)
         self.localize()
-        self.accept.pack(side="left")
+        if len(downloads) > 1:
+            self.extra_text.configure(state="normal")
+            self.extra_text.delete("1.0","end")
+            self.extra_text.insert("1.0",self.detail)
+            self.extra_text.configure(state="disabled")
+            self.extra_frame.place(in_=self.details, relwidth=1, relheight=1)
+            self.extra_frame.lift()
+        self.accept.pack(side="right", before=self.stop)
         self.window.deiconify()
         self.window.lift()
 
@@ -363,6 +386,7 @@ class ModelDownloads:
             self.answer.put_nowait(True)
             self.answer = None
         self.accept.pack_forget()
+        self.extra_frame.place_forget()
 
     def prepare(self, install):
         pending = []
@@ -386,11 +410,10 @@ class ModelDownloads:
                     if install:
                         provision((method,), self.cancel, update, approve_downloads=approve, device=self.device)
                     else:
-                        plan = setup_plan((method,), self.device, self.cancel, update)
+                        plan = setup_plan((method,), self.device, self.cancel, update, sizes_only=True)
                         if not approve(plan.downloads.items()):
                             break
-                        for file in plan.files[method]:
-                            file.fetch(self.cancel, update)
+                        materialize_models((method,), plan, self.cancel, update, approve)
                         pending.append(method)
                 except Cancelled:
                     raise
@@ -429,12 +452,15 @@ class ModelDownloads:
         success = not self.cancel.is_set() and not self.failures
         self.answer = None
         self.accept.pack_forget()
+        self.extra_frame.place_forget()
         self.bar.set(100 if success else 0)
         self.message = ("Einrichtung abgeschlossen." if success else
                         "Einrichtung abgebrochen. Teil-Downloads bleiben erhalten." if self.cancel.is_set() else
                         "Vorab-Laden mit Fehlern.")
         self.detail = "\n".join(self.failures)
         self.stop.pack_forget()
+        self.hide.pack_forget()
+        self.hide.pack(side="right")
         self.localize()
         if self.window.state() == "withdrawn":
             if self.failures and not self.app.closing:
