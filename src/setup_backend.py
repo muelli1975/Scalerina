@@ -407,7 +407,7 @@ def run_setup_command(args, cancel, on_line):
         if not value:
             return
         on_line(value)
-        if not value.startswith(("Progress ", "scalerina_download=")):
+        if not value.startswith("Progress "):
             LOG.debug("%s", value)
 
     with tempfile.TemporaryDirectory(prefix="scalerina-setup-") as folder:
@@ -436,21 +436,51 @@ def install_video_packages(pip, index, packages, name, step, cancel, update):
     run_setup_command([*pip, "--index-url", index, *packages], cancel, on_line)
 
 
-def fetch_video_weights(method, name, weights, cancel, update):
-    config = VIDEO_MODELS[method]
+@dataclass(frozen=True)
+class ModelFile:
+    url: str
+    path: Path
+    digest: str
+    size: int
 
-    def on_line(line):
-        if line.startswith("scalerina_weight="):
-            filename = json.loads(line.removeprefix("scalerina_weight="))
-            update(None, None, f"{name} · {filename} wird geladen …")
-        elif line.startswith("scalerina_download="):
-            filename, written, total = json.loads(line.removeprefix("scalerina_download="))
-            download_progress(f"{name} · {filename}", written, total, update)
+    def signature(self):
+        stat = self.path.stat()
+        return [self.digest, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino]
 
-    update(None, None, f"{name} · Modellgewichte werden geladen …")
-    run_setup_command(video_worker_command(APP_DIR, ROOT, method, "download",
-                                           config.weights, config.revision, weights, *config.files),
-                      cancel, on_line)
+    def marker(self):
+        return self.path.with_name(self.path.name + ".verified.json")
+
+    def remember(self):
+        try:
+            self.marker().write_text(json.dumps(self.signature()), encoding="ascii")
+        except OSError:
+            pass
+
+    def ready(self, cancel, update):
+        if not valid_size(self.path, self.size):
+            return False
+        try:
+            if json.loads(self.marker().read_text(encoding="ascii")) == self.signature():
+                return True
+        except (OSError, ValueError):
+            pass
+        update(None, None, f"{self.path.name} wird geprüft …")
+        if hash_matches(self.path, self.digest, cancel):
+            self.remember()
+            return True
+        return False
+
+    def fetch(self, cancel, update):
+        options = {"allow_text": True} if self.path.name == "LICENSE" else {}
+        download(self.url, self.path, self.digest, cancel, update, self.size, **options)
+        self.remember()
+
+
+def fastvr_files(weights):
+    model = VIDEO_MODELS["fastvr"]
+    base = f"https://huggingface.co/{model.weights}/resolve/{model.revision}/"
+    return tuple(ModelFile(base + name, weights / name, digest, size)
+                 for name, size, digest in FASTVR_FILES)
 
 
 def prepare_video_python(python, name, cancel, update):
@@ -523,7 +553,7 @@ def missing_recavsr_weights(weights):
                  if not valid_size(weights / filename, size))
 
 
-def install_video_model(method, cancel, update):
+def install_video_model(method, cancel, update, *, fastvr_pending=None):
     config = VIDEO_MODELS[method]
     runtime, source, weights = video_model_paths(APP_DIR, method)
     name = METHODS[method].name.removesuffix(" (CUDA)")
@@ -533,8 +563,7 @@ def install_video_model(method, cancel, update):
             shutil.rmtree(runtime)
         runtime.mkdir(parents=True)
         try:
-            packages = config.requirements if method == RECAVSR else ("huggingface_hub", *config.requirements)
-            install_model_packages(environment, packages, name, cancel, update)
+            install_model_packages(environment, config.requirements, name, cancel, update)
             if method == RECAVSR:
                 install_recavsr_sources(source, cancel, update)
             else:
@@ -563,10 +592,11 @@ def install_video_model(method, cancel, update):
             capture(video_worker_command(APP_DIR, ROOT, method, "check"), cancel)
             for destination, remote, size, digest in files:
                 download(f"https://huggingface.co/{remote}", destination, digest, cancel, update, size)
-    elif any(not (weights / name).is_file() for name in config.files):
-        fetch_video_weights(method, name, weights, cancel, update)
-        if any(not (weights / name).is_file() for name in config.files):
-            raise JobError("Der Download der Modellgewichte ist unvollständig.")
+    else:
+        if fastvr_pending is None:
+            fastvr_pending = (file for file in fastvr_files(weights) if not file.ready(cancel, update))
+        for file in fastvr_pending:
+            file.fetch(cancel, update)
 
 
 def remaining_size(path, size):
@@ -578,7 +608,7 @@ def remaining_size(path, size):
     return size - received if 0 < received < size else size
 
 
-def pending_downloads(methods, flash_files):
+def pending_downloads(methods, flash_files, fastvr_pending=None):
     if (FLASHVSR_TURBO in methods or any(method in VIDEO_MODELS for method in methods)) and not shared_runtime_ready():
         yield "PyTorch · CUDA 13.2", None
     for method in methods:
@@ -592,9 +622,10 @@ def pending_downloads(methods, flash_files):
                 if files:
                     yield f"{name} · Modellgewichte", sum(remaining_size(path, size) for path, _, size, _ in files)
             else:
-                size = sum(size for filename, size in FASTVR_FILES if not (weights / filename).is_file())
-                if size:
-                    yield f"{name} · Modellgewichte", size
+                if fastvr_pending is None:
+                    fastvr_pending = tuple(file for file in fastvr_files(weights) if not valid_size(file.path, file.size))
+                for file in fastvr_pending:
+                    yield f"{name} · {file.path.name}", remaining_size(file.path, file.size)
     if FLASHVSR_TURBO in methods and not flashvsr_runtime_ready():
         yield "FlashVSR+ Turbo · Python-Pakete und Modellcode", None
     for _, path, _, size in flash_files:
@@ -614,7 +645,11 @@ def provision(methods, cancel, update, *, approve_downloads, device=GPU_DEVICE):
             raise JobError("Diese Videoverfahren benötigen eine NVIDIA-GPU.")
     inventory = tuple(flashvsr_files()) if FLASHVSR_TURBO in methods else ()
     flash_files = tuple(item for item in inventory if not valid_size(item[1], item[3]))
-    downloads = tuple(pending_downloads(methods, flash_files)) if device == GPU_DEVICE else ()
+    fastvr_pending = ()
+    if "fastvr" in methods:
+        _, _, weights = video_model_paths(APP_DIR, "fastvr")
+        fastvr_pending = tuple(file for file in fastvr_files(weights) if not file.ready(cancel, update))
+    downloads = tuple(pending_downloads(methods, flash_files, fastvr_pending)) if device == GPU_DEVICE else ()
     check_cancel(cancel)
     if downloads and not approve_downloads(downloads):
         cancel.set()
@@ -646,7 +681,7 @@ def provision(methods, cancel, update, *, approve_downloads, device=GPU_DEVICE):
             install_flashvsr_turbo((), cancel, update)
             continue
         if method in VIDEO_MODELS:
-            install_video_model(method, cancel, update)
+            install_video_model(method, cancel, update, fastvr_pending=fastvr_pending)
             continue
         install_onnx_model(ONNX_WEIGHTS[method], cancel, update)
     if device == GPU_DEVICE and any(method in ONNX_WEIGHTS for method in methods):
