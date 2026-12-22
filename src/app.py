@@ -141,6 +141,31 @@ def open_path(path):
         subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
 
 
+def style_table_headings(tree):
+    """Keep Tk's native headings and hit areas, drawing each shared edge once."""
+    from tkinter import PhotoImage
+
+    style = ttk.Style(tree)
+    element = 'Column.rules'
+    if element not in style.element_names():
+        # The transparent centre keeps the theme's normal and active cell colours.
+        def rules(divider):
+            image = PhotoImage(master=tree, width=5, height=5)
+            image.put(BORDER, to=(0, 4, 5, 5))
+            if divider:
+                image.put(BORDER, to=(4, 0, 5, 5))
+            return image
+
+        normal, last = rules(True), rules(False)
+        tree._root()._heading_rules = normal, last
+        style.element_create(element, 'image', normal, ('user1', last), border=2, padding=2, sticky='nsew')
+        layout = style.layout('Treeview.Heading')
+        style.layout('Treeview.Heading', [(element if name == 'Treeheading.border' else name, options)
+                                          for name, options in layout])
+    # Mark the final column without taking over Tk's pointer handling.
+    tree.tk.call(tree, 'heading', tree['columns'][-1], 'state', 'user1')
+
+
 class App:
     def __init__(self, root):
         self.root = root
@@ -376,6 +401,7 @@ class App:
 
         self.results = ttk.Treeview(body, columns=("model", "time", "out"), show="headings",
                                     height=2 if self.compact_layout else 3)
+        style_table_headings(self.results)
         self.results.heading("model", text="Verfahren")
         self.results.heading("time", text="Rechenzeit")
         self.results.heading("out", text="Ausgabe")
