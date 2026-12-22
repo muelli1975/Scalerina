@@ -31,7 +31,7 @@ from model_hints import ModelHints, position_tooltip
 from onnx_backends import device_choices
 from selection_menu import SelectionMenu
 from setup_backend import format_download_size, provision
-from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, MUTED, PANEL_BG, SECONDARY_BG, TEXT,
+from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, HOVER_BG, MUTED, PANEL_BG, SECONDARY_BG, TEXT,
                    apply_theme, checkbox, set_control_state)
 from titlebar import install_tk_titlebars
 from version import VERSION
@@ -402,6 +402,8 @@ class App:
         self.results = ttk.Treeview(body, columns=("model", "time", "out"), show="headings",
                                     height=2 if self.compact_layout else 3)
         style_table_headings(self.results)
+        self.results.tag_configure('odd', background=SECONDARY_BG)
+        self.results.tag_configure('even', background=HOVER_BG)
         self.results.heading("model", text="Verfahren")
         self.results.heading("time", text="Rechenzeit")
         self.results.heading("out", text="Ausgabe")
@@ -1049,6 +1051,8 @@ class App:
                     self.batch_progress = (index, count) if index is not None else None
                     caption = f"{source} · {model}" if self.batch_progress else model
                     self.results.insert("", "end", iid=item_id, values=(caption, "–", ""))
+                    tag = 'even' if self.results.index(item_id) % 2 else 'odd'
+                    self.results.item(item_id, tags=(tag,))
                     self.result_status(item_id, "Wird verarbeitet …")
                     self.results.see(item_id)
                 elif kind == "result":
