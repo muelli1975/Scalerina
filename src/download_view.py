@@ -212,8 +212,8 @@ class DownloadDialog(simpledialog.Dialog):
         actions.pack(fill='x', padx=12, pady=8)
         text = ('Herunterladen und starten' if self.german else 'Download and start') if self.rows else (
                 'Einrichten und starten' if self.german else 'Set up and start')
-        DialogButton(actions, text=text, command=self.ok).pack(side='right')
         cancel = DialogButton(actions, text='Abbrechen' if self.german else 'Cancel', command=self.cancel)
+        DialogButton(actions, text=text, command=self.ok).pack(side='right')
         cancel.pack(side='right', padx=6)
         self.initial_focus = cancel
         self.bind('<Escape>', self.cancel)
