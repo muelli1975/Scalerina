@@ -1,4 +1,5 @@
 """Scalerina desktop application."""
+from dialog_buttons import DialogButton
 import download_view
 from dataclasses import replace as replace_result
 from datetime import datetime
@@ -30,7 +31,7 @@ from model_hints import ModelHints, position_tooltip
 from onnx_backends import device_choices
 from selection_menu import SelectionMenu
 from setup_backend import format_download_size, provision
-from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, MUTED, PANEL_BG, SECONDARY_BG, TEXT,
+from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, HOVER_BG, MUTED, PANEL_BG, SECONDARY_BG, TEXT,
                    apply_theme, checkbox, set_control_state)
 from titlebar import install_tk_titlebars
 from version import VERSION
@@ -138,6 +139,31 @@ def open_path(path):
             os.startfile(str(path))
     else:
         subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
+
+
+def style_table_headings(tree):
+    """Keep Tk's native headings and hit areas, drawing each shared edge once."""
+    from tkinter import PhotoImage
+
+    style = ttk.Style(tree)
+    element = 'Column.rules'
+    if element not in style.element_names():
+        # The transparent centre keeps the theme's normal and active cell colours.
+        def rules(divider):
+            image = PhotoImage(master=tree, width=5, height=5)
+            image.put(BORDER, to=(0, 3, 5, 5))
+            if divider:
+                image.put(BORDER, to=(3, 0, 5, 5))
+            return image
+
+        normal, last = rules(True), rules(False)
+        tree._root()._heading_rules = normal, last
+        style.element_create(element, 'image', normal, ('user1', last), border=2, padding=2, sticky='nsew')
+        layout = style.layout('Treeview.Heading')
+        style.layout('Treeview.Heading', [(element if name == 'Treeheading.border' else name, options)
+                                          for name, options in layout])
+    # Mark the final column without taking over Tk's pointer handling.
+    tree.tk.call(tree, 'heading', tree['columns'][-1], 'state', 'user1')
 
 
 class App:
@@ -375,6 +401,9 @@ class App:
 
         self.results = ttk.Treeview(body, columns=("model", "time", "out"), show="headings",
                                     height=2 if self.compact_layout else 3)
+        style_table_headings(self.results)
+        self.results.tag_configure('odd', background=SECONDARY_BG)
+        self.results.tag_configure('even', background=HOVER_BG)
         self.results.heading("model", text="Verfahren")
         self.results.heading("time", text="Rechenzeit")
         self.results.heading("out", text="Ausgabe")
@@ -1022,6 +1051,8 @@ class App:
                     self.batch_progress = (index, count) if index is not None else None
                     caption = f"{source} · {model}" if self.batch_progress else model
                     self.results.insert("", "end", iid=item_id, values=(caption, "–", ""))
+                    tag = 'even' if self.results.index(item_id) % 2 else 'odd'
+                    self.results.item(item_id, tags=(tag,))
                     self.result_status(item_id, "Wird verarbeitet …")
                     self.results.see(item_id)
                 elif kind == "result":
@@ -1161,8 +1192,8 @@ class App:
             except OSError as exc:
                 messagebox.showerror(translate("Protokoll öffnen"), str(exc), parent=dialog)
 
-        ttk.Button(actions, text=translate("Protokoll öffnen"), command=open_log).pack(side="left")
-        close = ttk.Button(actions, text=translate("Schließen"), command=dialog.destroy, style="Primary.TButton")
+        DialogButton(actions, text=translate("Protokoll öffnen"), command=open_log).pack(side="left")
+        close = DialogButton(actions, text=translate("Schließen"), command=dialog.destroy, style="Primary.TButton")
         close.pack(side="right", padx=(10, 0))
         dialog.bind("<Escape>", lambda _event: dialog.destroy())
         dialog.update_idletasks()

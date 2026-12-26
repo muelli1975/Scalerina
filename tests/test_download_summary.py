@@ -153,12 +153,15 @@ def check_dialogs(view):
                 for rows in ([], [('Runtime', None), ('Model', 1200000)]):
                     for approve in (True, False):
                         def drive(dialog, window):
-                            actions = dialog.initial_focus.master
-                            accept, cancel = actions.winfo_children()
+                            cancel = dialog.initial_focus
+                            self.assertIsInstance(cancel, ttk.Button)
+                            self.assertEqual(cancel.cget('text'), 'Abbrechen' if lang == 'de' else 'Cancel')
+                            accept, = [child for child in cancel.master.winfo_children() if child is not cancel]
+                            self.assertIsInstance(accept, ttk.Button)
+                            self.assertIs(cancel.tk_focusNext(), accept)
                             expected = (('Herunterladen und starten', 'Download and start') if rows else
                                         ('Einrichten und starten', 'Set up and start'))
                             self.assertEqual(accept.cget('text'), expected[lang == 'en'])
-                            self.assertIsInstance(cancel, ttk.Button)
                             (accept if approve else cancel).invoke()
                         with patch.object(view.DownloadDialog, 'wait_window', drive):
                             self.assertEqual(view.confirm(root, rows, lang), approve)
