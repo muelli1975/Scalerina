@@ -1,7 +1,7 @@
 name: Verified release packages
 on:
   push:
-    branches: ['release-candidate/**']
+    branches: ['maintenance/1.0']
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "main_sha=$main_sha" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            [[ "$GITHUB_REF_NAME" == "release-candidate/$version" ]]
+            [[ "$GITHUB_REF_NAME" == "maintenance/$version" ]]
             pattern='^Refresh verified release v([0-9.]+) from checksum ([0-9a-f]{64})$'
             [[ "$MESSAGE" =~ $pattern ]]
             [[ "${BASH_REMATCH[1]}" == "$version" ]]

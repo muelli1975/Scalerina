@@ -1,5 +1,6 @@
 """Exercise optional video model setup and export without loading their weights."""
 from contextlib import nullcontext
+from hashlib import sha256
 import json
 from pathlib import Path, PureWindowsPath
 import sys
@@ -175,7 +176,7 @@ def main():
         install.assert_not_called()
         assert approvals == [(("PyTorch · CUDA 13.2", None),
                               ("FastVR · Python-Pakete und Modellcode", None),
-                              ("FastVR · Modellgewichte", 10_471_671_157))]
+                              *((f"FastVR · {name}", size) for name, size, _ in setup_backend.FASTVR_FILES))]
         assert not any(Path(folder).iterdir())
 
         cancel.clear()
@@ -184,16 +185,30 @@ def main():
         onnx.assert_not_called()
         nvenc.assert_not_called()
 
-        for method in ("fastvr",):
-            runtime, _, weights = setup_backend.video_model_paths(Path(folder), method)
-            mock_installed_runtime(Path(folder), runtime)
-            for filename in setup_backend.VIDEO_MODELS[method].files:
-                path = weights / filename
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.touch()
-        setup_backend.provision(("fastvr",), cancel, lambda *args: None, approve_downloads=approve)
-        assert len(approvals) == 1
-        assert not cancel.is_set()
+        runtime, _, weights = setup_backend.video_model_paths(Path(folder), "fastvr")
+        mock_installed_runtime(Path(folder), runtime)
+        weights.mkdir(parents=True, exist_ok=True)
+        filename = "tiny.safetensors"
+        target = weights / filename
+        target.write_bytes(b"tiny")
+        with patch.object(setup_backend, "FASTVR_FILES", ((filename, 4, sha256(b"tiny").hexdigest()),)):
+            setup_backend.provision(("fastvr",), cancel, lambda *args: None, approve_downloads=approve)
+            assert len(approvals) == 1 and not cancel.is_set()
+            assert install.call_args.kwargs["fastvr_pending"] == ()
+
+            # Same size, incorrect contents. Only the missing bytes need approval.
+            target.write_bytes(b"fake")
+            target.with_name(filename + ".download").write_bytes(b"ti")
+            install.reset_mock()
+            try:
+                setup_backend.provision(("fastvr",), cancel, lambda *args: None, approve_downloads=approve)
+            except engine.Cancelled:
+                assert cancel.is_set()
+            else:
+                raise AssertionError("Corrupt FastVR files must prompt before resuming")
+            assert approvals[1:] == [((f"FastVR · {filename}", 2),)]
+            install.assert_not_called()
+            cancel.clear()
     with TemporaryDirectory(prefix="scalerina ReCaVSR setup ") as folder:
         verify_recavsr_setup(Path(folder), cancel)
     verify_recavsr_loader_paths()
