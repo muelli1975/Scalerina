@@ -1,7 +1,7 @@
 name: Export NomosUni SPAN MultiJPG
 on:
   push:
-    branches: [scalerina-model-assets]
+    branches: [assets/models]
     paths: [tools/export_multijpg.py, .github/workflows/export-multijpg.yml]
 permissions:
   contents: read
