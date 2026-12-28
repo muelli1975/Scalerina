@@ -1,0 +1,70 @@
+name: Scalerina 1.2 · Windows UI 0.4 test only
+'on':
+  push:
+    branches:
+    - development/1.2
+permissions:
+  contents: read
+jobs:
+  windows-test:
+    if: contains(github.event.head_commit.message, '[ui04-test]')
+    runs-on: windows-2025
+    timeout-minutes: 65
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      PYTHONUTF8: '1'
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v6
+      with:
+        python-version: 3.12.10
+    - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      shell: powershell
+    - run: python tests/ui_prepare.py src/ui_standard.py
+      name: Include opt-in measurement in the test build
+    - name: Check out the verified model assets
+      uses: actions/checkout@v6
+      with:
+        ref: dec94820d81c91d8f835df09817c146d6c07b4bd
+        path: build/model-assets
+        persist-credentials: false
+    - name: Fetch the pinned FFmpeg archive
+      shell: pwsh
+      run: '$ErrorActionPreference = ''Stop''
+
+        New-Item -ItemType Directory -Path build/preview-inputs -Force | Out-Null
+
+        Invoke-WebRequest ''https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.7z'' -OutFile build/preview-inputs/ffmpeg.7z
+
+        '
+    - name: Build the ZIP and test the extracted copy
+      run: 'python -m pip install PyInstaller==6.22.2 Pillow==13.0.0 customtkinter==5.2.2 darkdetect==0.8.0 packaging==26.0 truststore==0.10.5 psutil==7.2.2
+
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+        python tools/build_portable_preview.py
+
+        '
+    - run: python tests/ui_pack.py Scalerina 1.2 "dist/Scalerina_*_Windows_x64.zip"
+      name: Stage Windows test archive and SHA-256
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Scalerina-1.2-Windows-Test
+        path: ui-package/
+        if-no-files-found: error
+        retention-days: 14
+        compression-level: 0
+    - run: python -m pip install Pillow
+      name: Set up desktop capture
+    - run: python tests/ui_windows.py Scalerina 1.2
+      name: Exercise freshly extracted EXE in both languages at 96, 120 and 144 DPI
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Scalerina-1.2-Windows-UI-Checks
+        path: ui-results/
+        if-no-files-found: error
+        retention-days: 14
+        compression-level: 0
+      if: always()
