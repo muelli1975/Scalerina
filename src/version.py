@@ -1,3 +1,3 @@
 """Version shared by the application and portable builders."""
 
-VERSION = "1.1"
+VERSION = "1.2"

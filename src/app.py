@@ -1,4 +1,5 @@
 """Scalerina desktop application."""
+import ui_standard as ui
 from dialog_buttons import DialogButton
 import download_view
 from dataclasses import replace as replace_result
@@ -169,6 +170,7 @@ def style_table_headings(tree):
 class App:
     def __init__(self, root):
         self.root = root
+        ui.install(root, starts=("Primary.TButton",), stops=("Danger.TButton",))
         if os.name == "nt":
             root.iconbitmap(default=str(ROOT / "assets" / "scalerina.ico"))
         elif root.tk.call("tk", "windowingsystem") == "x11":

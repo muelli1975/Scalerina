@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -25,17 +26,18 @@ class PreloadSizes(unittest.TestCase):
             path.write_bytes(b'wrong')
             file = setup.ModelFile('unused', path, sha256(b'right').hexdigest(), 5)
             cancel = Event()
-            with (patch.object(setup, 'model_files', return_value=[file]),
+            with (patch.dict(setup.METHODS, {'test_video': SimpleNamespace(name='Video')}),
+                  patch.object(setup, 'model_files', return_value=[file]),
                   patch.object(setup, 'runtime_downloads', return_value=())):
                 with patch.object(Path, 'open', side_effect=AssertionError('Opened weights')):
-                    self.assertTrue(ui.inspect_option('fastvr', GPU_DEVICE, cancel).models_ready)
+                    self.assertTrue(ui.inspect_option('test_video', GPU_DEVICE, cancel).models_ready)
                 self.assertFalse(file.marker().exists())
-                plan = setup.setup_plan(('fastvr',), GPU_DEVICE, cancel, lambda *_: None)
-                self.assertEqual(plan.files['fastvr'], (file,))
+                plan = setup.setup_plan(('test_video',), GPU_DEVICE, cancel, lambda *_: None)
+                self.assertEqual(plan.files['test_video'], (file,))
                 path.write_bytes(b'right')
-                self.assertFalse(setup.setup_plan(('fastvr',), GPU_DEVICE, cancel, lambda *_: None).files['fastvr'])
+                self.assertFalse(setup.setup_plan(('test_video',), GPU_DEVICE, cancel, lambda *_: None).files['test_video'])
                 path.rename(path.with_suffix('.download'))
-                self.assertFalse(ui.inspect_option('fastvr', GPU_DEVICE, cancel).models_ready)
+                self.assertFalse(ui.inspect_option('test_video', GPU_DEVICE, cancel).models_ready)
 
     def test_bundled_model_size(self):
         with TemporaryDirectory() as temp:
