@@ -267,6 +267,8 @@ class App:
         width = min(self.layout_px(860), root.winfo_screenwidth() - self.layout_px(32))
         height = min(self.layout_px(640), root.winfo_screenheight() - self.layout_px(72))
         root.geometry(f"{max(width, min_width)}x{max(height, min_height)}")
+        ui.fit_window(root, max(width, min_width), max(height, min_height),
+                      (min_width, min_height))
         install_tk_titlebars(root)
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.update_pause_button()
