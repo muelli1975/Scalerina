@@ -1,5 +1,6 @@
 """Scalerina desktop application."""
 import ui_standard as ui
+import windows_dpi
 from dialog_buttons import DialogButton
 import download_view
 from dataclasses import replace as replace_result
@@ -170,6 +171,7 @@ def style_table_headings(tree):
 class App:
     def __init__(self, root):
         self.root = root
+        windows_dpi.sync_dpi(root)
         ui.install(root, compact=True, starts=("Primary.TButton",), stops=("Danger.TButton",))
         if os.name == "nt":
             root.iconbitmap(default=str(ROOT / "assets" / "scalerina.ico"))
@@ -240,7 +242,11 @@ class App:
         self.compact_layout = root.winfo_screenheight() < self.layout_px(690)
         style = apply_theme(root)
         style.configure("Muted.TLabel", foreground=MUTED)
+        if sys.platform == 'win32':
+            windows_dpi.scale_theme(self, style)
         self.build()
+        if sys.platform == 'win32':
+            windows_dpi.fit_choices(self)
         self.static_labels = static_labels(self.root)
         self.refresh_language()
         self.source.trace_add("write", self.source_changed)
@@ -1284,6 +1290,7 @@ def main():
             except BlockingIOError:
                 messagebox.showinfo("Scalerina", "Scalerina ist bereits geöffnet.\nScalerina is already open.")
                 return
+        windows_dpi.enable_dpi()
         tk_root = tk.Tk()
         tk_root.withdraw()
         if sys.platform.startswith("linux"):
