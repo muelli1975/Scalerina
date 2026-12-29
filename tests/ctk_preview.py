@@ -47,7 +47,10 @@ class Choice(ui_ctk.CTkOptionMenu):
     def _select(self, value):
         self.event_generate('<<ComboboxSelected>>')
 
-    def current(self):
+    def current(self, index=None):
+        if index is not None:
+            self.set(self._values[index])
+            return
         return self._values.index(self.get()) if self.get() in self._values else -1
 
     def bind(self, sequence=None, command=None, add=True):

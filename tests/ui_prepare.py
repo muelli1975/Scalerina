@@ -27,6 +27,8 @@ if '[dpi-ttk]' in subject or '[dpi-ctk]' in subject:
     replace_once('        self.root = root\n        ui.install', '        self.root = root\n        dpi_preview.sync_dpi(root)\n        ui.install')
     replace_once('        self.build()','        dpi_preview.scale_theme(self, style)\n        self.build()\n        dpi_preview.fit_choices(self)')
     if '[dpi-ctk]' in subject:
+        import ctk_checks
+        ctk_checks.prepare()
         for module in ('ui_ctk.py', 'ctk_preview.py'):
             shutil.copyfile(Path('tests') / module, ui.with_name(module))
         replace_once('import dpi_preview', 'import dpi_preview\nimport ctk_preview')
