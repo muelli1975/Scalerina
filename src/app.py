@@ -170,7 +170,7 @@ def style_table_headings(tree):
 class App:
     def __init__(self, root):
         self.root = root
-        ui.install(root, starts=("Primary.TButton",), stops=("Danger.TButton",))
+        ui.install(root, compact=True, starts=("Primary.TButton",), stops=("Danger.TButton",))
         if os.name == "nt":
             root.iconbitmap(default=str(ROOT / "assets" / "scalerina.ico"))
         elif root.tk.call("tk", "windowingsystem") == "x11":
@@ -236,9 +236,6 @@ class App:
         self.status = DisplayText(value=saved_status)
         self.remaining = DisplayText(value="")
         self.controls = []
-        family = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
-        for name in ("TkDefaultFont", "TkTextFont"):
-            tkfont.nametofont(name, root=root).configure(family=family, size=9)
         self.layout_scale = root.winfo_fpixels("1i") / 96
         self.compact_layout = root.winfo_screenheight() < self.layout_px(690)
         style = apply_theme(root)
@@ -289,7 +286,7 @@ class App:
         top = ttk.Frame(body)
         top.grid(row=0, column=0, sticky="ew", pady=(0, self.layout_px(4)))
         ttk.Label(top, text="Scalerina", foreground=LIGHT,
-                  font=("Segoe UI" if os.name == "nt" else "DejaVu Sans", 15)).pack(side="left")
+                  font=ui.heading_font(self.root)).pack(side="left")
 
         self.language_name = tk.StringVar(value=LANGUAGES[self.language])
         selector = ttk.Combobox(top, textvariable=self.language_name, values=tuple(LANGUAGES.values()),
