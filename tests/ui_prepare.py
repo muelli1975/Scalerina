@@ -26,4 +26,22 @@ if '[dpi-ttk]' in subject or '[dpi-ctk]' in subject:
     replace_once('        tk_root = tk.Tk()', '        dpi_preview.enable_dpi()\n        tk_root = tk.Tk()')
     replace_once('        self.root = root\n        ui.install', '        self.root = root\n        dpi_preview.sync_dpi(root)\n        ui.install')
     replace_once('        self.build()','        dpi_preview.scale_theme(self, style)\n        self.build()\n        dpi_preview.fit_choices(self)')
+    if '[dpi-ctk]' in subject:
+        for module in ('ui_ctk.py', 'ctk_preview.py'):
+            shutil.copyfile(Path('tests') / module, ui.with_name(module))
+        replace_once('import dpi_preview', 'import dpi_preview\nimport ctk_preview')
+        replace_once('dpi_preview.fit_choices(self)', 'ctk_preview.fit_choices(self)')
+        start = code.index('    def build(self):')
+        end = code.index('    def change_language', start)
+        body = code[start:end]
+        assert body.count('ttk.Button(') == 8 and body.count('ttk.Combobox(') == 7
+        body = body.replace('ttk.Button(', 'ctk_preview.Button(')
+        body = body.replace('ttk.Combobox(', 'ctk_preview.Choice(')
+        code = code[:start] + body + code[end:]
+        language = ui.with_name('language.py')
+        labels = language.read_text('utf-8')
+        original = 'widget.__class__.__name__ == "CTkCheckBox"'
+        assert labels.count(original) == 1
+        labels = labels.replace(original, 'widget.__class__.__name__ in ("CTkCheckBox", "Button")')
+        language.write_text(labels, encoding='utf-8')
     app.write_text(code, encoding='utf-8')
