@@ -454,7 +454,7 @@ class App:
         self.persist()
 
     def refresh_language(self):
-        self.root.title(f"Scalerina {VERSION}")
+        self.root.title(f"Scalerina – {VERSION}")
         for widget, text in self.static_labels:
             widget.configure(text=translate(text))
         for choices in self.choices:
