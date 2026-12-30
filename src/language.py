@@ -5,6 +5,7 @@ from tkinter import ttk
 
 LANGUAGES = {"de": "Deutsch", "en": "English"}
 ENGLISH = {
+    "Videos hochskalieren": "Upscale videos",
     "Modelle vorab laden …": "Download models …",
     "Modelldownloads": "Model downloads",
     "Berechnung: {}": "Compute: {}",

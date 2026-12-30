@@ -294,6 +294,10 @@ class App:
         ttk.Label(top, text="Scalerina", foreground=LIGHT,
                   font=ui.heading_font(self.root)).pack(side="left")
 
+        ttk.Label(top, text="Videos hochskalieren", style="Muted.TLabel",
+                  font=ui.heading_font(self.root, subtitle=True)).pack(
+            side="left", padx=self.layout_px(12), pady=(self.layout_px(8), 0))
+
         self.language_name = tk.StringVar(value=LANGUAGES[self.language])
         selector = ttk.Combobox(top, textvariable=self.language_name, values=tuple(LANGUAGES.values()),
                                 width=10, state="readonly")
