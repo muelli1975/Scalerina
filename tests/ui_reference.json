@@ -1,0 +1,16 @@
+{
+  "app": "Scalerina",
+  "run": 52835903776,
+  "exe_sha256": "b3809f582223042de111eab1aef203425932479816450a3b364660cd8a2633c6",
+  "archive_sha256": "cad2d836695301ce80db8f00f4ba1311ff6ae1250c9da0f177ac1df65592b6dc",
+  "seconds": [
+    0.781,
+    0.719,
+    0.797,
+    0.765,
+    0.843,
+    0.797
+  ],
+  "mode": "regular",
+  "workflow_commit": "464cbb3ce29237eb7086f7ba2df7e6f49fed2db1"
+}
