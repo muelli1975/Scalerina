@@ -124,6 +124,12 @@ def check_dialogs(view):
             from theme import apply_theme
             root = tk.Tk()
             self.addCleanup(root.destroy)
+            # Stop timers owned by this disposable Tk interpreter before the
+            # next test creates a new one (including CustomTkinter polling).
+            def stop_timers():
+                for handle in root.tk.splitlist(root.tk.call("after", "info")):
+                    root.after_cancel(handle)
+            self.addCleanup(stop_timers)
             apply_theme(root)
             root.update()
             for lang in ('de', 'en'):
@@ -158,6 +164,10 @@ def check_dialogs(view):
                             self.assertEqual(cancel.cget('text'), 'Abbrechen' if lang == 'de' else 'Cancel')
                             accept, = [child for child in cancel.master.winfo_children() if child is not cancel]
                             self.assertIsInstance(accept, ttk.Button)
+                            # wait_window is mocked. Let Tk map the children before
+                            # testing the traversal order of visible buttons.
+                            dialog.update()
+                            self.assertTrue(cancel.winfo_viewable() and accept.winfo_viewable())
                             self.assertIs(cancel.tk_focusNext(), accept)
                             expected = (('Herunterladen und starten', 'Download and start') if rows else
                                         ('Einrichten und starten', 'Set up and start'))
