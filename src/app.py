@@ -152,15 +152,19 @@ def style_table_headings(tree):
     if element not in style.element_names():
         # The transparent centre keeps the theme's normal and active cell colours.
         def rules(divider):
-            image = PhotoImage(master=tree, width=5, height=5)
-            image.put(BORDER, to=(0, 3, 5, 5))
+            # ttk tiles even the transparent centre. Avoid one draw per pixel.
+            width, height = 132, 36
+            image = PhotoImage(master=tree, width=width, height=height)
+            image.put(BORDER, to=(0, height-2, width, height))
             if divider:
-                image.put(BORDER, to=(3, 0, 5, 5))
+                image.put(BORDER, to=(width-2, 0, width, height))
             return image
 
         normal, last = rules(True), rules(False)
         tree._root()._heading_rules = normal, last
-        style.element_create(element, 'image', normal, ('user1', last), border=2, padding=2, sticky='nsew')
+        # Keep the requested heading size independent of the tile size.
+        style.element_create(element, 'image', normal, ('user1', last),
+                             width=5, height=5, border=2, padding=2, sticky='nsew')
         layout = style.layout('Treeview.Heading')
         style.layout('Treeview.Heading', [(element if name == 'Treeheading.border' else name, options)
                                           for name, options in layout])

@@ -150,6 +150,28 @@ def verify_preload(root, app):
     app.update_download_controls()
 
 
+def verify_result_headings(tree):
+    from tkinter import ttk
+    from theme import GOLD_LIGHT, PANEL_BG
+
+    style = ttk.Style(tree)
+    for state in ((), ("active",), ("pressed", "active")):
+        assert style.lookup("Treeview.Heading", "background", state) == PANEL_BG
+        assert style.lookup("Treeview.Heading", "foreground", state) == GOLD_LIGHT
+    for column in tree["columns"]:
+        assert not tree.heading(column, "command")
+
+    normal, last = tree._root()._heading_rules
+    for image in (normal, last):
+        w, h = image.width(), image.height()
+        # Exclude two pixels per side. Tiny centre tiles slow every redraw.
+        assert w - 4 >= 64 and h - 4 >= 16, (w, h)
+        for x in (0, w // 2, w - 3, w - 2, w - 1):
+            for y in (0, h // 2, h - 3, h - 2, h - 1):
+                edge = y >= h - 2 or (image is normal and x >= w - 2)
+                assert image.transparency_get(x, y) == (not edge), (x, y)
+
+
 def verify_progress_layout(root, app):
     root.update()
     window_size = root.winfo_width(), root.winfo_height()
@@ -333,6 +355,7 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
             verify_preload(root, app)
             root.update()
             assert app.height.get() == "1080" and app.full.get()
+            verify_result_headings(app.results)
             row = app.results.insert("", "end", values=("Test", "-", "test.mp4"))
             app.results.selection_set(row)
             app.results.focus(row)

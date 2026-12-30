@@ -110,7 +110,9 @@ def apply_theme(root):
     style.configure("Treeview", background=PANEL_BG, fieldbackground=PANEL_BG, foreground=TEXT, rowheight=25)
     style.map("Treeview", background=[("selected", GOLD_LIGHT)], foreground=[("selected", APP_BG)])
     style.configure("Treeview.Heading", background=PANEL_BG, foreground=GOLD_LIGHT)
-    style.map("Treeview.Heading", background=[("active", HOVER_BG)])
+    # The result columns are informational, with no sorting action.
+    style.map("Treeview.Heading", background=[("pressed", PANEL_BG), ("active", PANEL_BG)],
+              foreground=[("pressed", GOLD_LIGHT), ("active", GOLD_LIGHT)])
     style.configure("Horizontal.TProgressbar", background=GOLD, troughcolor=BORDER)
     style.configure("Horizontal.TScale", background=SECONDARY_BG, troughcolor=BORDER)
     style.map("Horizontal.TScale", background=[("disabled", DISABLED), ("active", GOLD_LIGHT), ("!disabled", GOLD_LIGHT)])
