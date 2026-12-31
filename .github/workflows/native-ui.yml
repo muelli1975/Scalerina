@@ -151,3 +151,67 @@ jobs:
       with:
         platform: ${{ matrix.label }}
         archive: 'dist/Scalerina_1.2_${{ matrix.label }}.*'
+    - name: Check bundled FFmpeg and x264 source trees
+      if: contains(github.event.head_commit.message, '[contents-test]')
+      run: python tests/media_sources.py inventory.json.gz build/native-media/sources.tar.gz
+  sources:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[source-audit-test]')
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - os: ubuntu-24.04
+          label: Linux_x64
+        - os: macos-15
+          label: macOS_AppleSilicon
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: 3.12.10
+    - uses: actions/cache/restore@v4
+      id: media
+      with:
+        path: build/native-media
+        key: scalerina-${{ runner.os }}-${{ runner.arch }}-ffmpeg-74e4393-x264-c24e06c-${{ hashFiles('tools/build_native_media.sh') }}
+        fail-on-cache-miss: true
+    - name: Retrieve the recorded package inventory and its predecessor
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PLATFORM: ${{ matrix.label }}
+        MESSAGE: ${{ github.event.head_commit.message }}
+      run: |
+        set -euo pipefail
+        [[ $MESSAGE =~ inventory=([0-9]+) ]] || exit 1
+        run=${BASH_REMATCH[1]}
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" > artifacts.json
+        python - "$run" <<'PY'
+        import gzip, hashlib, io, json, os, subprocess, sys, zipfile
+        from pathlib import Path
+        platform = os.environ["PLATFORM"]
+        repo = os.environ["GITHUB_REPOSITORY"]
+        item, = (a for a in json.loads(Path("artifacts.json").read_text())["artifacts"]
+                 if a["name"] == f"Scalerina-{platform}-contents" and not a["expired"])
+        data = subprocess.check_output(["gh", "api", f"repos/{repo}/actions/artifacts/{item['id']}/zip"])
+        assert "sha256:" + hashlib.sha256(data).hexdigest() == item["digest"]
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            content = z.read("inventory.json.gz")
+        report = json.loads(gzip.decompress(content))
+        assert report["spec"]["platform"] == platform and report["spec"]["candidate"]["run"] == sys.argv[1]
+        assert report["spec"]["candidate"]["commit"] == item["workflow_run"]["head_sha"]
+        assert report["spec"]["previous"]["version"] == "1.1"
+        print(report["candidate"]["archives"])
+        Path("inventory.json.gz").write_bytes(content)
+        PY
+        ext=tar.gz
+        if [[ "$RUNNER_OS" == macOS ]]; then ext=zip; fi
+        gh release download v1.1 --pattern "Scalerina_1.1_$PLATFORM.$ext" --dir .inventory
+    - run: python tests/media_sources.py inventory.json.gz build/native-media/sources.tar.gz
