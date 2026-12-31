@@ -73,6 +73,43 @@ class TooltipArea(unittest.TestCase):
             user.MonitorFromPoint.assert_not_called()
 
     @unittest.skipUnless(sys.platform == "win32", "Native Tk and User32 required")
+    def test_closed_field_gap_and_flip_at_the_taskbar(self):
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        root.overrideredirect(True)
+        root.geometry("480x120+20+20")
+        root.update()
+        left, top, right, bottom = pointer_work_area(root, 100, 100)
+        control = tk.Label(root, text="Model")
+        control.pack()
+        hint = ModelHints(control, lambda: None, lambda: language)
+        for above in (False, True):
+            root.geometry(f"480x120+{left + 20}+{bottom - 125 if above else top + 20}")
+            control.pack_configure(side="bottom" if above else "top")
+            root.update()
+            for dpi in (96, 120, 144):
+                root.tk.call("tk", "scaling", dpi / 72)
+                gap = round(6 * float(root.tk.call("tk", "scaling")) * .75)
+                for language in ("de", "en"):
+                    for key in DESCRIPTIONS:
+                        with self.subTest(above=above, dpi=dpi, language=language, key=key):
+                            hint.hide()
+                            hint.at_field = True
+                            hint.key = key
+                            hint.show()
+                            root.update()
+                            win = hint.window
+                            self.assertTrue(win.winfo_viewable())
+                            x, y = win.winfo_rootx(), win.winfo_rooty()
+                            self.assertTrue(left <= x < x + win.winfo_width() <= right)
+                            self.assertTrue(top <= y < y + win.winfo_height() <= bottom)
+                            cy = control.winfo_rooty()
+                            expected = cy - gap - win.winfo_height() if above else cy + control.winfo_height() + gap
+                            self.assertEqual(y, expected)
+                            hint.hide()
+        print("Native field hints checked:", 12 * len(DESCRIPTIONS))
+
+    @unittest.skipUnless(sys.platform == "win32", "Native Tk and User32 required")
     def test_real_model_hints_in_both_languages(self):
         root = tk.Tk()
         self.addCleanup(root.destroy)
