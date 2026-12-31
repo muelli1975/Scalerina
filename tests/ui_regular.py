@@ -93,6 +93,9 @@ def interact(row, proc, name):
             require(not single_dialog() and focused(h),'unexpected dialog or lost focus after Escape')
             require(elapsed <= (4 if APP in PICKER else 2),'dialog response')
     require(len(row['dialogs'])==2*len(expected) and row['frame']==box(h),'dialog count or geometry changed')
+    from ui_headings import verify
+    row['headings'] = verify(h,out,name)
+    require(box(h)==row['frame'] and focused(h),'restore after minimum size')
 
 
 def run(dpi,lang):

@@ -172,6 +172,58 @@ def verify_result_headings(tree):
                 assert image.transparency_get(x, y) == (not edge), (x, y)
 
 
+def verify_busy_table(root, app):
+    """Use the mapped table while the second job is running or paused."""
+    tree = app.results
+    root.update()
+    assert app.busy and tree.winfo_viewable()
+    assert tree.get_children() == ("1", "2")
+    before = tuple(tree.get_children())
+    for col in tree["columns"]:
+        x, y, width, _ = tree.bbox("1", col)
+        x += width // 2
+        y //= 2
+        assert tree.identify_region(x, y) == "heading"
+        for event in ("<Motion>", "<ButtonPress-1>", "<ButtonRelease-1>"):
+            tree.event_generate(event, x=x, y=y)
+            root.update()
+            verify_result_headings(tree)
+            assert tree.get_children() == before
+    tree.selection_set("2")
+    tree.focus("2")
+    root.event_generate("<Button-1>", x=0, y=0)
+    root.update()
+    assert not tree.selection() and not tree.focus()
+    assert tree.get_children() == before
+
+
+def verify_live_preview(root, app, clip):
+    """Seek in the packaged decoder, wait for a new frame and close with Escape."""
+    app.source.set(str(clip))
+    app.inspect()
+    wait(root, lambda: app.source_video is not None)
+    app.crop_button.invoke()
+    preview = app.crop_preview
+    assert preview is not None
+    def rendered():
+        assert not preview.note.get().startswith("Kontrollbild konnte nicht")
+        return preview.image is not None and preview.photo is not None
+    wait(root, rendered)
+    original = preview.image.tobytes()
+    timeline = preview.timeline
+    generation = preview.generation
+    for event in ("<ButtonPress-1>", "<ButtonRelease-1>"):
+        timeline.event_generate(event, x=timeline.winfo_width()//2, y=14)
+    wait(root, lambda: preview.generation > generation and rendered())
+    assert preview.image.tobytes() != original and 0 < preview.seconds < preview.end
+    assert preview.apply_button.instate(["!disabled"])
+    timeline.focus_force()
+    root.update()
+    timeline.event_generate("<Escape>")
+    wait(root, lambda: app.crop_preview is None)
+    assert preview.closed and root.grab_current() is None
+
+
 def verify_progress_layout(root, app):
     root.update()
     window_size = root.winfo_width(), root.winfo_height()
@@ -275,10 +327,12 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
             wait(root, lambda: counter.is_file() and counter.stat().st_size >= 3 and app.pause_ready
                  and app.result_labels.get("2") == "MP4 wird kodiert …")
             assert app.results.set("2", "out") == "MP4 wird kodiert …"
+            verify_busy_table(root, app)
             assert app.remaining.original == "Noch ca. 00:00:15"
             app.pause_button.invoke()
             wait(root, lambda: app.paused)
             assert app.results.set("2", "out") == "Export pausiert"
+            verify_busy_table(root, app)
             assert app.remaining.original == ""
             frozen = counter.stat().st_size
             time.sleep(0.2)
@@ -356,6 +410,7 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
             root.update()
             assert app.height.get() == "1080" and app.full.get()
             verify_result_headings(app.results)
+            verify_live_preview(root, app, constant)
             row = app.results.insert("", "end", values=("Test", "-", "test.mp4"))
             app.results.selection_set(row)
             app.results.focus(row)
