@@ -29,7 +29,7 @@ from framing import ADJUSTMENTS, ASPECT_CHOICES, Framing, parse_ratio
 from crop_preview import CropPreview
 from language import ChoiceLabels, DisplayText, LANGUAGES, set_language, static_labels, translate
 from preload_models import ModelDownloads, download_amount
-from model_hints import ModelHints, pointer_work_area, position_tooltip
+from model_hints import ModelHints, pointer_work_area
 from onnx_backends import device_choices
 from selection_menu import SelectionMenu
 from setup_backend import format_download_size, provision
@@ -54,42 +54,9 @@ ADJUSTMENT_TIP = (
 )
 
 
-class Tooltip:
+class Tooltip(ui.ControlHint):
     def __init__(self, widget, text):
-        self.widget, self.text = widget, text
-        self.root = widget.winfo_toplevel()
-        self.timer = self.window = None
-        widget.bind("<Enter>", self.schedule, add="+")
-        widget.bind("<Leave>", self.hide, add="+")
-        widget.bind("<ButtonPress>", self.hide, add="+")
-        widget.bind("<Destroy>", self.hide, add="+")
-
-    def schedule(self, _event=None):
-        self.hide()
-        self.timer = self.root.after(500, self.show)
-
-    def show(self):
-        self.timer = None
-        if not self.widget.winfo_exists():
-            return
-        window = self.window = tk.Toplevel(self.widget, background=PANEL_BG)
-        window.withdraw()
-        window.overrideredirect(True)
-        window.wm_attributes("-topmost", True)
-        frame = tk.Frame(window, background=PANEL_BG, highlightbackground=BORDER, highlightthickness=1)
-        frame.pack()
-        tk.Label(frame, text=translate(self.text), background=PANEL_BG, foreground=TEXT,
-                 justify="left", wraplength=360, padx=10, pady=7).pack()
-        position_tooltip(window)
-        window.deiconify()
-
-    def hide(self, _event=None):
-        if self.timer is not None:
-            self.root.after_cancel(self.timer)
-            self.timer = None
-        if self.window is not None:
-            window, self.window = self.window, None
-            window.destroy()
+        super().__init__(widget, lambda: translate(text))
 
 
 def load_settings():
@@ -269,6 +236,7 @@ class App:
         style.configure("Muted.TLabel", foreground=MUTED)
         if sys.platform == 'win32':
             windows_dpi.scale_theme(self, style)
+        ui.field_metrics(root, compact=True)
         self.build()
         if sys.platform == 'win32':
             windows_dpi.fit_choices(self)
@@ -326,6 +294,7 @@ class App:
         self.language_name = tk.StringVar(value=LANGUAGES[self.language])
         selector = ttk.Combobox(top, textvariable=self.language_name, values=tuple(LANGUAGES.values()),
                                 width=10, state="readonly")
+        ui.field_width(selector, 96, LANGUAGES.values())
         selector.pack(side="right")
         selector.bind("<<ComboboxSelected>>", self.change_language)
         self.controls.append(selector)

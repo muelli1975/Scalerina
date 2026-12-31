@@ -1,5 +1,6 @@
 """Bilingual descriptions keyed by model identity, shared with RestoRenate."""
 import tkinter as tk
+import ui_standard as ui
 
 from workflows import LANCZOS
 from video_diffusion_config import RECAVSR
@@ -146,19 +147,32 @@ class ModelHints:
         self.selected = selected
         self.language = language
         self.timer = self.window = self.key = None
-        control.bind("<Enter>", lambda e: self.schedule(self.selected()), add="+")
-        for event in ("<Leave>", "<ButtonPress>", "<Unmap>", "<Destroy>"):
+        # A closed selector is anchored to the field. An open native menu
+        # keeps the hint beside its highlighted row, clear of the pointer.
+        self.bridge = None
+        self.at_field = False
+        for seq in ("<Enter>", "<FocusIn>"):
+            control.bind(seq, lambda e: self.schedule(self.selected(), field=True), add="+")
+        control.bind("<Leave>", self.leave, add="+")
+        for event in ("<ButtonPress>", "<FocusOut>", "<Escape>", "<Unmap>", "<Destroy>"):
             control.bind(event, self.hide, add="+")
 
-    def schedule(self, key):
-        if key == self.key:
+    stay = ui.ControlHint.stay
+    leave = ui.ControlHint.leave
+
+    def schedule(self, key, *, field=False):
+        self.stay()
+        if key == self.key and field == self.at_field:
             return
         self.hide()
         if key in DESCRIPTIONS:
             self.key = key
-            self.timer = self.control.after(450, self.show)
+            self.at_field = field
+            self.timer = self.control.after(500, self.show)
 
     def hide(self, *_):
+        self.stay()
+        ui.forget_hint(self)
         self.key = None
         if self.timer is not None:
             self.control.after_cancel(self.timer)
@@ -170,14 +184,27 @@ class ModelHints:
     def show(self):
         self.timer = None
         control = self.control
-        window = self.window = tk.Toplevel(control)
+        window = self.window = tk.Toplevel(control, takefocus=False)
         window.withdraw()
         window.overrideredirect(True)
         window.attributes("-topmost", True)
         text = DESCRIPTIONS[self.key][int(self.language() == "en")]
-        tk.Label(window, text=text, fg="#eee9df", bg="#25231f", padx=10, pady=7,
-                 wraplength=325, justify="left").pack()
-        position_tooltip(window)
+        ui.hint_label(window, text)
+        window.bind("<Enter>", self.stay)
+        window.bind("<Leave>", self.leave)
+        if self.at_field:
+            window.update_idletasks()
+            if self.window is not window:
+                return
+            x, y = control.winfo_rootx(), control.winfo_rooty()
+            w, h = control.winfo_width(), control.winfo_height()
+            area = ui.hint_area(control, x + w // 2, y + h // 2)
+            size = window.winfo_reqwidth(), window.winfo_reqheight()
+            left, top = ui.hint_origin(area, (x, y, w, h), size, ui.logical_px(control, 6))
+            window.geometry(f"+{left}+{top}")
+            ui.watch_hint(self)
+        else:
+            position_tooltip(window)
         window.deiconify()
 
     def bind_menu(self, menu):
