@@ -41,14 +41,36 @@ class TooltipArea(unittest.TestCase):
                 point = user.MonitorFromPoint.call_args.args[0]
                 self.assertEqual((point.x, point.y), (x, y))
 
+    def test_taskbar_at_any_edge_and_secondary_display(self):
+        user = Mock()
+        user.MonitorFromPoint.return_value = 7
+        def work(handle, ptr):
+            rect = ptr._obj.work
+            rect.left, rect.top, rect.right, rect.bottom = -1870, 50, -50, 1020
+            return 1
+        user.GetMonitorInfoW.side_effect = work
+        with patch.object(ctypes, 'windll', SimpleNamespace(user32=user), create=True):
+            for point, target in [((-1920, 0), (-1856, 68)),
+                                  ((-1, 1079), (-410, 906)),
+                                  ((-800, 1079), (-786, 906)),
+                                  ((-1, 400), (-410, 418))]:
+                with self.subTest(point=point):
+                    self.window.winfo_pointerxy.return_value = point
+                    position_tooltip(self.window)
+                    self.window.geometry.assert_called_with(f'+{target[0]}+{target[1]}')
+
     def test_original_tk_bounds_on_lookup_failure_or_other_platforms(self):
         user = Mock()
         user.MonitorFromPoint.return_value = 0
         with patch.object(ctypes, "windll", SimpleNamespace(user32=user), create=True):
             self.assertEqual(pointer_work_area(self.window, 20, 20), (0, 0, 1920, 1080))
+            self.window.winfo_pointerxy.return_value = (-1000, 1500)
+            position_tooltip(self.window)
+            self.window.geometry.assert_called_with("+-986+1518")
+            user.MonitorFromPoint.reset_mock()
             self.window.tk.call.return_value = "x11"
             self.assertEqual(pointer_work_area(self.window, 20, 20), (0, 0, 1920, 1080))
-            user.MonitorFromPoint.assert_called_once()
+            user.MonitorFromPoint.assert_not_called()
 
     @unittest.skipUnless(sys.platform == "win32", "Native Tk and User32 required")
     def test_real_model_hints_in_both_languages(self):

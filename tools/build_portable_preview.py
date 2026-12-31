@@ -182,7 +182,7 @@ try:
     app.device.set(CPU_DEVICE)
     assert set(app.method_menu.choices) == set(methods_for_device(CPU_DEVICE))
     assert app.methods() == ("nomos_strong",), app.methods()
-    from model_hints import DESCRIPTIONS
+    from model_hints import DESCRIPTIONS, pointer_work_area
     from unittest.mock import patch
     from app import load_settings
     from language import translate
@@ -215,19 +215,30 @@ try:
         right = left + root.winfo_vrootwidth()
         bottom = top + root.winfo_vrootheight()
         pointer = (left + 80, top + 80) if code == "en" else (right - 1, bottom - 1)
-        with patch.object(tk.Misc, "winfo_pointerxy", return_value=pointer):
-            app.model_hints.show()
-        root.update_idletasks()
-        hint = app.model_hints.window
-        tip, = hint.winfo_children()
-        assert tip.cget("text") == DESCRIPTIONS[last_method][int(code == "en")]
-        if code == "en":
-            assert (hint.winfo_rootx(), hint.winfo_rooty()) == (pointer[0] + 14, pointer[1] + 18)
-        else:
-            assert hint.winfo_rootx() + hint.winfo_width() == pointer[0] - 14
-            assert hint.winfo_rooty() + hint.winfo_height() == pointer[1] - 18
-        app.model_hints.hide()
-        assert app.model_hints.window is None
+        work_left, work_top, work_right, work_bottom = pointer_work_area(root, *pointer)
+        points = [pointer]
+        corner = work_right - 1, work_bottom - 1
+        if code == "de" and corner != pointer:
+            points.append(corner)
+        for index, point in enumerate(points):
+            if index:
+                app.model_hints.schedule(last_method)
+                app.model_hints.control.after_cancel(app.model_hints.timer)
+            with patch.object(tk.Misc, "winfo_pointerxy", return_value=point):
+                app.model_hints.show()
+            root.update_idletasks()
+            hint = app.model_hints.window
+            tip, = hint.winfo_children()
+            assert tip.cget("text") == DESCRIPTIONS[last_method][int(code == "en")]
+            if code == "en":
+                assert (hint.winfo_rootx(), hint.winfo_rooty()) == (pointer[0] + 14, pointer[1] + 18)
+            else:
+                assert hint.winfo_rootx() + hint.winfo_width() == work_right - 1 - 14
+                assert hint.winfo_rooty() + hint.winfo_height() == work_bottom - 1 - 18
+            assert work_left <= hint.winfo_rootx() < hint.winfo_rootx() + hint.winfo_width() <= work_right
+            assert work_top <= hint.winfo_rooty() < hint.winfo_rooty() + hint.winfo_height() <= work_bottom
+            app.model_hints.hide()
+            assert app.model_hints.window is None
     from fractions import Fraction
     from types import SimpleNamespace
     from PIL import Image

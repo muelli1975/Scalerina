@@ -93,7 +93,7 @@ DESCRIPTIONS = {
 }
 
 
-def pointer_work_area(widget, x, y):
+def _pointer_geometry(widget, x, y):
     if widget.tk.call('tk', 'windowingsystem') == 'win32':
         import ctypes
         from ctypes import wintypes
@@ -110,15 +110,24 @@ def pointer_work_area(widget, x, y):
         info.size = ctypes.sizeof(info)
         monitor = nearest(wintypes.POINT(x, y), 2)
         if monitor and user32.GetMonitorInfoW(wintypes.HANDLE(monitor), ctypes.byref(info)):
-            return info.work.left, info.work.top, info.work.right, info.work.bottom
+            work = info.work
+            # The pointer can cross the taskbar before a delayed hint opens.
+            # Clamp only when Windows identified the actual monitor.
+            x = min(max(x, work.left), work.right - 1)
+            y = min(max(y, work.top), work.bottom - 1)
+            return (x, y), (work.left, work.top, work.right, work.bottom)
     left, top = widget.winfo_vrootx(), widget.winfo_vrooty()
-    return left, top, left + widget.winfo_vrootwidth(), top + widget.winfo_vrootheight()
+    return (x, y), (left, top, left + widget.winfo_vrootwidth(), top + widget.winfo_vrootheight())
+
+
+def pointer_work_area(widget, x, y):
+    return _pointer_geometry(widget, x, y)[1]
 
 
 def position_tooltip(window):
     window.update_idletasks()
-    pointer_x, pointer_y = window.winfo_pointerxy()
-    left, top, right, bottom = pointer_work_area(window, pointer_x, pointer_y)
+    (pointer_x, pointer_y), (left, top, right, bottom) = _pointer_geometry(
+        window, *window.winfo_pointerxy())
     width, height = window.winfo_reqwidth(), window.winfo_reqheight()
     x, y = pointer_x + 14, pointer_y + 18
     # If Tk only reports the primary display, keep the cursor as the anchor
