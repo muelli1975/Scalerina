@@ -622,7 +622,7 @@ class App:
         return bool(value) and Path(value).expanduser().is_dir()
 
     def pick_output(self):
-        value = filedialog.askdirectory(parent=self.root, title=translate("Ausgabeordner wählen"),
+        value = filedialog.askdirectory(parent=self.root, title=translate("Ausgabeordner auswählen"),
                                         initialdir=self.output.get() or self.settings.get("input_folder") or str(Path.home()))
         if value:
             self.output.set(value)

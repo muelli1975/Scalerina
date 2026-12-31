@@ -81,7 +81,7 @@ ENGLISH = {
     "Bitte eine Länge größer als 00:00:00 eingeben.": "Enter a length greater than 00:00:00.",
     "Die Startzeit liegt hinter dem Videoende.": "The start time is past the end of the video.",
     "Einstellungen konnten nicht gespeichert werden.": "Could not save settings.",
-    "Videodatei öffnen": "Open video file", "Alle Dateien": "All files", "Ausgabeordner wählen": "Choose output folder",
+    "Videodatei öffnen": "Open video file", "Alle Dateien": "All files", "Ausgabeordner auswählen": "Choose output folder",
     "Abgebrochen": "Canceled", "Programm wird beendet …": "Closing application …",
     "Laufenden Auftrag abbrechen und Scalerina schließen?": "Cancel the current job and close Scalerina?",
     "Video wird geprüft …": "Inspecting video …", "Halbbilder": "Interlaced",
