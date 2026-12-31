@@ -138,6 +138,14 @@ def check_dialogs(view):
                 dialog = PreloadDialog(root, 'CPU', excluded=None)
                 try:
                     check_preload_rows(dialog)
+                    body = dialog.download_list.catalog
+                    content = body.nametowidget(body.itemcget(body.find_all()[0], 'window'))
+                    boxes = [w for panel in content.winfo_children() for row in panel.winfo_children()
+                             for w in row.winfo_children() if hasattr(w, '_checkbox_width')]
+                    self.assertTrue(boxes)
+                    for box in boxes:
+                        self.assertEqual((box.cget('height'), box.cget('checkbox_width'),
+                                          box.cget('checkbox_height')), (24, 24, 24))
                 finally:
                     dialog.destroy()
 

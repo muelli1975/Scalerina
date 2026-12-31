@@ -146,7 +146,9 @@ class PreloadDialog(tk.Toplevel):
         row.pack(fill="x", pady=(0, 2))
         value = tk.BooleanVar(self)
         control = checkbox(row, METHODS[method].name, value, lambda m=method: self.changed(m))
-        control.configure(bg_color=PANEL_BG)
+        # Dense catalogue rows use the checkbox height. The main form
+        # keeps its regular row height and the footer stays visible.
+        control.configure(bg_color=PANEL_BG, height=24)
         control.pack(side="left")
         note = translate(LICENSES[method])
         if method == excluded:
