@@ -29,6 +29,8 @@ def fixture(app,lang):
                                    popup=None if n in disabled else [20,70,150,100],
                                    options=['Alpha'],value='Alpha',selected=0,
                                    shown=[] if n in disabled else ['✓  Alpha']))
+    if app=='Scalerina':
+        r.update(manual_ratio='4:3',framing_restored=True)
     if app in HELP:
         r.update(help=[HELP[app][i],[20,30,640,480],96],help_focus=True,help_return=True)
     for label,title in required_dialogs(app,lang).items():
@@ -136,6 +138,16 @@ class RequiredActions(unittest.TestCase):
                 bad['menus'][n]['popup']=[20,70,150,100]
                 with self.assertRaises(ValueError):
                     check_actions(app,bad)
+
+    def test_adjustment_only_counts_in_manual_mode_and_must_be_restored(self):
+        row=fixture('Scalerina','de')
+        check_actions('Scalerina',row)
+        for bad in (dict(manual_ratio=''),dict(framing_restored=False)):
+            with self.assertRaises(ValueError):
+                check_actions('Scalerina',dict(row,**bad))
+        row['menus'][6].update(enabled=False,popup=None,shown=[])
+        with self.assertRaises(ValueError):
+            check_actions('Scalerina',row)
 
     def test_catalog(self):
         self.assertEqual(len(HOVER),11)

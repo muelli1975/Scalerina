@@ -69,12 +69,15 @@ def check_menu_targets(row):
 
 
 SELECTORS = {'Dreamhild': (9,{7,8}), 'RestoRenate': (11,{3,4,10}),
-             'Scalerina': (8,{6}), 'DiaDoris': (3,set())}
+             'Scalerina': (8,set()), 'DiaDoris': (3,set())}
 
 
 def check_selectors(app,row):
     """Do not credit disabled selectors, stale clicks or a different popup."""
     fields=row['probe']['fields']
+    if app=='Scalerina':
+        require(row.get('manual_ratio')=='4:3' and row.get('framing_restored') is True,
+                'missing manual aspect or automatic mode not restored')
     count,disabled=SELECTORS[app]
     require(len(fields)==len(row['menus'])==row['expected_menus']==count,
             'missing selectors')

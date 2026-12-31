@@ -170,9 +170,43 @@ def check(h,result,windows,proc,out,name,press,app):
     fields=p['fields']
     if not live or {f[0] for f in fields}!=set(positions()['selectors']):
         raise AssertionError('selector inventory changed')
+    if len(fields)!=8 or fields[5][1]!='Combobox' or fields[6][1]!='Combobox':
+        raise AssertionError('expected aspect and adjustment fields')
+    ratio,adjustment=fields[5][0],fields[6][0]
+    initial=positions()['selectors']
+    if (initial[ratio]['selected']!=0 or initial[ratio]['options'][1]!='4:3'
+            or initial[adjustment]['enabled']):
+        raise AssertionError('unexpected default framing')
+
+    def change_ratio(key):
+        item=positions()['selectors'][ratio]
+        if not item['hit'] or not item['enabled'] or not seen(item['rect']):
+            raise AssertionError('aspect selector is not available')
+        move(item['rect'],True)
+        fresh=positions()['selectors'][ratio]
+        if not fresh['pointer'] or item['rect']!=fresh['rect'] or not focus(h):
+            raise AssertionError('aspect selector moved')
+        u.mouse_event(2,0,0,0,0)
+        time.sleep(.07)
+        u.mouse_event(4,0,0,0,0)
+        time.sleep(.24)
+        if not positions()['selectors'][ratio]['shown']:
+            raise AssertionError('aspect choices missing')
+        for code in (key,13):
+            u.keybd_event(code,0,0,0)
+            time.sleep(.04)
+            u.keybd_event(code,0,2,0)
+            time.sleep(.14)
+        return positions()['selectors']
+
     result['expected_menus']=len(fields)
     result['menus']=[]
     for n,(path,kind,*_) in enumerate(fields):
+        if path==adjustment:
+            current=change_ratio(40)  # Choose 4:3 only in the disposable profile.
+            result['manual_ratio']=current[ratio]['value']
+            if current[ratio]['value']!='4:3' or not current[adjustment]['enabled']:
+                raise AssertionError('manual adjustment not enabled')
         item=positions()['selectors'][path]
         if not item['hit'] or not seen(item['rect']):
             raise AssertionError(f'unsafe coordinates for {path}')
@@ -204,6 +238,10 @@ def check(h,result,windows,proc,out,name,press,app):
             unchanged=fresh['value']==after['value']))
         if not result['menus'][-1]['closed'] or not focus(h):
             raise AssertionError(f'menu stayed open or lost focus: {path}')
+        if path==adjustment:
+            final=change_ratio(38)
+            result['framing_restored']=(final[ratio]['value']==initial[ratio]['value']
+                and not final[adjustment]['enabled'] and final[adjustment]['value']==initial[adjustment]['value'])
     result['dialogs']=[]
     result['dialog_checks']={}
     for label in required_dialogs(app,lang):
