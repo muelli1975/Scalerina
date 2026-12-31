@@ -7,15 +7,10 @@ permissions:
   contents: read
 jobs:
   test:
-    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[native-ui-test]')
+    if: github.event.repository.private == false && (contains(github.event.head_commit.message, '[native-ui-test]') || contains(github.event.head_commit.message, '[apple-check]'))
     strategy:
       fail-fast: false
-      matrix:
-        include:
-        - os: ubuntu-24.04
-          label: Linux_x64
-        - os: macos-15
-          label: macOS_AppleSilicon
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message, '[apple-check]') && '{"include":[{"os":"macos-26","label":"macOS_AppleSilicon"}]}' || '{"include":[{"os":"ubuntu-24.04","label":"Linux_x64"},{"os":"macos-15","label":"macOS_AppleSilicon"}]}') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     env:
