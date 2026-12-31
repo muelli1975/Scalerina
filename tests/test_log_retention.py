@@ -69,6 +69,25 @@ class LogRetention(unittest.TestCase):
         self.assertTrue(self.old.is_symlink())
         self.assertEqual(target.read_bytes(), self.content)
 
+    def test_count_limit_does_not_remove_unrelated_or_active_files(self):
+        from log_retention import prune_run_logs
+        self.old.write_bytes(b'other program')
+        legacy = self.folder / "ComfyUI-20260101-000000-111111.log"
+        legacy.write_bytes(b'unrelated data')
+        active = "20260101-000000-222222"
+        current = self.folder / f'Export-{active}.log'
+        current.write_bytes(self.content)
+        previous = []
+        for i in range(13):
+            candidate = self.folder / f'Export-20260101-133000-{i:06}.log'
+            candidate.write_bytes(self.content)
+            previous.append(candidate)
+        prune_run_logs(self.folder, active)
+        self.assertEqual(self.old.read_bytes(), b'other program')
+        self.assertEqual(legacy.read_bytes(), b'unrelated data')
+        self.assertEqual(current.read_bytes(), self.content)
+        self.assertEqual([p for p in previous if p.exists()], previous[-9:])
+
     def test_name_without_matching_contents_is_not_enough(self):
         self.old.write_bytes(b'not an application log')
         self.age(self.old)

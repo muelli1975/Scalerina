@@ -46,7 +46,6 @@ VIDEO_EXTENSIONS = (".mp4", ".mkv", ".mov", ".m4v", ".avi", ".wmv", ".asf", ".we
 DEVICES = device_choices()
 HEIGHTS = (*RELATIVE_TARGETS, "480", "720", "1080", "1440", "2160")
 SETTINGS = APP_DIR / "settings.json"
-RUN_LOG_NAME = re.compile(r"(?:Export|ComfyUI)-(\d{8}-\d{6}-\d{6})\.log")
 ADJUSTMENT_TIP = (
     "Anpassen: Streckt oder staucht das vollständige Bild auf das gewählte Seitenverhältnis.\n\n"
     "Beschneiden: Behält die Bildproportionen bei und entfernt überstehende Bildbereiche. "
@@ -85,20 +84,6 @@ def format_exact_duration(seconds):
     milliseconds = round(seconds * 1000)
     whole, fraction = divmod(milliseconds, 1000)
     return f"{format_duration(whole)}.{fraction:03d}" if fraction else format_duration(whole)
-
-
-def prune_run_logs(folder, active_run):
-    if folder.is_symlink() or getattr(folder, "is_junction", lambda: False)():
-        return
-    grouped = {}
-    for path in folder.iterdir():
-        match = RUN_LOG_NAME.fullmatch(path.name)
-        if match and not path.is_symlink() and path.is_file():
-            grouped.setdefault(match[1], []).append(path)
-    previous = sorted(run for run in grouped if run != active_run)
-    for run in previous[:-9]:
-        for path in grouped[run]:
-            path.unlink(missing_ok=True)
 
 
 def open_path(path):
@@ -877,6 +862,7 @@ class App:
                 handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
                 logger.addHandler(handler)
                 try:
+                    from log_retention import prune_run_logs
                     prune_run_logs(self.log_folder, name)
                 except OSError as exc:
                     logger.warning("Ältere Laufprotokolle konnten nicht bereinigt werden · %s", exc)
