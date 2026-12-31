@@ -24,7 +24,8 @@ class StreamingVideoWriter:
     def start_encoder(self, size):
         self.target.parent.mkdir(parents=True, exist_ok=True)
         filters = (f"scale={self.width}:{self.height}:flags=accurate_rnd+bilinear:in_range=pc:"
-                   "out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1")
+                   "out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1,"
+                   "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=limited")
         self.size = size
         return subprocess.Popen([
             self.ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-y",

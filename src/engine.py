@@ -795,7 +795,8 @@ def export_flashvsr_turbo(source, video, start, duration, size, target, work, ca
             raise Cancelled
         output_filter = (f"crop={width}:{height}:0:0,"
                          "scale=flags=accurate_rnd:in_range=pc:out_color_matrix=bt709:out_range=tv,"
-                         "format=yuv420p,setsar=1")
+                         "format=yuv420p,setsar=1,"
+                         "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=limited")
         if video.window and video.window.warmup:
             output_filter += f",trim=start_frame={video.window.warmup},setpts=PTS-STARTPTS"
         LOG.info("FlashVSR+ Turbo · MP4 H.264 (libx264, CRF %d)", quality)
@@ -925,7 +926,8 @@ def export_onnx(source, video, start, duration, size, target, work, cancel, upda
     infer = [str(python), "-u", str(ROOT / "cpu_inference.py"), str(model), device, str(video.width),
              str(video.height), str(model_width), str(model_height)]
     to_yuv = (f"scale={size[0]}:{size[1]}:flags=lanczos+accurate_rnd:in_range=pc:"
-              "out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1")
+              "out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1,"
+              "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=limited")
     encoded = work / "cpu.mp4"
     encode = ffmpeg("-xerror", "-f", "rawvideo", "-pixel_format", "rgb48le", "-video_size",
                     f"{model_width}x{model_height}", "-framerate", video.fps_arg, "-i", "pipe:0",

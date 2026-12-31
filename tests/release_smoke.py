@@ -1,6 +1,7 @@
 """Exercise folder export, VFR timing and optional finish actions in the extracted app."""
 from errno import ENOTSUP
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -27,6 +28,10 @@ for name in ("tools", "bundled_models", "licenses"):
     assert not (application / "_internal" / name).exists(), name
 for name in ("ffmpeg", "ffprobe"):
     assert Path(tool(name)).parent == application / "tools", tool(name)
+# Measure real RGB-to-MP4 output using the extracted worker and packaged tools.
+sdr = runpy.run_path(str(Path(__file__).with_name("test_sdr_color.py")), run_name="packaged_sdr")
+sdr["SDRWriterTest"]("test_mp4_display_levels_and_tags").debug()
+print("SDR patch levels and BT.709 stream tags verified", flush=True)
 model_times = {path: path.stat().st_mtime_ns for path in models.glob("*.onnx")}
 
 
