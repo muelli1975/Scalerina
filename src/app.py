@@ -1,6 +1,7 @@
 """Scalerina desktop application."""
 import ui_standard as ui
 import windows_dpi
+import animation_input as anim
 from dialog_buttons import DialogButton
 import download_view
 from dataclasses import replace as replace_result
@@ -33,7 +34,7 @@ from model_hints import ModelHints, pointer_work_area
 from onnx_backends import device_choices
 from selection_menu import SelectionMenu
 from setup_backend import format_download_size, provision
-from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, HOVER_BG, MUTED, PANEL_BG, SECONDARY_BG, TEXT,
+from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, HOVER_BG, MUTED, SECONDARY_BG, TEXT,
                    apply_theme, checkbox, set_control_state)
 from titlebar import install_tk_titlebars
 from version import VERSION
@@ -41,7 +42,7 @@ from workflows import (CPU_DEVICE, GPU_DEVICE, LANCZOS, METHODS,
                        RELATIVE_TARGETS, grouped_methods, methods_for_device, model_name)
 
 DEFAULT_METHOD = "nomos_strong"
-VIDEO_EXTENSIONS = (".mp4", ".mkv", ".mov", ".m4v", ".avi", ".wmv", ".asf", ".webm",
+VIDEO_EXTENSIONS = (".gif", ".avif", ".png", ".mp4", ".mkv", ".mov", ".m4v", ".avi", ".wmv", ".asf", ".webm",
                     ".m2ts", ".mts", ".mpg", ".mpeg")
 DEVICES = device_choices()
 HEIGHTS = (*RELATIVE_TARGETS, "480", "720", "1080", "1440", "2160")
@@ -780,13 +781,15 @@ class App:
             batch = bool(value) and source.is_dir()
             if batch:
                 sources = tuple(sorted(
-                    (path for path in source.iterdir() if path.suffix.lower() in VIDEO_EXTENSIONS and path.is_file()),
+                    (path for path in source.iterdir() if path.suffix.lower() in VIDEO_EXTENSIONS and path.is_file()
+                     and (path.suffix.lower() not in anim.EXTENSIONS or
+                          (anim.first_frame(path) == path and anim.is_animation(path)))),
                     key=lambda path: (path.name.casefold(), path.name),
                 ))
                 if not sources:
                     raise JobError("Der Ordner enthält keine unterstützten Videos.")
             elif value and source.is_file():
-                sources = (source,)
+                sources = (anim.first_frame(source),)
             else:
                 raise JobError("Bitte eine vorhandene Videodatei oder einen Ordner auswählen.")
             full = batch or self.full.get()

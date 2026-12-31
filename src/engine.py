@@ -1,5 +1,6 @@
 """Local video exports with NVEncC or CPU ONNX Runtime and FFmpeg."""
 from contextlib import ExitStack, nullcontext
+import animation_input as anim
 from dataclasses import dataclass, replace
 from errno import EACCES, ENOSYS, ENOTSUP, EPERM, EXDEV
 from fractions import Fraction
@@ -95,6 +96,7 @@ class Video:
     variable_fps: bool = False
     window: FrameWindow | None = None
     copy_audio: bool = False
+    animation_path: Path | None = None
 
     @property
     def fps_arg(self):
@@ -208,7 +210,16 @@ def variable_frame_timing(path, stream_index, cancel, duration=None):
     return False
 
 
+def animation_source(source, cancel):
+    if Path(source).suffix.lower() not in anim.EXTENSIONS:
+        return nullcontext(source)
+    return anim.video_input(source, tool("ffmpeg"), lambda: check_cancel(cancel))
+
+
 def probe(path, cancel, count=False, *, check_timing=False):
+    if Path(path).suffix.lower() in anim.EXTENSIONS:
+        with animation_source(path, cancel) as actual:
+            return probe(actual, cancel, count, check_timing=check_timing)
     cmd = [tool("ffprobe"), "-v", "error", "-of", "json", "-show_streams", "-show_format"]
     if count:
         cmd += ["-count_packets"]
@@ -309,6 +320,7 @@ def prepare_video(video, framing=None):
 
 
 def source_args(source, video, start):
+    source = video.animation_path or source
     window = video.window
     if window is None:
         return ["-ss", f"{start:.9f}", "-i", source]
@@ -338,6 +350,9 @@ def decode_filters(video):
 
 
 def preview_frame(source, video, seconds, cancel):
+    if Path(source).suffix.lower() in anim.EXTENSIONS:
+        with animation_source(source, cancel) as actual:
+            return preview_frame(actual, video, seconds, cancel)
     check_cancel(cancel)
     scale = min(1, 1100 / video.width, 750 / video.height)
     width, height = max(1, round(video.width * scale)), max(1, round(video.height * scale))
@@ -648,7 +663,8 @@ def export_nvenc(source, video, start, duration, size, target, work, cancel, upd
     try:
         supported_matrix = video.matrix in ONNX_MATRICES | {None}
         full_input = video.window is None or (video.window.first == 0 and video.window.stop == video.native_frames)
-        if start == 0 and duration is None and video.native_frames and supported_matrix and full_input:
+        if (not video.animation_path and start == 0 and duration is None
+                and video.native_frames and supported_matrix and full_input):
             try:
                 frames = run_nvenc(source, video, start, duration, size, encoded, work, cancel, update, started,
                                    True, method=method, quality=quality, native_size=native_size)
@@ -1191,8 +1207,10 @@ def render_nvenc_recording(source, video, start, duration, size, target, work, c
     stat = source.stat()
     identity = [1, str(source.resolve()), stat.st_size, stat.st_mtime_ns, start, duration, video.fps_arg,
                 repr(video.geometry), list(size), method, quality]
-    native = (start == 0 and duration is None and bool(video.native_frames)
+    native = (not video.animation_path and start == 0 and duration is None and bool(video.native_frames)
               and video.matrix in ONNX_MATRICES | {None})
+    if anim.is_sequence(source):
+        identity.append([list(item) for item in anim.sequence_stamp(source)])
     if manifest.is_file():
         state = json.loads(manifest.read_text(encoding="utf-8"))
         if state["source"] != identity:
@@ -1282,6 +1300,8 @@ def render_checked_parts(source, video, start, duration, size, target, work, can
     stat = source.stat()
     identity = [1, str(source.resolve()), stat.st_size, stat.st_mtime_ns, start, duration, video.fps_arg,
                 repr(video.geometry), list(size), method, quality, device, PART_FRAMES, CONTEXT_FRAMES]
+    if anim.is_sequence(source):
+        identity.append([list(item) for item in anim.sequence_stamp(source)])
     if manifest.is_file():
         state = json.loads(manifest.read_text(encoding="utf-8"))
         if state["source"] != identity:
@@ -1418,7 +1438,9 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
         LOG.info("Seitenverhältnis %s · vorbereitet %d × %d px · Beschnitt %s",
                  video.geometry.ratio, video.width, video.height, video.geometry.crop or "ohne")
     output.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".scalerina-", dir=output) as tmp:
+    with animation_source(source, cancel) as actual, tempfile.TemporaryDirectory(prefix=".scalerina-", dir=output) as tmp:
+        if actual != source:
+            video = replace(video, animation_path=actual)
         work = Path(tmp).resolve()
         result = work / "result.mp4"
         for method in methods:
@@ -1452,7 +1474,8 @@ def run_job(source, output, methods, height, start, duration, cancel, update, on
                                 source, video, start, duration, size, result, work, cancel, update,
                                 method, quality, device, parts, session)
                 report_export_stage(update, method, "Ausgabedatei wird abgelegt …", frames=frames)
-                dest = commit_result(result, output, source.stem, method, size[1])
+                stem = source.parent.name if anim.is_sequence(source) else source.stem
+                dest = commit_result(result, output, stem, method, size[1])
             except (JobError, OSError, ValueError, WorkerError) as exc:
                 LOG.exception("Modell %s", method)
                 on_result(ModelResult(method, None, export_time() - started, str(exc)))
