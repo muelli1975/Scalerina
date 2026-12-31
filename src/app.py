@@ -121,6 +121,8 @@ def format_exact_duration(seconds):
 
 
 def prune_run_logs(folder, active_run):
+    if folder.is_symlink() or getattr(folder, "is_junction", lambda: False)():
+        return
     grouped = {}
     for path in folder.iterdir():
         match = RUN_LOG_NAME.fullmatch(path.name)
@@ -206,6 +208,9 @@ class App:
         self.running_method = None
         self.closing = False
         self.log_folder = APP_DIR / "logs"
+        if not self.resume_file.exists():
+            from log_retention import expire_logs
+            expire_logs(self.log_folder)
         self.export_log = None
         self.batch_progress = None
         self.export_fraction = 0.0
