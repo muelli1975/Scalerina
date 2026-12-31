@@ -1,4 +1,5 @@
 """Choose and prepare optional models independently of an export."""
+import ui_standard as ui
 from dialog_buttons import DialogButton
 import download_view
 from dataclasses import dataclass
@@ -105,33 +106,33 @@ class PreloadDialog(tk.Toplevel):
         groups = list(grouped_methods(methods_for_device(device)))
         split = max(1, len(groups) // 2)
         for column, sections in enumerate((groups[:split], groups[split:])):
-            panel = tk.Frame(body, bg=PANEL_BG, padx=12, pady=8)
-            panel.grid(row=0, column=column, padx=(8 if column else 0, 0), sticky="nsew")
+            panel = tk.Frame(body, bg=PANEL_BG, padx=ui.INSET, pady=ui.GAP_CONTROL)
+            panel.grid(row=0, column=column, padx=(ui.GAP_CONTROL if column else 0, 0), sticky="nsew")
             for index, (category, methods) in enumerate(sections):
                 ttk.Label(panel, text=translate(category), background=PANEL_BG).pack(
                     anchor="w", pady=(8 if index else 0, 4))
                 for method in methods:
                     self.add_model(panel, method, excluded)
 
-        footer = tk.Frame(self, bg=APP_BG, padx=14, pady=10)
+        footer = tk.Frame(self, bg=APP_BG, padx=ui.INSET, pady=ui.GAP_CONTROL)
         footer.pack(side="bottom", fill="x", before=viewport)
         self.download_list = download_view.PreloadDownloadList(footer, 'en' if translate('Abbrechen') == 'Cancel' else 'de')
-        self.download_list.pack(fill='x', pady=(0, 3))
+        self.download_list.pack(fill='x', pady=(0, ui.GAP_LABEL))
         self.total = tk.StringVar(self)
         self.runtime = tk.StringVar(self)
         for value in (self.total, self.runtime):
             tk.Label(footer, textvariable=value, bg=APP_BG, fg=MUTED, justify="left",
-                     wraplength=650).pack(anchor="w", pady=(0, 8))
+                     wraplength=650).pack(anchor="w", pady=(0, ui.GAP_CONTROL))
         actions = tk.Frame(footer, bg=APP_BG)
         actions.pack(fill="x")
         DialogButton(actions, text=translate("Alle auswählen"),
                    command=lambda: self.select_all(True)).pack(side="left")
         DialogButton(actions, text=translate("Auswahl leeren"),
-                   command=lambda: self.select_all(False)).pack(side="left", padx=6)
+                   command=lambda: self.select_all(False)).pack(side="left", padx=ui.HALF_CONTROL)
         cancel = DialogButton(actions, text=translate("Abbrechen"), command=self.destroy)
         self.submit = DialogButton(actions, text=translate("Vorab laden"), command=self.apply, style="Primary.TButton")
         self.submit.pack(side="right")
-        cancel.pack(side="right", padx=6)
+        cancel.pack(side="right", padx=ui.HALF_CONTROL)
         self.bind("<Escape>", lambda _: self.destroy())
         self.update_total()
         viewport.fit(footer)
@@ -143,7 +144,7 @@ class PreloadDialog(tk.Toplevel):
 
     def add_model(self, panel, method, excluded):
         row = tk.Frame(panel, bg=PANEL_BG)
-        row.pack(fill="x", pady=(0, 2))
+        row.pack(fill="x", pady=(0, ui.GAP_LABEL))
         value = tk.BooleanVar(self)
         control = checkbox(row, METHODS[method].name, value, lambda m=method: self.changed(m))
         # Dense catalogue rows use the checkbox height. The main form
@@ -298,13 +299,13 @@ class ModelDownloads:
         self.window.configure(bg=APP_BG, padx=14, pady=12)
         self.window.resizable(False, False)
         self.window.bind("<Escape>", lambda _: self.dismiss())
-        panel = tk.Frame(self.window, bg=PANEL_BG, padx=12, pady=10)
+        panel = tk.Frame(self.window, bg=PANEL_BG, padx=ui.INSET, pady=ui.GAP_CONTROL)
         panel.pack(fill="both", expand=True)
         panel.columnconfigure(0, weight=1, minsize=424)
         self.label = ProgressText(panel, bg=PANEL_BG, fg=TEXT)
         self.label.grid(row=0, column=0, sticky="ew")
         self.bar = ProgressTrack(panel, PANEL_BG, GOLD, BORDER)
-        self.bar.grid(row=1, column=0, sticky="ew", pady=6)
+        self.bar.grid(row=1, column=0, sticky="ew", pady=ui.HALF_CONTROL)
         self.details = ProgressText(panel, bg=PANEL_BG, fg=MUTED)
         self.details.grid(row=2, column=0, sticky="ew")
         # Show multi-file consent in the space already reserved for details.
@@ -317,11 +318,11 @@ class ModelDownloads:
         self.extra_text.configure(yscrollcommand=extra_bar.set)
         self.extra_text.pack(fill="both", expand=True)
         actions = tk.Frame(self.window, bg=APP_BG)
-        actions.pack(fill="x", pady=(8, 0))
+        actions.pack(fill="x", pady=(ui.GAP_CONTROL, 0))
         self.hide = DialogButton(actions, command=self.dismiss)
         self.hide.pack(side="left")
         self.stop = DialogButton(actions, command=self.abort)
-        self.stop.pack(side="right", padx=(4, 6))
+        self.stop.pack(side="right", padx=(ui.GAP_LABEL, ui.GAP_CONTROL))
         self.accept = DialogButton(actions, style="Primary.TButton", command=self.approve_extra)
         self.progress(None, None, "Modelldateien werden geprüft …")
         self.app.update_download_controls()

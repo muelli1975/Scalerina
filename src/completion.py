@@ -1,4 +1,5 @@
 """Optional session-only action after a successful export."""
+import ui_standard as ui
 from dialog_buttons import DialogButton
 import math
 import os
@@ -58,10 +59,10 @@ class Completion:
         dialog.title(translate(SHUTDOWN))
         dialog.transient(root)
         dialog.resizable(False, False)
-        body = ttk.Frame(dialog, padding=16)
+        body = ttk.Frame(dialog, padding=ui.INSET)
         body.pack(fill="both", expand=True)
         self.note = ttk.Label(body, wraplength=380, justify="left")
-        self.note.pack(anchor="w", pady=(0, 12))
+        self.note.pack(anchor="w", pady=(0, ui.INSET))
         self.cancel_button = DialogButton(body, text=translate("Abbrechen"), command=self.cancel)
         self.cancel_button.pack(anchor="e")
         dialog.protocol("WM_DELETE_WINDOW", self.cancel)

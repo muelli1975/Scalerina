@@ -1,4 +1,5 @@
 """Optional crop selection using TransCora's still-frame timeline controls."""
+import ui_standard as ui
 from dialog_buttons import DialogButton
 from dataclasses import replace
 import io
@@ -44,7 +45,7 @@ class CropPreview:
         self.dialog.bind("<Destroy>", self.destroyed, add="+")
         self.dialog.bind("<Button-1>", self.leave_field, add="+")
 
-        body = ttk.Frame(self.dialog, padding=14)
+        body = ttk.Frame(self.dialog, padding=ui.INSET)
         body.pack(fill="both", expand=True)
         body.columnconfigure(0, weight=1)
         body.rowconfigure(2, weight=1)
@@ -54,7 +55,7 @@ class CropPreview:
         self.time_var = tk.StringVar(value=format_time(start))
         self.displayed_time = self.time_var.get()
         self.time_entry = ttk.Entry(clock, textvariable=self.time_var, width=15, exportselection=False)
-        self.time_entry.pack(side="left", padx=8)
+        self.time_entry.pack(side="left", padx=ui.GAP_CONTROL)
         self.time_entry.bind("<Return>", lambda _event: self.request())
         self.time_entry.bind("<FocusOut>", lambda _event: self.time_entry.selection_clear())
         end_label = format_time(self.end) if self.end is not None else "Dauer unbekannt"
@@ -64,7 +65,7 @@ class CropPreview:
         last = max(start, self.end - 1 / float(video.fps)) if self.end is not None else start
         self.timeline = Timeline(body, from_=start, to=last, command=self.position_changed,
                                  state="normal" if last > start else "disabled")
-        self.timeline.grid(row=1, column=0, sticky="ew", pady=(8, 6))
+        self.timeline.grid(row=1, column=0, sticky="ew", pady=(ui.GAP_CONTROL, ui.GAP_CONTROL))
         self.timeline.bind("<ButtonRelease-1>", self.timeline_released, add="+")
         self.timeline.bind("<KeyRelease>", self.timeline_released, add="+")
         self.canvas = tk.Canvas(body, background=SECONDARY_BG, highlightthickness=0, borderwidth=0)
@@ -76,17 +77,17 @@ class CropPreview:
         self.canvas.bind("<ButtonRelease-1>", lambda _event: setattr(self, "drag", None))
         self.note = DisplayText(value="Kontrollbild wird geladen …")
         ttk.Label(body, textvariable=self.note, foreground=MUTED, wraplength=760).grid(
-            row=3, column=0, sticky="w", pady=(9, 0))
+            row=3, column=0, sticky="w", pady=(ui.GAP_CONTROL, 0))
         ttk.Label(body, text="Ein fester Ausschnitt gilt für das gesamte Video.", foreground=MUTED).grid(
-            row=4, column=0, sticky="w", pady=(3, 0))
+            row=4, column=0, sticky="w", pady=(ui.GAP_LABEL, 0))
         actions = ttk.Frame(body)
-        actions.grid(row=5, column=0, sticky="ew", pady=(12, 0))
+        actions.grid(row=5, column=0, sticky="ew", pady=(ui.INSET, 0))
         DialogButton(actions, text="Zentrieren", command=self.center).pack(side="left")
-        DialogButton(actions, text="Zurücksetzen", command=self.reset).pack(side="left", padx=8)
+        DialogButton(actions, text="Zurücksetzen", command=self.reset).pack(side="left", padx=ui.GAP_CONTROL)
         self.apply_button = DialogButton(actions, text="Übernehmen", command=self.apply,
                                        style="Primary.TButton", state="disabled")
         self.apply_button.pack(side="right")
-        DialogButton(actions, text="Abbrechen", command=self.close).pack(side="right", padx=(0, 8))
+        DialogButton(actions, text="Abbrechen", command=self.close).pack(side="right", padx=(0, ui.GAP_CONTROL))
         self.static_labels = static_labels(body)
         self.refresh_language()
         self.dialog.update_idletasks()

@@ -274,22 +274,22 @@ class App:
         return round(pixels * self.layout_scale)
 
     def build(self):
-        gap = self.layout_px(8)
-        row_pad = self.layout_px(3)
-        button_gap = self.layout_px(5)
-        body = ttk.Frame(self.root, padding=self.layout_px(10))
+        gap = self.layout_px(ui.GAP_CONTROL)
+        row_pad = self.layout_px(ui.HALF_CONTROL)
+        button_gap = self.layout_px(ui.GAP_CONTROL)
+        body = ttk.Frame(self.root, padding=self.layout_px(ui.INSET))
         body.pack(fill="both", expand=True)
         body.columnconfigure(0, weight=1)
         body.rowconfigure(2, weight=1)
 
         top = ttk.Frame(body)
-        top.grid(row=0, column=0, sticky="ew", pady=(0, self.layout_px(4)))
+        top.grid(row=0, column=0, sticky="ew", pady=(0, self.layout_px(ui.GAP_LABEL)))
         ttk.Label(top, text="Scalerina", foreground=LIGHT,
                   font=ui.heading_font(self.root)).pack(side="left")
 
         ttk.Label(top, text="Videos hochskalieren", style="Muted.TLabel",
                   font=ui.heading_font(self.root, subtitle=True)).pack(
-            side="left", padx=self.layout_px(12), pady=(self.layout_px(8), 0))
+            side="left", padx=self.layout_px(ui.INSET), pady=(self.layout_px(ui.GAP_CONTROL), 0))
 
         self.language_name = tk.StringVar(value=LANGUAGES[self.language])
         selector = ttk.Combobox(top, textvariable=self.language_name, values=tuple(LANGUAGES.values()),
@@ -422,7 +422,7 @@ class App:
         self.result_labels = {}
 
         export = ttk.Frame(body)
-        export.grid(row=3, column=0, sticky="ew", pady=(self.layout_px(6), 0))
+        export.grid(row=3, column=0, sticky="ew", pady=(self.layout_px(ui.GAP_CONTROL), 0))
         export.columnconfigure(0, weight=1)
         status = ttk.Frame(export)
         status.grid(row=0, column=0, sticky="ew", pady=(0, row_pad))
@@ -519,7 +519,7 @@ class App:
     def update_framing_controls(self):
         custom = self.aspect.get() == ASPECT_CHOICES[-1]
         if custom and not self.custom_aspect_entry.winfo_manager():
-            self.custom_aspect_entry.pack(side="left", padx=(self.layout_px(8), 0), before=self.adjust_combo)
+            self.custom_aspect_entry.pack(side="left", padx=(self.layout_px(ui.GAP_CONTROL), 0), before=self.adjust_combo)
         elif not custom:
             self.custom_aspect_entry.pack_forget()
         manual = self.aspect.get() != ASPECT_CHOICES[0]
@@ -1189,11 +1189,11 @@ class App:
         dialog.transient(self.root)
         dialog.configure(background=BG)
         dialog.resizable(False, False)
-        content = ttk.Frame(dialog, padding=18)
+        content = ttk.Frame(dialog, padding=ui.INSET)
         content.pack(fill="both")
         ttk.Label(content, text=message, wraplength=480, justify="left").pack(anchor="w")
         actions = ttk.Frame(content)
-        actions.pack(fill="x", pady=(14, 0))
+        actions.pack(fill="x", pady=(ui.INSET, 0))
 
         def open_log():
             try:
@@ -1203,7 +1203,7 @@ class App:
 
         DialogButton(actions, text=translate("Protokoll öffnen"), command=open_log).pack(side="left")
         close = DialogButton(actions, text=translate("Schließen"), command=dialog.destroy, style="Primary.TButton")
-        close.pack(side="right", padx=(10, 0))
+        close.pack(side="right", padx=(ui.GAP_CONTROL, 0))
         dialog.bind("<Escape>", lambda _event: dialog.destroy())
         dialog.update_idletasks()
         x = self.root.winfo_rootx() + (self.root.winfo_width() - dialog.winfo_reqwidth()) // 2
