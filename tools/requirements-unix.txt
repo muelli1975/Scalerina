@@ -1,0 +1,14 @@
+# Portable CPython 3.12 on Linux x64 and macOS arm64. Includes transitive dependencies.
+Pillow==13.0.0
+coloredlogs==15.0.2
+customtkinter==5.2.2
+darkdetect==0.8.0
+flatbuffers==26.12.11
+humanfriendly==10.1
+mpmath==1.3.0
+numpy==2.4.1
+onnxruntime==1.23.2
+packaging==26.4
+protobuf==7.37.1
+psutil==7.2.2
+sympy==1.14.0
