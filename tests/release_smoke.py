@@ -30,6 +30,12 @@ for name in ("ffmpeg", "ffprobe"):
 model_times = {path: path.stat().st_mtime_ns for path in models.glob("*.onnx")}
 
 
+def cancel_test_timers(root):
+    # Dispose of timers owned by this test interpreter before starting another.
+    for job in root.tk.splitlist(root.tk.call("after", "info")):
+        root.tk.call("after", "cancel", job)
+
+
 def wait(root, condition):
     deadline = time.monotonic() + 180
     while not condition():
@@ -280,6 +286,7 @@ def verify_failed_save_retry(folder, source):
             result, = app.result_details.values()
             assert result.output and result.output.is_file() and not app.resume_file.exists()
         finally:
+            cancel_test_timers(root)
             root.destroy()
 
 
@@ -349,6 +356,7 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
             app.cancel_button.invoke()
             wait(root, lambda: not app.busy)
         assert (output / first.name).is_file() and not (output / second.name).exists()
+        cancel_test_timers(root)
         assert app.resume_file.is_file() and seen == [first, second]
 
         def finish(path, _output, methods, _height, _start, _duration, _cancel, _update,
@@ -369,6 +377,7 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
             assert seen == [first, second, second] and not app.resume_file.exists()
             assert app.output.get() == "" and app.current_framing().ratio == gui.parse_ratio("4:3")
         finally:
+            cancel_test_timers(root)
             root.destroy()
 
 
@@ -465,6 +474,7 @@ def verify_real_checkpoint(folder):
             app.close()
             confirm.assert_called_once()
             wait(root,lambda:not app.busy)
+        cancel_test_timers(root)
         loaded, done = load_paused_job(saved)
         assert loaded.resume_id==job.resume_id and list(done)==["1"]
         count = segment_count(loaded)
@@ -488,6 +498,7 @@ def verify_real_checkpoint(folder):
             assert baseline==state(app,"cancelled")
             print("REAL_RESUME",count,"completed segments preserved, continued, cancelled, first file unchanged",flush=True)
         finally:
+            cancel_test_timers(root)
             root.destroy()
 
 
@@ -640,6 +651,7 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
             assert gui.load_settings()["method"] == "pulse_fast"
             assert app.completion.choice.get() == NOTHING
         finally:
+            cancel_test_timers(root)
             root.destroy()
 
 assert all(path.stat().st_mtime_ns == start for path, start in model_times.items())
