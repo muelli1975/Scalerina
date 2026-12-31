@@ -29,7 +29,7 @@ from framing import ADJUSTMENTS, ASPECT_CHOICES, Framing, parse_ratio
 from crop_preview import CropPreview
 from language import ChoiceLabels, DisplayText, LANGUAGES, set_language, static_labels, translate
 from preload_models import ModelDownloads, download_amount
-from model_hints import ModelHints, position_tooltip
+from model_hints import ModelHints, pointer_work_area, position_tooltip
 from onnx_backends import device_choices
 from selection_menu import SelectionMenu
 from setup_backend import format_download_size, provision
@@ -172,6 +172,22 @@ def style_table_headings(tree):
                                           for name, options in layout])
     # Mark the final column without taking over Tk's pointer handling.
     tree.tk.call(tree, 'heading', tree['columns'][-1], 'state', 'user1')
+
+
+def _post_completion_choices(combo):
+    """Tk compares against screen height, which includes the taskbar."""
+    y, height = combo.winfo_rooty(), combo.winfo_height()
+    _, top, _, bottom = pointer_work_area(
+        combo, combo.winfo_rootx() + combo.winfo_width() // 2, y + height // 2)
+    reserve = height * len(CHOICES)
+    above = y + height + reserve > bottom and y - reserve >= top
+    # Keep the width and horizontal shift set by the shared menu fitter.
+    style = ttk.Style(combo)
+    name = combo.cget("style")
+    offsets = combo.tk.splitlist(style.lookup(name, "postoffset") or "0 0 0 0")
+    pad = max(0, combo.winfo_screenheight() - y + 1) if above else 0
+    if int(offsets[3]) != pad:
+        style.configure(name, postoffset=(*map(int, offsets[:3]), pad))
 
 
 class App:
@@ -454,6 +470,10 @@ class App:
         footer.grid(row=2, column=0, sticky="ew", pady=(gap, 0))
         ttk.Label(footer, text="Nach dem Export").pack(side="left", padx=(0, gap))
         self.completion_selector = ttk.Combobox(footer, state="readonly", width=25)
+        if sys.platform == "win32":
+            self.completion_selector.configure(
+                style="Completion.TCombobox",
+                postcommand=lambda: _post_completion_choices(self.completion_selector))
         self.completion_selector.pack(side="left")
         self.choices += (ChoiceLabels(self.completion_selector, self.completion.choice, CHOICES),)
         actions = ttk.Frame(footer)
