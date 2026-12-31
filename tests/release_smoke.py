@@ -238,7 +238,7 @@ def verify_progress_layout(root, app):
     app.remaining.set("Noch ca. 01:23:45")
     root.update()
     assert label.winfo_height() >= label.winfo_reqheight() > line_height
-    assert int(label.cget("wraplength")) <= label.winfo_width()
+    assert label.winfo_pixels(label.cget("wraplength")) <= label.winfo_width()
     assert label.winfo_x() + label.winfo_width() < remaining.winfo_x()
     assert remaining.winfo_width() == remaining.winfo_reqwidth()
     assert (root.winfo_width(), root.winfo_height()) == window_size
