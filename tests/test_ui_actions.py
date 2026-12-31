@@ -149,6 +149,19 @@ class RequiredActions(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_actions('Scalerina',row)
 
+    def test_export_menu_above_taskbar_at_150_percent(self):
+        for lang, x in (('de', 483), ('en', 441)):
+            row = fixture('Scalerina', lang)
+            row.update(work=[0, 0, 1920, 1008], client=[10, 20, 1400, 980])
+            field = row['menus'][7]
+            field.update(bounds=[x, 941, x+279, 972], popup=[x, 859, x+279, 941])
+            check_actions('Scalerina', row)
+            # The screenshot still shows the menu on top of the taskbar.
+            # The physical screen is 1080 px but only 1008 px can be used.
+            field['popup'] = [x, 972, x+279, 1054]
+            with self.subTest(lang=lang), self.assertRaisesRegex(ValueError, 'wrong popup 7'):
+                check_actions('Scalerina', row)
+
     def test_catalog(self):
         self.assertEqual(len(HOVER),11)
         self.assertIn('Queue …',required_dialogs('Dreamhild','en'))
