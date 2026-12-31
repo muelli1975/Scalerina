@@ -93,12 +93,32 @@ DESCRIPTIONS = {
 }
 
 
+def pointer_work_area(widget, x, y):
+    if widget.tk.call('tk', 'windowingsystem') == 'win32':
+        import ctypes
+        from ctypes import wintypes
+
+        class MonitorInfo(ctypes.Structure):
+            _fields_ = [('size', wintypes.DWORD), ('monitor', wintypes.RECT),
+                        ('work', wintypes.RECT), ('flags', wintypes.DWORD)]
+
+        user32 = ctypes.windll.user32
+        nearest = user32.MonitorFromPoint
+        nearest.argtypes = (wintypes.POINT, wintypes.DWORD)
+        nearest.restype = wintypes.HANDLE
+        info = MonitorInfo()
+        info.size = ctypes.sizeof(info)
+        monitor = nearest(wintypes.POINT(x, y), 2)
+        if monitor and user32.GetMonitorInfoW(wintypes.HANDLE(monitor), ctypes.byref(info)):
+            return info.work.left, info.work.top, info.work.right, info.work.bottom
+    left, top = widget.winfo_vrootx(), widget.winfo_vrooty()
+    return left, top, left + widget.winfo_vrootwidth(), top + widget.winfo_vrootheight()
+
+
 def position_tooltip(window):
     window.update_idletasks()
     pointer_x, pointer_y = window.winfo_pointerxy()
-    left, top = window.winfo_vrootx(), window.winfo_vrooty()
-    right = left + window.winfo_vrootwidth()
-    bottom = top + window.winfo_vrootheight()
+    left, top, right, bottom = pointer_work_area(window, pointer_x, pointer_y)
     width, height = window.winfo_reqwidth(), window.winfo_reqheight()
     x, y = pointer_x + 14, pointer_y + 18
     # If Tk only reports the primary display, keep the cursor as the anchor

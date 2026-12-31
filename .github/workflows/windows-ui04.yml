@@ -157,6 +157,21 @@ jobs:
         if-no-files-found: error
         compression-level: 0
 
+  tooltip-monitor:
+    if: github.event.repository.private == false && contains(github.event.head_commit.message, '[tooltip-test]')
+    runs-on: windows-2022
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: 3.12.10
+    - run: python tests/test_tooltip_monitor.py -v
+
   offline-checks:
     if: github.event.repository.private == false && contains(github.event.head_commit.message, '[contract-test]')
     runs-on: ubuntu-24.04
