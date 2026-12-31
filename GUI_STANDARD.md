@@ -14,6 +14,20 @@ Maßgeblich ist der [gemeinsame Gestaltungs- und Bedienstandard 0.9](docs/Gestal
 
 Die Liste erhält zusätzliche Höhe. Die Zeitachse behält ihre eigene Tastatursteuerung. Pause und Abbruch bleiben getrennte Aktionen.
 
+## Zuständigkeiten bei der Bedienung
+
+Die Anwendung bestimmt Beschriftung, Aktion und Sperren. Das lokale Theme legt für Standardschaltflächen den Innenabstand von 9 × 5 fest. Beim Einblenden zeichnet `ui_standard.py` die Rollen. `Standard04Keys` behandelt Leertaste, Eingabe und Eingabe am Nummernblock vor der Klassenbindung. Gedrückthalten darf die Aktion nur einmal auslösen.
+
+| Element | Aufruf | Besonderheit |
+| --- | --- | --- |
+| Start | `start_export` in `src/app.py` | Primäre Taste für den Export |
+| Pause oder Fortsetzen | `toggle_pause` | Neutrale Taste, nur bei möglicher Pause oder gültigem Fortsetzungsstand. Bei Abbruch oder Konflikt gesperrt |
+| Abbrechen | `cancel_button` | Eigene Taste mit Rolle Gefahr für den laufenden Export |
+| Schließen | Dialogaktion oder Escape | Beendet nur den Dialog |
+| Ganzes Video | `full_box` und Beschriftung | Bei laufendem Auftrag und im Ordnermodus gesperrt |
+
+Die Kästchen haben regulär 24 × 24 logische Pixel. Das lokale Theme verbindet Kästchen und Beschriftung zu einem Tabziel. Die Leertaste schaltet den Wert. Tab und Umschalt+Tab müssen verborgene und gesperrte Optionen überspringen. `tests/checkbox_controls.py` prüft Klick, Fokus, Haken, gesperrte Werte, Maße und Sichtbarkeit in einer scrollbaren Liste bei drei Skalierungen. Die kompakte Größe im Test ist ein zusätzlicher Prüffall.
+
 ## Wartung
 
 Die lokalen Module [ui_standard.py](src/ui_standard.py) ermöglichen den Offline-Betrieb. [Die gemeinsamen Tests](tests/test_ui_standard.py) prüfen den festgelegten Quellstand und die Interaktion mit Tk. Für die grafischen Tests wird eine aktive Anzeige benötigt.

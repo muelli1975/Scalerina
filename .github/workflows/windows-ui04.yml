@@ -110,6 +110,10 @@ jobs:
 
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+        python tests/checkbox_controls.py
+
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
         python tools/build_portable_preview.py
 
         '
