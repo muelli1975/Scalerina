@@ -372,6 +372,104 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
             root.destroy()
 
 
+def verify_real_checkpoint(folder):
+    """Two genuine encodes, restart from a saved batch, then cancel its active file."""
+    import hashlib
+    import json
+    from tkinter import ttk
+    from export_job import load_paused_job
+    inputs = folder / "sources"
+    inputs.mkdir()
+    ffmpeg("-f", "lavfi", "-i", "testsrc2=s=160x90:r=25", "-frames:v", 12,
+           "-c:v", "libx264", inputs/"a.mp4")
+    ffmpeg("-f", "lavfi", "-i", "testsrc2=s=160x90:r=25", "-frames:v", 3600,
+           "-c:v", "libx264", "-preset", "ultrafast", inputs/"b.mp4")
+
+    def state(app, label):
+        app.root.update()
+        style = ttk.Style(app.root)
+        items = []
+        for button, role in [(app.export_button,"start"), (app.pause_button,"normal"),
+                             (app.cancel_button,"danger")]:
+            name = button.cget("style") or "TButton"
+            assert style.layout(name)[0][0] == "Standard04."+role, (label,name,style.layout(name))
+            assert button.bindtags().count("Standard04Keys") == 1
+            items.append([button.cget("text"),button.winfo_width(),button.winfo_height(),
+                          button.instate(["disabled"]),style.lookup(name,"foreground",("active",))])
+        print("SCALERINA_CONTROLS",label,items,flush=True)
+        return items
+
+    def segment_count(job):
+        path = job.checkpoint_dir / "2" / "parts.json"
+        if not path.exists():
+            return 0
+        return len(json.loads(path.read_text(encoding="utf-8"))["parts"])
+
+    with patch.object(gui,"SETTINGS",folder/"settings.json"):
+        root = tk.Tk()
+        app = gui.App(root)
+        app.device.set(CPU_DEVICE)
+        app.method.set(LANCZOS)
+        app.method_changed()
+        app.height.set("480")
+        app.source.set(str(inputs))
+        app.output.set(str(folder/"output"))
+        app.full.set(True)
+        baseline = state(app, "idle")
+        app.export_button.invoke()
+        job = app.job
+        assert job and job.method == LANCZOS and len(job.sources)==2
+        wait(root, lambda: not app.busy or (app.pause_ready and segment_count(job)>0))
+        assert app.busy and "1" in app.result_details
+        first = app.result_details["1"].output
+        assert first and first.is_file()
+        proof = hashlib.sha256(first.read_bytes()).hexdigest()
+        verify_busy_table(root,app)
+        live = state(app,"running")
+        assert [x[3] for x in live] == [True,False,False]
+        app.pause_button.invoke()
+        wait(root,lambda:app.paused or not app.busy)
+        assert app.paused
+        verify_busy_table(root,app)
+        paused = state(app,"paused")
+        assert paused[1][0]=="Fortsetzen"
+        saved = app.resume_file
+        with patch.object(gui.messagebox,"askyesno",return_value=True) as confirm:
+            app.close()
+            confirm.assert_called_once()
+            wait(root,lambda:not app.busy)
+        loaded, done = load_paused_job(saved)
+        assert loaded.resume_id==job.resume_id and list(done)==["1"]
+        count = segment_count(loaded)
+        assert count>0
+        root = tk.Tk()
+        try:
+            app = gui.App(root)
+            restored = state(app,"restored")
+            assert restored[1][0]=="Fortsetzen" and not restored[1][3]
+            app.pause_button.invoke()
+            wait(root,lambda:not app.busy or segment_count(loaded)>count)
+            assert app.busy and app.job.resume_id==loaded.resume_id
+            verify_busy_table(root,app)
+            state(app,"resumed")
+            app.cancel_button.invoke()
+            wait(root,lambda:not app.busy)
+            assert not saved.exists() and not loaded.checkpoint_dir.exists()
+            assert list(loaded.output.glob("*.mp4"))==[first]
+            assert hashlib.sha256(first.read_bytes()).hexdigest()==proof
+            assert not list(loaded.output.glob(".scalerina-*"))
+            assert baseline==state(app,"cancelled")
+            print("REAL_RESUME",count,"completed segments preserved, continued, cancelled, first file unchanged",flush=True)
+        finally:
+            root.destroy()
+
+
+if "--long-resume" in sys.argv:
+    with TemporaryDirectory(prefix="scalerina-checkpoint-") as work:
+        verify_real_checkpoint(Path(work))
+    raise SystemExit(0)
+
+
 with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
     folder = Path(temp).resolve()
     source = folder / "Mixed videos"

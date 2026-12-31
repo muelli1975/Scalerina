@@ -85,6 +85,12 @@ jobs:
     - if: env.BUILD_MODE == 'regular' && contains(github.event.head_commit.message, '[compare-start]')
       name: Compare verified release, pre-fix 1.2 and this exact build
       run: python tests/ui_comparison.py
+    - name: Save and resume a real 3600-frame export, then cancel from the same package
+      if: always() && env.BUILD_MODE == 'regular' && hashFiles('ui-package/build.json') != ''
+      shell: pwsh
+      run: |
+        $root = (Resolve-Path ui-unpacked/Scalerina).Path
+        & "$root/_internal/runtime/python/python.exe" -I -B tests/release_smoke.py $root --long-resume
     - uses: actions/upload-artifact@v4
       with:
         name: Scalerina-1.2-Windows-UI-Checks-${{ env.BUILD_MODE }}
