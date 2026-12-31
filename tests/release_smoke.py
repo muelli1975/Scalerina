@@ -416,6 +416,33 @@ def verify_real_checkpoint(folder):
         app.output.set(str(folder/"output"))
         app.full.set(True)
         baseline = state(app, "idle")
+        # Previous reference 52880138304 used the same Windows image at 96 dpi.
+        if sys.platform=="win32" and app.layout_px(96)==96:
+            assert [v[1:3] for v in baseline] == [[88,29]]*3,baseline
+        protocol = folder/"trial.log"
+        protocol.write_text("Test",encoding="utf-8")
+        for via_key in (False,True):
+            app.show_export_error("Export","Test",protocol)
+            root.update()
+            dialog = root.grab_current()
+            assert isinstance(dialog,tk.Toplevel)
+            def buttons(parent):
+                for child in parent.winfo_children():
+                    if isinstance(child,ttk.Button):
+                        yield child
+                    yield from buttons(child)
+            close, = [b for b in buttons(dialog) if b.cget("text")=="Schließen"]
+            role = close.cget("style")
+            assert ttk.Style(root).layout(role)[0][0]=="Standard04.normal"
+            assert close.bindtags().count("Standard04Keys")==1
+            if via_key:
+                close.focus_force()
+                root.update()
+                close.event_generate("<Escape>")
+            else:
+                close.invoke()
+            root.update()
+            assert not dialog.winfo_exists() and state(app,"after-dialog")==baseline
         app.export_button.invoke()
         job = app.job
         assert job and job.method == LANCZOS and len(job.sources)==2

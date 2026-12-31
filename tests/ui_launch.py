@@ -105,7 +105,7 @@ def observe(dpi,iteration):
 if __name__ == '__main__':
     records=[]
     try:
-        for dpi in [96,120,144]:
+        for dpi in [120,144,96]:
             scale(dpi)
             settings.unlink(missing_ok=True)
             for iteration in (0,1):
