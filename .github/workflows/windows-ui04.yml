@@ -40,6 +40,24 @@ jobs:
       run: python checks/tests/package_sources.py
     - name: Check digests and measure both applications on the same desktop
       run: python checks/tests/desktop_costs.py
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+        path: candidate-tests
+        sparse-checkout-cone-mode: false
+        sparse-checkout: |
+          /tests/release_smoke.py
+    - name: Test repeated Tk sessions and restart during export in the verified ZIP
+      shell: pwsh
+      run: |
+        $zip = Get-ChildItem current -Filter *.zip -File
+        python -m zipfile -e $zip.FullName unpacked
+        if ($LASTEXITCODE) { throw 'Cannot extract test package' }
+        $root = (Resolve-Path unpacked/Scalerina).Path
+        & "$root/_internal/runtime/python/python.exe" -I -B candidate-tests/tests/release_smoke.py $root 2>&1 | Tee-Object -FilePath smoke.log
+        if ($LASTEXITCODE -ne 0 -or (Select-String -Quiet -Path smoke.log -Pattern 'invalid command name|Exception in Tkinter callback')) { throw 'Test window check failed' }
+        & "$root/_internal/runtime/python/python.exe" -I -B candidate-tests/tests/release_smoke.py $root --long-resume 2>&1 | Tee-Object -FilePath checkpoint.log
+        if ($LASTEXITCODE -ne 0 -or (Select-String -Quiet -Path checkpoint.log -Pattern 'invalid command name|Exception in Tkinter callback')) { throw 'Checkpoint window check failed' }
     - uses: actions/upload-artifact@v4
       if: always() && hashFiles('desktop-costs.json') != ''
       with:
@@ -211,7 +229,8 @@ jobs:
       shell: pwsh
       run: |
         $root = (Resolve-Path ui-unpacked/Scalerina).Path
-        & "$root/_internal/runtime/python/python.exe" -I -B tests/release_smoke.py $root --long-resume
+        & "$root/_internal/runtime/python/python.exe" -I -B tests/release_smoke.py $root --long-resume 2>&1 | Tee-Object -FilePath checkpoint.log
+        if ($LASTEXITCODE -ne 0 -or (Select-String -Quiet -Path checkpoint.log -Pattern 'invalid command name|Exception in Tkinter callback')) { throw 'Checkpoint window check failed' }
     - uses: actions/upload-artifact@v4
       with:
         name: Scalerina-1.2-Windows-UI-Checks-${{ env.BUILD_MODE }}

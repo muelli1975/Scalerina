@@ -30,10 +30,13 @@ for name in ("ffmpeg", "ffprobe"):
 model_times = {path: path.stat().st_mtime_ns for path in models.glob("*.onnx")}
 
 
-def cancel_test_timers(root):
-    # Dispose of timers owned by this test interpreter before starting another.
-    for job in root.tk.splitlist(root.tk.call("after", "info")):
-        root.tk.call("after", "cancel", job)
+class TestWindow(tk.Tk):
+    """Close each test interpreter cleanly, including application-initiated exits."""
+
+    def destroy(self):
+        for token in self.tk.splitlist(self.tk.call("after", "info")):
+            self.tk.call("after", "cancel", token)
+        super().destroy()
 
 
 def wait(root, condition):
@@ -262,7 +265,7 @@ def verify_failed_save_retry(folder, source):
             raise OSError("test checkpoint write failure")
 
     with patch.object(gui, "SETTINGS", folder / "failed-save-settings.json"):
-        root = tk.Tk()
+        root = TestWindow()
         try:
             app = gui.App(root)
             app.device.set(CPU_DEVICE)
@@ -286,7 +289,6 @@ def verify_failed_save_retry(folder, source):
             result, = app.result_details.values()
             assert result.output and result.output.is_file() and not app.resume_file.exists()
         finally:
-            cancel_test_timers(root)
             root.destroy()
 
 
@@ -322,7 +324,7 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
         on_result(ModelResult(methods[0], result, 1))
 
     with patch.object(gui, "SETTINGS", folder / "pause-settings.json"):
-        root = tk.Tk()
+        root = TestWindow()
         app = gui.App(root)
         verify_progress_layout(root, app)
         app.device.set(CPU_DEVICE)
@@ -356,7 +358,6 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
             app.cancel_button.invoke()
             wait(root, lambda: not app.busy)
         assert (output / first.name).is_file() and not (output / second.name).exists()
-        cancel_test_timers(root)
         assert app.resume_file.is_file() and seen == [first, second]
 
         def finish(path, _output, methods, _height, _start, _duration, _cancel, _update,
@@ -366,7 +367,7 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
             shutil.copyfile(path, result)
             on_result(ModelResult(methods[0], result, 1))
 
-        root = tk.Tk()
+        root = TestWindow()
         try:
             app = gui.App(root)
             with patch.object(gui, "run_job", side_effect=finish):
@@ -377,7 +378,6 @@ with open(sys.argv[1], 'ab', buffering=0) as file:
             assert seen == [first, second, second] and not app.resume_file.exists()
             assert app.output.get() == "" and app.current_framing().ratio == gui.parse_ratio("4:3")
         finally:
-            cancel_test_timers(root)
             root.destroy()
 
 
@@ -415,7 +415,7 @@ def verify_real_checkpoint(folder):
         return len(json.loads(path.read_text(encoding="utf-8"))["parts"])
 
     with patch.object(gui,"SETTINGS",folder/"settings.json"):
-        root = tk.Tk()
+        root = TestWindow()
         app = gui.App(root)
         app.device.set(CPU_DEVICE)
         app.method.set(LANCZOS)
@@ -474,12 +474,11 @@ def verify_real_checkpoint(folder):
             app.close()
             confirm.assert_called_once()
             wait(root,lambda:not app.busy)
-        cancel_test_timers(root)
         loaded, done = load_paused_job(saved)
         assert loaded.resume_id==job.resume_id and list(done)==["1"]
         count = segment_count(loaded)
         assert count>0
-        root = tk.Tk()
+        root = TestWindow()
         try:
             app = gui.App(root)
             restored = state(app,"restored")
@@ -498,7 +497,6 @@ def verify_real_checkpoint(folder):
             assert baseline==state(app,"cancelled")
             print("REAL_RESUME",count,"completed segments preserved, continued, cancelled, first file unchanged",flush=True)
         finally:
-            cancel_test_timers(root)
             root.destroy()
 
 
@@ -536,7 +534,7 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
         assert not list(target.glob("*.lock"))
 
     with patch.object(gui, "SETTINGS", folder / "settings.json"):
-        root = tk.Tk()
+        root = TestWindow()
         root.withdraw()
         try:
             app = gui.App(root)
@@ -651,7 +649,6 @@ with TemporaryDirectory(prefix="scalerina-release-smoke-") as temp:
             assert gui.load_settings()["method"] == "pulse_fast"
             assert app.completion.choice.get() == NOTHING
         finally:
-            cancel_test_timers(root)
             root.destroy()
 
 assert all(path.stat().st_mtime_ns == start for path, start in model_times.items())
