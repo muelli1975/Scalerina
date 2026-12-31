@@ -350,7 +350,7 @@ class App:
                                          background=SECONDARY_BG, foreground=TEXT, activeforeground=BG,
                                          activebackground=LIGHT, disabledforeground=LIGHT,
                                          borderwidth=1, relief="flat", activeborderwidth=0)
-        self.method_button.configure(menu=self.method_menu, takefocus=True)
+        self.method_button.configure(menu=self.method_menu, takefocus="ttk::takefocus")
         self.model_hints.bind_menu(self.method_menu)
         self.method_button.grid(row=1, column=0, sticky="w", padx=(0, gap))
         device = ttk.Combobox(processing, textvariable=self.device, values=DEVICES, state="readonly", width=9)

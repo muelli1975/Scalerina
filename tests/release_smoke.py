@@ -396,6 +396,16 @@ def verify_real_checkpoint(folder):
 
     def state(app, label):
         app.root.update()
+        # An unconditional takefocus=True bypasses ttk's disabled-state check.
+        assert app.method_button.instate(["disabled"]) == app.busy, label
+        for advance in (tk.Misc.tk_focusNext, tk.Misc.tk_focusPrev):
+            current = app.download_button
+            visited = set()
+            while current not in visited:
+                visited.add(current)
+                current = advance(current)
+            assert current is app.download_button, (label, current)
+            assert (app.method_button in visited) == (not app.busy), (label, advance)
         style = ttk.Style(app.root)
         items = []
         for button, role in [(app.export_button,"start"), (app.pause_button,"normal"),
