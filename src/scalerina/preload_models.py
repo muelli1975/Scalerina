@@ -137,8 +137,11 @@ class PreloadDialog(tk.Toplevel):
         self.update_total()
         viewport.fit(footer)
         self.update_idletasks()
-        self.geometry(f'{self.winfo_reqwidth()}x{self.winfo_reqheight()}')
-        ui.place_dialog(self, 'preload')
+        # A withdrawn Tk window may still report its provisional canvas size.
+        # Size and position must refer to the same fully laid-out client area.
+        size = self.winfo_reqwidth(), self.winfo_reqheight()
+        self.geometry(f'{size[0]}x{size[1]}')
+        ui.place_dialog(self, 'preload', size)
         self.deiconify()
         self.timer = self.after(50, self.poll)
         Thread(target=self.scan, args=(tuple(self.values),), daemon=True).start()

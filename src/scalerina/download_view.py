@@ -303,8 +303,12 @@ class SelectionViewport(tk.Frame):
         window = self.winfo_toplevel()
         width = self.content.winfo_reqwidth()
         height = self.content.winfo_reqheight()
-        max_width = max(120,window.winfo_screenwidth()-44-2*14)
-        max_height = max(60,window.winfo_screenheight()-footer.winfo_reqheight()-100-12)
+        owner = window.master.winfo_toplevel()
+        cx = owner.winfo_rootx() + owner.winfo_width() // 2
+        cy = owner.winfo_rooty() + owner.winfo_height() // 2
+        left, top, right, bottom = ui.hint_area(window, cx, cy)
+        max_width = max(120, right - left - 44 - 2*14)
+        max_height = max(60, bottom - top - footer.winfo_reqheight() - max(64, ui.logical_px(window, 48)) - 12)
         max_width -= self.vertical.winfo_reqwidth()
         if width > max_width:
             self.horizontal.grid(row=1,column=0,sticky='ew')
