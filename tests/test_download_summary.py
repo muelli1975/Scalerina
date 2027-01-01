@@ -247,6 +247,6 @@ def check_dialogs(view):
 if __name__ == '__main__':
     from pathlib import Path
     import sys
-    sys.path.insert(0, sys.argv[1] if len(sys.argv)>1 else str(Path(__file__).resolve().parents[1]/'src'))
+    sys.path.insert(0, sys.argv[1] if len(sys.argv)>1 else str(Path(__file__).resolve().parents[1]/'src/scalerina'))
     import download_view
     sys.exit(0 if check_dialogs(download_view) else 1)

@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 import numpy as np
 
-src = Path(__file__).resolve().parents[1] / "src"
+src = Path(__file__).resolve().parents[1] / "src/scalerina"
 sys.path.insert(0, str(src))
 from cpu_inference import load_model
 from setup_backend import ONNX_WEIGHTS, install_onnx_backend

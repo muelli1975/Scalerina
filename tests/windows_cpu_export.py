@@ -10,7 +10,7 @@ import tempfile
 import threading
 from unittest.mock import Mock, patch
 
-source_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "src"
+source_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "src/scalerina"
 sys.path.insert(0, str(source_path))
 
 import engine

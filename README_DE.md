@@ -19,3 +19,5 @@ Mit **NVIDIA unter Windows** laufen dieselben ONNX-Modelle mit TensorRT und kodi
 Bild und Ton werden lokal verarbeitet.
 
 [Entwicklungsnotizen](docs/development.md) · [Drittanbieterlizenzen](licenses/)
+
+Für eigenen Code und Dokumentation gilt die [MIT-Lizenz](LICENSE). Modelle und Komponenten Dritter behalten ihre jeweiligen Lizenzen.

@@ -5,7 +5,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-ADAPTER = ROOT / "src"
+ADAPTER = ROOT / "src/scalerina"
 
 
 class StandardTests(unittest.TestCase):

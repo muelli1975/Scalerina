@@ -12,7 +12,7 @@ from zipfile import ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "src/scalerina"))
 
 from setup_backend import ONNX_WEIGHTS, tar_command
 from version import VERSION
@@ -86,7 +86,7 @@ def bundle_upstream_model(method, directory, build_dependencies):
         if is_remaster:
             if sha256(downloaded) != REMASTER_SOURCE_SHA256:
                 raise ValueError(f"Unexpected SHA-256 for the original model: {weight.path}")
-            subprocess.run([sys.executable, str(ROOT / "tools" / "prepare_restoration_model.py"),
+            subprocess.run([sys.executable, str(ROOT / "scripts" / "prepare_restoration_model.py"),
                             str(downloaded), str(model), build_dependencies], check=True)
         if model.stat().st_size != weight.size or sha256(model) != weight.sha256:
             raise ValueError(f"Unexpected model size or SHA-256: {weight.path}")
@@ -322,7 +322,8 @@ def main():
         stage = Path(folder)
         app = stage / "Scalerina"
         internal = app / "_internal"
-        shutil.copytree(ROOT / "src", internal, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.copytree(ROOT / "src/scalerina", internal, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.copytree(ROOT / "assets", internal / "assets")
         shutil.copytree(ROOT / "licenses", app / "licenses")
         manifest = {"version": VERSION, "revision": os.environ.get("GITHUB_SHA", ""),
                     "flashvsr_turbo": True}
@@ -332,17 +333,17 @@ def main():
         bundle_python(internal / "runtime" / "python")
         subprocess.run([sys.executable, "-m", "PyInstaller", "--clean", "--noconfirm",
                         "--onedir", "--windowed", "--noupx", "--name", "Scalerina",
-                        "--icon", str(ROOT / "src/assets/scalerina.ico"),
+                        "--icon", str(ROOT / "assets/scalerina.ico"),
                         "--collect-data", "customtkinter",
                         "--distpath", str(stage / "frozen"), "--workpath", str(stage / "work"),
-                        "--specpath", str(stage), str(ROOT / "src/app.py")], check=True)
+                        "--specpath", str(stage), str(ROOT / "src/scalerina/app.py")], check=True)
         shutil.copytree(stage / "frozen/Scalerina", app, dirs_exist_ok=True)
         import importlib.metadata
         dist = importlib.metadata.distribution("PyInstaller")
         license_file = next(f for f in dist.files if f.name == "COPYING.txt")
         shutil.copy2(dist.locate_file(license_file), app / "licenses/PyInstaller-COPYING.txt")
-        for name in ("README_DE.md", "README_EN.md"):
-            shutil.copy2(ROOT / "docs" / "portable" / name, app / name)
+        from portable_layout import install
+        install(app)
         archive = Path(shutil.make_archive(str(DIST / ARCHIVE), "zip", stage, app.name))
     with TemporaryDirectory(prefix="Scalerina ZIP Test ", dir=ROOT / "build") as folder:
         verify_archive(archive, Path(folder))

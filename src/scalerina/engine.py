@@ -30,7 +30,8 @@ from framing import FrameGeometry, frame_geometry
 from video_diffusion_config import RECAVSR, VIDEO_MODELS, video_model_paths, video_worker_command
 
 ROOT = Path(__file__).resolve().parent
-APP_DIR = ROOT.parent if ROOT.name == "_internal" else ROOT
+APP_DIR = ROOT.parent if ROOT.name == "_internal" else ROOT.parents[1]
+ASSETS = (ROOT if ROOT.name == "_internal" else APP_DIR) / "assets"
 MODELS = APP_DIR / "models"
 NVENC_DIR = APP_DIR / "backend" / "NVEncC-9.41"
 NVENC_ONNX_DIR = APP_DIR / "backend" / "NVEncC-ONNX-20260627"

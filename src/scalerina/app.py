@@ -22,7 +22,7 @@ from tkinter import filedialog, ttk
 import app_dialogs as messagebox
 
 from completion import CHOICES, Completion
-from engine import (APP_DIR, ROOT, Cancelled, DEFAULT_QUALITY, JobError, ModelResult, QUALITY_LEVELS,
+from engine import (APP_DIR, ASSETS, ROOT, Cancelled, DEFAULT_QUALITY, JobError, ModelResult, QUALITY_LEVELS,
                     check_cancel, format_fps, inspect_export, prepare_video, probe, run_job)
 from export_control import ExportControl
 from export_job import ExportJob, load_paused_job, save_paused_job
@@ -149,10 +149,10 @@ class App:
         windows_dpi.sync_dpi(root)
         ui.install(root, compact=True, starts=("Primary.TButton",), stops=("Danger.TButton",))
         if os.name == "nt":
-            root.iconbitmap(default=str(ROOT / "assets" / "scalerina.ico"))
+            root.iconbitmap(default=str(ASSETS / "scalerina.ico"))
         elif root.tk.call("tk", "windowingsystem") == "x11":
             from PIL import Image, ImageTk
-            with Image.open(ROOT / "assets/scalerina.ico") as source:
+            with Image.open(ASSETS / "scalerina.ico") as source:
                 self.program_icon = ImageTk.PhotoImage(source, master=root)
             root.iconphoto(True, self.program_icon)
         self.events = queue.Queue()
@@ -1146,7 +1146,7 @@ class App:
             try:
                 import winsound
                 winsound.PlaySound(
-                    str(ROOT / "assets" / "ready.wav"),
+                    str(ASSETS / "ready.wav"),
                     winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
                 )
                 return

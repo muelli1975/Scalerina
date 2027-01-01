@@ -23,7 +23,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          PYTHONPATH=src python - <<'PY'
+          PYTHONPATH=src/scalerina python - <<'PY'
           import json, os, subprocess
           from pathlib import Path
           repo = 'repos/' + os.environ['GH_REPO']

@@ -19,3 +19,5 @@ On **NVIDIA under Windows**, the same ONNX models run with TensorRT and encode t
 Video and audio are processed locally.
 
 [Development notes](docs/development.md) · [Third-party licenses](licenses/)
+
+Original code and documentation are covered by the [MIT license](LICENSE). Third-party models and components retain their respective licenses.

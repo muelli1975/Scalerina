@@ -5,7 +5,7 @@ import tkinter as tk
 from tkinter import ttk
 
 root = Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(root / "src"))
+sys.path.insert(0,str(root / "src/scalerina"))
 import theme
 from theme import ctk
 

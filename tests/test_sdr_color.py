@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 if __name__ != 'packaged_sdr':
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src/scalerina'))
 from video_diffusion_worker import StreamingVideoWriter
 
 

@@ -42,7 +42,7 @@ jobs:
       id: media
       with:
         path: build/native-media
-        key: scalerina-${{ runner.os }}-${{ runner.arch }}-ffmpeg-74e4393-x264-c24e06c-${{ hashFiles('tools/build_native_media.sh') }}
+        key: scalerina-${{ runner.os }}-${{ runner.arch }}-ffmpeg-74e4393-x264-c24e06c-${{ hashFiles('scripts/build_native_media.sh') }}
     - if: steps.media.outputs.cache-hit != 'true'
       uses: actions/checkout@v6
       with:
@@ -60,8 +60,8 @@ jobs:
     - if: runner.os == 'Linux'
       run: sudo apt-get update -qq && sudo apt-get install -y nasm xauth xvfb
     - if: steps.media.outputs.cache-hit != 'true'
-      run: bash tools/build_native_media.sh
-    - run: GITHUB_SHA=$(git rev-parse HEAD) bash tools/build_unix_preview.sh
+      run: bash scripts/build_native_media.sh
+    - run: GITHUB_SHA=$(git rev-parse HEAD) bash scripts/build_unix_preview.sh
     - name: Verify archive and unpack into a fresh path
       shell: bash
       run: |-
@@ -126,8 +126,8 @@ jobs:
         if [[ $RUNNER_OS == Linux ]]; then gui=(xvfb-run -a -s "-screen 0 1920x1080x24"); fi
         py="$ROOT_DIR/_internal/runtime/python/bin/python3.12"
         export GITHUB_SHA=$(git rev-parse HEAD)
-        cmp src/theme.py "$ROOT_DIR/_internal/theme.py"
-        cmp src/app.py "$ROOT_DIR/_internal/app.py"
+        cmp src/scalerina/theme.py "$ROOT_DIR/_internal/theme.py"
+        cmp src/scalerina/app.py "$ROOT_DIR/_internal/app.py"
         "$py" -I -B tests/portable_guides.py "$ROOT_DIR"
         for t in unix_preview release_smoke; do "${gui[@]}" "$py" -I -B tests/$t.py "$ROOT_DIR"; done
         "${gui[@]}" "$py" -I -B tests/test_download_summary.py "$ROOT_DIR/_internal"
@@ -140,7 +140,7 @@ jobs:
         if-no-files-found: error
         retention-days: 3
         compression-level: 0
-      if: always() && env.EXE != ''
+      if: (always() && env.EXE != '') && contains(github.event.head_commit.message, '[structure-test]') == false
     - name: Compare packaged files, installed sizes and notices
       if: contains(github.event.head_commit.message, '[contents-test]')
       uses: muelli1975/StereoFine/.github/actions/package-inventory@8180e2369f1806952baff6fad9fa3ec97eee34f4
@@ -176,7 +176,7 @@ jobs:
       id: media
       with:
         path: build/native-media
-        key: scalerina-${{ runner.os }}-${{ runner.arch }}-ffmpeg-74e4393-x264-c24e06c-${{ hashFiles('tools/build_native_media.sh') }}
+        key: scalerina-${{ runner.os }}-${{ runner.arch }}-ffmpeg-74e4393-x264-c24e06c-${{ hashFiles('scripts/build_native_media.sh') }}
         fail-on-cache-miss: true
     - name: Retrieve the recorded package inventory and its predecessor
       shell: bash

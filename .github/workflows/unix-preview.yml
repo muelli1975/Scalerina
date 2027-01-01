@@ -26,7 +26,7 @@ jobs:
         id: media
         with:
           path: build/native-media
-          key: scalerina-${{ runner.os }}-${{ runner.arch }}-ffmpeg-74e4393-x264-c24e06c-${{ hashFiles('tools/build_native_media.sh') }}
+          key: scalerina-${{ runner.os }}-${{ runner.arch }}-ffmpeg-74e4393-x264-c24e06c-${{ hashFiles('scripts/build_native_media.sh') }}
       - if: steps.media.outputs.cache-hit != 'true'
         uses: actions/checkout@v6
         with:
@@ -44,8 +44,8 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y nasm xauth xvfb
       - if: steps.media.outputs.cache-hit != 'true'
-        run: bash tools/build_native_media.sh
-      - run: bash tools/build_unix_preview.sh
+        run: bash scripts/build_native_media.sh
+      - run: bash scripts/build_unix_preview.sh
       - name: Verify the extracted CPU application
         shell: bash
         run: |

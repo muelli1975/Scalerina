@@ -2,7 +2,7 @@
 
 ## Source layout
 
-- `src/` contains the desktop UI, processing and backend setup. A portable build stages this code in its `_internal/` folder.
+- `src/scalerina/` contains the desktop UI, processing and backend setup. A portable build stages this code in its `_internal/` folder.
 - `licenses/` contains third-party model and runtime notices.
 - `.github/workflows/` contains automated validation.
 

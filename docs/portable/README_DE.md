@@ -1,8 +1,10 @@
-# Scalerina 1.1
+# Scalerina 1.2
 
 [English](README_EN.md)
 
-## Starten
+Einzelne Videos oder einen Ordner mit Videos lokal skalieren und als progressive SDR-Videos ausgeben.
+
+## Voraussetzungen und Start
 
 Entpacke das gesamte Archiv in einen beschreibbaren Ordner.
 
@@ -16,15 +18,7 @@ Die macOS-App ist ad hoc signiert. Python, FFmpeg, FFprobe und die Gewichte der 
 
 Im Verfahrensmenü steht Lanczos zuerst. Es folgen die Bereinigung bei Originalgröße und die Einzelbild-Upscaler nach Architektur. Verfügbare generative Videoverfahren stehen am Ende. Die Modellhinweise beschreiben geeignete Vorlagen und typische Bildeffekte.
 
-## Modelle vorab laden
-
-Wähle das Gerät und öffne **Modelle vorab laden …** rechts neben der Gerätewahl. Ein Quellvideo ist dafür nicht nötig. Die Modelle stehen in denselben Gruppen und in derselben Reihenfolge wie im Verfahrensmenü. Auch die mitgelieferten ONNX-Modelle sind aufgeführt. Neben den Modellen findest du ihre Lizenzhinweise. Scalerina hakt Modelle an, wenn alle zugehörigen Dateien mit der erwarteten Größe vorliegen. Die Inhaltsprüfung erfolgt beim Herunterladen oder vor der Verwendung. Du kannst die Auswahl schon während der Größenprüfung ändern.
-
-Unter der Auswahl siehst du die verbleibende Downloadmenge und den Zustand der Laufzeiten. Gemeinsame Downloads werden einmal gezählt. **Vorab laden** startet die Auswahl direkt. Nur wenn weitere Dateien oder eine größere Downloadmenge hinzukommen, erscheint **Herunterladen** im Fortschrittsfenster.
-
-Über **Ausblenden** und **Modelldownloads …** kannst du das Fortschrittsfenster schließen und wieder anzeigen. Während des Ladens kannst du mit einsatzbereiten Verfahren exportieren. Die Einrichtung wartet auf das Ende eines laufenden Exports. Ein Abbruch erhält fortsetzbare Teildateien.
-
-## Video vergrößern
+## Erste Schritte
 
 Wähle eine Videodatei, einen Ausgabeordner, ein Verfahren und die Zielgröße. Scalerina exportiert progressives SDR-Material als H.264-MP4. Beim ersten Start sind **4× Nomos8k SPAN OTF Strong**, **1080p** und **Ganzes Video** ausgewählt. Für einen kurzen Test deaktiviere **Ganzes Video** und gib Start und Länge ein. Die Statuszeile zeigt die Verarbeitungsgeschwindigkeit in Bildern pro Sekunde.
 
@@ -36,7 +30,9 @@ Unter **Ausschnitt wählen …** kannst du störende Ränder entfernen. Bei **Au
 
 KI-Upscaler verarbeiten jedes Bild einmal. Weicht die gewählte Zielgröße von der nativen Ausgabe des Modells ab, skaliert Scalerina anschließend auf die Zielgröße.
 
-## Pausieren und fortsetzen
+## Bedienung
+
+### Pausieren und fortsetzen
 
 Klicke während eines Exports auf **Pausieren**. **Fortsetzen** rechnet im selben Programmfenster an derselben Stelle weiter. Grafikspeicher bleibt während der Pause belegt.
 
@@ -46,7 +42,7 @@ Bei TensorRT läuft NVEncC pro Video durch und schreibt eine temporäre MP4 im A
 
 Die generativen Verfahren behalten das Modell zwischen den Abschnitten im Speicher. Für den zeitlichen Anschluss können sie bis zu 16 vorherige Bilder erneut verarbeiten. Im fertigen Video erscheint jedes Ausgabebild einmal. Abschnittsgrenzen können das Ergebnis gegenüber einem einzigen durchgehenden Modelllauf verändern.
 
-## Einen Ordner verarbeiten
+### Einen Ordner verarbeiten
 
 Klicke auf **Ordner …**, um die Videos direkt in einem Ordner nacheinander zu verarbeiten. Unterordner bleiben außen vor. Ohne ausgewählten Ausgabeordner landen die MP4-Dateien im Unterordner `output`. Die Einstellungen gelten für den gesamten Stapel. Scalerina verarbeitet die Videos in voller Länge und zeigt laufende, fertige und fehlgeschlagene Exporte an. Einen ungültigen Eingabefilm überspringt die App.
 
@@ -54,7 +50,21 @@ Unter **Nach dem Export** kannst du **Scalerina beenden** oder **Computer herunt
 
 Bei erkannter variabler Eingangsbildrate zeigt Scalerina die Umwandlung in eine konstante Ausgangsbildrate an.
 
-## NVIDIA unter Windows
+## Eingabe und Ausgabe
+
+Die Ausgabe ist H.264 in MP4. Bei einer Bildfolge die Bildrate und die lückenlose Nummerierung prüfen.
+
+## Modelle und Downloads
+
+### Modelle vorab laden
+
+Wähle das Gerät und öffne **Modelle vorab laden …** rechts neben der Gerätewahl. Ein Quellvideo ist dafür nicht nötig. Die Modelle stehen in denselben Gruppen und in derselben Reihenfolge wie im Verfahrensmenü. Auch die mitgelieferten ONNX-Modelle sind aufgeführt. Neben den Modellen findest du ihre Lizenzhinweise. Scalerina hakt Modelle an, wenn alle zugehörigen Dateien mit der erwarteten Größe vorliegen. Die Inhaltsprüfung erfolgt beim Herunterladen oder vor der Verwendung. Du kannst die Auswahl schon während der Größenprüfung ändern.
+
+Unter der Auswahl siehst du die verbleibende Downloadmenge und den Zustand der Laufzeiten. Gemeinsame Downloads werden einmal gezählt. **Vorab laden** startet die Auswahl direkt. Nur wenn weitere Dateien oder eine größere Downloadmenge hinzukommen, erscheint **Herunterladen** im Fortschrittsfenster.
+
+Über **Ausblenden** und **Modelldownloads …** kannst du das Fortschrittsfenster schließen und wieder anzeigen. Während des Ladens kannst du mit einsatzbereiten Verfahren exportieren. Die Einrichtung wartet auf das Ende eines laufenden Exports. Ein Abbruch erhält fortsetzbare Teildateien.
+
+### NVIDIA unter Windows
 
 Erkennt Scalerina unter Windows eine NVIDIA-GPU, ist NVIDIA beim ersten Start vorausgewählt. Beim ersten NVIDIA-Export mit einem ONNX-Modell lädt Scalerina NVEncC und die ONNX-/TensorRT-Laufzeit in den Ordner `downloads`. Nach erfolgreicher Prüfung und Einrichtung in `backend` löscht sie die Archive. Eine verbliebene Datei mit der Endung `.download` dient zum Fortsetzen eines unterbrochenen Downloads. Einen leeren `downloads`-Ordner kannst du löschen.
 
@@ -62,17 +72,17 @@ Erkennt Scalerina unter Windows eine NVIDIA-GPU, ist NVIDIA beim ersten Start vo
 
 FastVR, FlashVSR+ Turbo und ReCaVSR INT8 teilen sich PyTorch mit CUDA 13.2. Scalerina lädt diese Basis einmal und installiert anschließend die Zusatzpakete für das gewählte Modell. Du brauchst einen NVIDIA-Treiber, der CUDA 13.2 unterstützt.
 
-## FlashVSR+ Turbo unter Windows
+### FlashVSR+ Turbo unter Windows
 
 **FlashVSR+ Turbo (CUDA)** steht unter Windows im NVIDIA-Menü. Beim ersten Einsatz fragt Scalerina nach und lädt die CUDA-Laufzeit sowie rund 7 GB geprüfte Modellgewichte. Die Gewichte landen in `models/flashvsr-plus`. Für den ersten Vergleich genügt ein kurzer Ausschnitt mit kleiner Zielauflösung. FlashVSR+ Turbo benötigt eine BF16-fähige NVIDIA-GPU und verwendet einen einzelnen KI-Durchlauf. Die erste Verarbeitung kann durch die Triton-Kompilierung länger dauern.
 
-## FastVR unter Windows
+### FastVR unter Windows
 
 **FastVR (CUDA)** restauriert Videos mit zeitlichem Kontext.
 
 Fehlen Laufzeit oder Modellgewichte, fragt Scalerina vor dem Download nach. Die Statusanzeige zeigt, welche Dateien gerade geladen werden und welchen Schritt der Einrichtung Scalerina ausführt. FastVR lädt rund 10,5 GB Gewichte zusätzlich zur Laufzeit. FastVR schaltet den offiziellen Low-Memory-Modus bei weniger als 24 GB Grafikspeicher automatisch ein. FastVR gibt die berechneten Bilder direkt an Scalerinas H.264-Encoder weiter. Die fertige MP4 enthält die Tonspur gemäß der üblichen Scalerina-Exportlogik.
 
-## ReCaVSR INT8 unter Windows
+### ReCaVSR INT8 unter Windows
 
 **ReCaVSR INT8 (CUDA)** ist unter „Generative Videorestaurierung“ verfügbar. Es benötigt eine NVIDIA-GPU ab der RTX-30-Serie und einen CUDA-13.2-fähigen Treiber. Scalerina prüft die CUDA- und Triton-Kernels vor dem Download der rund 6,5 GB Modellgewichte. Beim ersten Lauf kann die Kompilierung zusätzlicher Kernels Zeit kosten.
 
@@ -80,3 +90,22 @@ Das Modell verarbeitet das Video mit dem FlashDecoder blockweise in der gewählt
 
 [ReCaVSR-Quellcode und Modellgewichte](https://github.com/kopperx/ReCaVSR) · [INT8-Laufzeit und Lizenzhinweise](https://github.com/AmesianX/comfyui-recavsr)
 
+## Einstellungen und Datenablage
+
+Die persönlichen Einstellungen stehen in `settings.json`. Für die Fortsetzung eines gespeicherten Auftrags die Eingabedateien, das Ausgabeziel und die zugehörigen Ordner `.scalerina-resume-…/` unverändert lassen.
+
+## Tastenkürzel
+
+Mit Tab und Umschalt+Tab zwischen den Bedienelementen wechseln. Die Leertaste schaltet das fokussierte Kontrollkästchen um. F1 öffnet die Bedienhilfe.
+
+## Fehlerbehebung
+
+Bei fehlender Ausgabe zuerst den Zielpfad und den freien Speicherplatz prüfen. Bei abgebrochenen Downloads die Modellprüfung erneut aufrufen. Laufende Aufträge und unvollständige Übertragungen erhalten.
+
+## Lizenzen und Quellen
+
+Für den eigenen Programmcode und die eigene Dokumentation gilt die [MIT-Lizenz](LICENSE.txt). Für Komponenten und Modelle Dritter gelten deren jeweilige Bedingungen.
+
+Lizenzhinweise im Ordner `licenses/`.
+
+[Projektseite](https://github.com/muelli1975/Scalerina)

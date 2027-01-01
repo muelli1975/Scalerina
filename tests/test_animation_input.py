@@ -9,7 +9,7 @@ import unittest
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / 'src')]
+sys.path[:0] = [str(ROOT), str(ROOT / 'src/scalerina')]
 import animation_input as anim
 
 

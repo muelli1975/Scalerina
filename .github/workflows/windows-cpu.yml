@@ -35,16 +35,16 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          New-Item -ItemType Directory -Path src/models/onnx | Out-Null
+          New-Item -ItemType Directory -Path models/onnx | Out-Null
           $archive = Join-Path $env:RUNNER_TEMP "ffmpeg.7z"
           Invoke-WebRequest "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.7z" -OutFile $archive
           if ((Get-FileHash $archive -Algorithm SHA256).Hash -ine "835b9a733445ba7a56a37a26cf7bde84e2f3ce7da2a8ec984276bb2abb1b922c") {
               throw "Unexpected FFmpeg archive checksum"
           }
-          New-Item -ItemType Directory -Path src/tools -Force | Out-Null
-          tar -xf $archive -C src/tools --strip-components 2 ffmpeg-9.1-essentials_build/bin/ffmpeg.exe ffmpeg-9.1-essentials_build/bin/ffprobe.exe
+          New-Item -ItemType Directory -Path tools -Force | Out-Null
+          tar -xf $archive -C tools --strip-components 2 ffmpeg-9.1-essentials_build/bin/ffmpeg.exe ffmpeg-9.1-essentials_build/bin/ffprobe.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $model = "src/models/onnx/4xPurePhoto-Span.onnx"
+          $model = "models/onnx/4xPurePhoto-Span.onnx"
           Invoke-WebRequest "https://github.com/starinspace/StarinspaceUpscale/releases/download/Models/4xPurePhoto-Span.onnx" -OutFile $model
           if ((Get-FileHash $model -Algorithm SHA256).Hash -ine "c682871242f6b95775a824b6d17515ca0edf2768bed3c462e5daf093d91787d1") {
               throw "Unexpected PurePhoto model checksum"
@@ -55,7 +55,7 @@ jobs:
         run: |
           python -m pip install openvino==2026.1.0
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python tests/openvino_comparison.py src/models/onnx/4xPurePhoto-Span.onnx
+          python tests/openvino_comparison.py models/onnx/4xPurePhoto-Span.onnx
 
   onnx-provider:
     if: github.event_name == 'workflow_dispatch' && inputs.experimental_providers
