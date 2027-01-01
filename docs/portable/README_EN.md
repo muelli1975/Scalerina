@@ -92,7 +92,7 @@ ReCaVSR processes the video in blocks at the selected output size and uses the F
 
 ## Settings and data
 
-Personal settings are stored in `settings.json`. To resume a saved job, keep the input files, destination and associated `.scalerina-resume-…/` folders in place.
+Personal settings are stored in `settings.json`. The saved job state is in `paused-export.json`. To resume a saved job, keep the input files, destination and associated `.scalerina-resume-…/` folders in place.
 
 ## Keyboard shortcuts
 

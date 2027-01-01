@@ -60,7 +60,7 @@ Die Anwendung bestimmt Beschriftung, Aktion und Sperren. Das lokale Theme legt f
 
 | Element | Aufruf | Besonderheit |
 | --- | --- | --- |
-| Start | `start_export` in `src/app.py` | Primäre Taste für den Export |
+| Start | `start_export` in `src/scalerina/app.py` | Primäre Taste für den Export |
 | Pause oder Fortsetzen | `toggle_pause` | Neutrale Taste, nur bei möglicher Pause oder gültigem Fortsetzungsstand. Bei Abbruch oder Konflikt gesperrt |
 | Abbrechen | `cancel_button` | Eigene Taste mit Rolle Gefahr für den laufenden Export |
 | Schließen | Dialogaktion oder Escape | Beendet nur den Dialog |
