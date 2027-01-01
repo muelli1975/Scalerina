@@ -1195,9 +1195,7 @@ class App:
         close.pack(side="right", padx=(ui.GAP_CONTROL, 0))
         dialog.bind("<Escape>", lambda _event: dialog.destroy())
         dialog.update_idletasks()
-        x = self.root.winfo_rootx() + (self.root.winfo_width() - dialog.winfo_reqwidth()) // 2
-        y = self.root.winfo_rooty() + (self.root.winfo_height() - dialog.winfo_reqheight()) // 2
-        dialog.geometry(f"+{max(0, x)}+{max(0, y)}")
+        ui.place_dialog(dialog, 'export-error')
         dialog.deiconify()
         dialog.update_idletasks()
         dialog.grab_set()

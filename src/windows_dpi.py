@@ -24,7 +24,7 @@ def sync_dpi(root):
 
 def scale_theme(app, style):
     px = app.layout_px
-    style.configure('Treeview', rowheight=px(25))
+    style.configure('Treeview', rowheight=px(24))
     for role in ('TButton', 'TMenubutton'):
         style.configure(role, padding=(px(9), px(5)))
     style.configure('TCombobox', arrowsize=px(15))

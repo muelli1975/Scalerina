@@ -91,6 +91,7 @@ class CropPreview:
         self.static_labels = static_labels(body)
         self.refresh_language()
         self.dialog.update_idletasks()
+        ui.place_dialog(self.dialog, 'crop', (820, 620))
         restyle_tk_titlebar(self.dialog)
         self.dialog.attributes("-alpha", 1)
         self.dialog.grab_set()

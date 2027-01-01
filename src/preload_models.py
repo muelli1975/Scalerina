@@ -138,6 +138,7 @@ class PreloadDialog(tk.Toplevel):
         viewport.fit(footer)
         self.update_idletasks()
         self.geometry(f'{self.winfo_reqwidth()}x{self.winfo_reqheight()}')
+        ui.place_dialog(self, 'preload')
         self.deiconify()
         self.timer = self.after(50, self.poll)
         Thread(target=self.scan, args=(tuple(self.values),), daemon=True).start()
@@ -269,9 +270,14 @@ class ModelDownloads:
     def conflicts(self, method):
         return self.active and (self.installing or method in self.fetching)
 
+    def show_window(self):
+        if self.window.state() == 'withdrawn':
+            ui.place_dialog(self.window, 'downloads')
+        self.window.deiconify()
+
     def open(self):
         if self.window is not None:
-            self.window.deiconify()
+            self.show_window()
             self.window.lift()
             return
         if self.choosing or self.app.closing:
@@ -294,6 +300,7 @@ class ModelDownloads:
         self.cancel = Event()
         self.failures = []
         self.window = tk.Toplevel(self.app.root)
+        self.window.withdraw()
         self.window.transient(self.app.root)
         self.window.protocol("WM_DELETE_WINDOW", self.dismiss)
         self.window.configure(bg=APP_BG, padx=14, pady=12)
@@ -325,6 +332,7 @@ class ModelDownloads:
         self.stop.pack(side="right", padx=(ui.GAP_LABEL, ui.GAP_CONTROL))
         self.accept = DialogButton(actions, style="Primary.TButton", command=self.approve_extra)
         self.progress(None, None, "Modelldateien werden geprüft …")
+        self.show_window()
         self.app.update_download_controls()
         Thread(target=self.prepare, args=(False,), daemon=True).start()
 
@@ -378,7 +386,7 @@ class ModelDownloads:
             self.extra_frame.place(in_=self.details, relwidth=1, relheight=1)
             self.extra_frame.lift()
         self.accept.pack(side="right", before=self.stop)
-        self.window.deiconify()
+        self.show_window()
         self.window.lift()
 
     def approve_extra(self):
@@ -464,7 +472,7 @@ class ModelDownloads:
         self.localize()
         if self.window.state() == "withdrawn":
             if self.failures and not self.app.closing:
-                self.window.deiconify()
+                self.show_window()
             else:
                 self.dismiss()
         self.app.update_download_controls()

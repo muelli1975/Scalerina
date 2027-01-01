@@ -56,6 +56,7 @@ class Completion:
     def countdown(self):
         root = self.owner.root
         dialog = self.dialog = tk.Toplevel(root, background=APP_BG)
+        dialog.withdraw()
         dialog.title(translate(SHUTDOWN))
         dialog.transient(root)
         dialog.resizable(False, False)
@@ -67,10 +68,12 @@ class Completion:
         self.cancel_button.pack(anchor="e")
         dialog.protocol("WM_DELETE_WINDOW", self.cancel)
         dialog.bind("<Escape>", lambda _event: self.cancel())
-        dialog.grab_set()
-        self.cancel_button.focus_set()
         self.deadline = time.monotonic() + 30
         self.tick()
+        ui.place_dialog(dialog, 'shutdown')
+        dialog.deiconify()
+        dialog.grab_set()
+        self.cancel_button.focus_set()
 
     def tick(self):
         self.timer = None
