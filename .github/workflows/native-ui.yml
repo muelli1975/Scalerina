@@ -74,6 +74,7 @@ jobs:
         mkdir -p "$folder"
         if [[ $ext == zip ]]; then ditto -x -k "dist/$file" "$folder"; else tar -xzf "dist/$file" -C "$folder"; fi
         root="$folder/$APP"
+        python3 -I -B tests/portable_guides.py "$root"
         exe="$root/Start.sh"
         if [[ $RUNNER_OS == macOS ]]; then
           codesign --verify --strict "$root/$APP.app"
@@ -128,7 +129,6 @@ jobs:
         export GITHUB_SHA=$(git rev-parse HEAD)
         cmp src/scalerina/theme.py "$ROOT_DIR/_internal/theme.py"
         cmp src/scalerina/app.py "$ROOT_DIR/_internal/app.py"
-        "$py" -I -B tests/portable_guides.py "$ROOT_DIR"
         for t in unix_preview release_smoke; do "${gui[@]}" "$py" -I -B tests/$t.py "$ROOT_DIR"; done
         "${gui[@]}" "$py" -I -B tests/test_download_summary.py "$ROOT_DIR/_internal"
       if: always() && env.EXE != ''
