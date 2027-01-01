@@ -12,5 +12,68 @@
     0.797
   ],
   "mode": "regular",
-  "workflow_commit": "464cbb3ce29237eb7086f7ba2df7e6f49fed2db1"
+  "workflow_commit": "464cbb3ce29237eb7086f7ba2df7e6f49fed2db1",
+  "regular_timing_run": {
+    "commit": "596ff6e9bd9be681c665e3580606fee952aa9ad9",
+    "archive_sha256": "27a0ee18a4ce835a86dc0f857e89598299d9db1b1fe3c391c3aca02b18ca0c16",
+    "exe_sha256": "78f317c9686d02eaac26868bdd1bdb16e1ebd9606d59b614850874d28adc2045",
+    "first": 0.735,
+    "workflow_job": "https://github.com/muelli1975/Scalerina/actions/runs/53194576152/job/164727503063"
+  },
+  "medians": {
+    "Scalerina/1.2/Windows_x64/regular/normal/120-144-96/120/0": {
+      "seconds": 0.609,
+      "samples": [
+        0.625,
+        0.579,
+        0.609
+      ],
+      "evidence": "https://github.com/muelli1975/Scalerina/actions/runs/53194576152/job/164727503063"
+    },
+    "Scalerina/1.2/Windows_x64/regular/normal/120-144-96/120/1": {
+      "seconds": 0.531,
+      "samples": [
+        0.531,
+        0.531,
+        0.563
+      ],
+      "evidence": "https://github.com/muelli1975/Scalerina/actions/runs/53194576152/job/164727503063"
+    },
+    "Scalerina/1.2/Windows_x64/regular/normal/120-144-96/144/0": {
+      "seconds": 0.641,
+      "samples": [
+        0.609,
+        0.656,
+        0.641
+      ],
+      "evidence": "https://github.com/muelli1975/Scalerina/actions/runs/53194576152/job/164727503063"
+    },
+    "Scalerina/1.2/Windows_x64/regular/normal/120-144-96/144/1": {
+      "seconds": 0.594,
+      "samples": [
+        0.563,
+        0.656,
+        0.594
+      ],
+      "evidence": "https://github.com/muelli1975/Scalerina/actions/runs/53194576152/job/164727503063"
+    },
+    "Scalerina/1.2/Windows_x64/regular/normal/120-144-96/96/0": {
+      "seconds": 0.594,
+      "samples": [
+        0.594,
+        0.594,
+        0.594
+      ],
+      "evidence": "https://github.com/muelli1975/Scalerina/actions/runs/53194576152/job/164727503063"
+    },
+    "Scalerina/1.2/Windows_x64/regular/normal/120-144-96/96/1": {
+      "seconds": 0.531,
+      "samples": [
+        0.547,
+        0.531,
+        0.531
+      ],
+      "evidence": "https://github.com/muelli1975/Scalerina/actions/runs/53194576152/job/164727503063"
+    }
+  }
 }
