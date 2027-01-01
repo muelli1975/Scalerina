@@ -20,10 +20,10 @@ jobs:
       OPENBLAS_NUM_THREADS: '1'
       PYTHONUTF8: '1'
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v6
       with:
         persist-credentials: false
-    - uses: actions/setup-python@v5
+    - uses: actions/setup-python@v6
       with:
         python-version: 3.12.10
     - name: Prepare virtual desktop on Linux
@@ -38,7 +38,7 @@ jobs:
         ref: dec94820d81c91d8f835df09817c146d6c07b4bd
         path: build/model-assets
         persist-credentials: false
-    - uses: actions/cache/restore@v4
+    - uses: actions/cache/restore@v5
       id: media
       with:
         path: build/native-media
@@ -78,6 +78,13 @@ jobs:
         exe="$root/Start.sh"
         if [[ $RUNNER_OS == macOS ]]; then
           codesign --verify --strict "$root/$APP.app"
+          icon_bundle="$root/$APP.app"
+          icon_name=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconFile" "$icon_bundle/Contents/Info.plist")
+          [[ "$icon_name" == *.icns ]] || icon_name="$icon_name.icns"
+          icon_file="$icon_bundle/Contents/Resources/$icon_name"
+          test -s "$icon_file"
+          test "$(head -c 4 "$icon_file")" = icns
+          echo "Verified bundle icon $icon_name"
           exe="$root/$APP.app/Contents/MacOS/$APP"
         elif [[ ! -x "$exe" ]]; then exe="$root/$APP"; fi
         test -x "$exe"
@@ -87,7 +94,7 @@ jobs:
         mkdir -p evidence
         echo "$(git rev-parse HEAD) $TARGET $(uname -m)" | tee evidence/source.txt
         shasum -a 256 "dist/$file" "$exe" | tee evidence/SHA256SUMS.txt
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v6
       with:
         persist-credentials: false
         repository: muelli1975/StereoFine
@@ -133,7 +140,7 @@ jobs:
         "${gui[@]}" "$py" -I -B tests/test_download_summary.py "$ROOT_DIR/_internal"
       if: always() && env.EXE != ''
       timeout-minutes: 10
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v6
       with:
         name: Scalerina-${{ matrix.label }}-Checks
         path: evidence/
@@ -166,13 +173,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v6
       with:
         persist-credentials: false
-    - uses: actions/setup-python@v5
+    - uses: actions/setup-python@v6
       with:
         python-version: 3.12.10
-    - uses: actions/cache/restore@v4
+    - uses: actions/cache/restore@v5
       id: media
       with:
         path: build/native-media

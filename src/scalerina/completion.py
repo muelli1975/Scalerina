@@ -57,6 +57,8 @@ class Completion:
         root = self.owner.root
         dialog = self.dialog = tk.Toplevel(root, background=APP_BG)
         dialog.withdraw()
+        from titlebar import set_program_icon
+        set_program_icon(dialog)
         dialog.title(translate(SHUTDOWN))
         dialog.transient(root)
         dialog.resizable(False, False)

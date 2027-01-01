@@ -149,7 +149,9 @@ class App:
         windows_dpi.sync_dpi(root)
         ui.install(root, compact=True, starts=("Primary.TButton",), stops=("Danger.TButton",))
         if os.name == "nt":
+            root._window_icon_path = str(ASSETS / "scalerina.ico")
             root.iconbitmap(default=str(ASSETS / "scalerina.ico"))
+            root.iconbitmap(root._window_icon_path)
         elif root.tk.call("tk", "windowingsystem") == "x11":
             from PIL import Image, ImageTk
             with Image.open(ASSETS / "scalerina.ico") as source:
@@ -1171,6 +1173,8 @@ class App:
             return
         dialog = tk.Toplevel(self.root)
         dialog.withdraw()
+        from titlebar import set_program_icon
+        set_program_icon(dialog)
         dialog.title(title)
         dialog.transient(self.root)
         dialog.configure(background=BG)

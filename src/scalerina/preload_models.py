@@ -88,6 +88,8 @@ class PreloadDialog(tk.Toplevel):
     def __init__(self, parent, device, excluded):
         super().__init__(parent, bg=APP_BG)
         self.withdraw()
+        from titlebar import set_program_icon
+        set_program_icon(self)
         download_view.refresh_download_caption(self)
         self.transient(parent)
         self.title(translate("Modelle vorab laden …"))
@@ -304,6 +306,8 @@ class ModelDownloads:
         self.failures = []
         self.window = tk.Toplevel(self.app.root)
         self.window.withdraw()
+        from titlebar import set_program_icon
+        set_program_icon(self.window)
         self.window.transient(self.app.root)
         self.window.protocol("WM_DELETE_WINDOW", self.dismiss)
         self.window.configure(bg=APP_BG, padx=14, pady=12)

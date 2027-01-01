@@ -247,6 +247,8 @@ class DownloadDialog(ui.DialogPlacement, simpledialog.Dialog):
                 previous.grab_set()
 
     def body(self, master):
+        from titlebar import set_program_icon
+        set_program_icon(self)
         refresh_download_caption(self)
         self.configure(background='#202020')
         master.configure(background='#202020')

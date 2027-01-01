@@ -37,6 +37,8 @@ class CropPreview:
         self.display_box = None
         self.dialog = tk.Toplevel(parent, background=APP_BG)
         self.dialog.attributes("-alpha", 0)
+        from titlebar import set_program_icon
+        set_program_icon(self.dialog)
         self.dialog.geometry("820x620")
         self.dialog.minsize(600, 440)
         self.dialog.transient(parent)
