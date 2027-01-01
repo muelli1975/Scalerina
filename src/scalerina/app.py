@@ -1295,6 +1295,7 @@ def main():
             tk_root.update_idletasks()
         if tk_root.tk.call("info", "commands", str(tk_root)):
             tk_root.update_idletasks()
+            ui.fit_initial_position(tk_root)
             tk_root.attributes("-alpha", 1.0)
         tk_root.mainloop()
     except Exception:

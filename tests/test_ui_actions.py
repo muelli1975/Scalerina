@@ -44,20 +44,20 @@ class OfflineReference(unittest.TestCase):
         from hashlib import sha1, sha256
         root = Path(__file__).resolve().parents[1]
         note = (root / "GUI_STANDARD.md").read_text(encoding="utf-8")
-        name = "docs/standards/Gestaltungs-und-Bedienstandard_0.10.md"
-        source = "https://github.com/muelli1975/StereoFine/blob/7440e72d5be1f5c4ff5cdbd406e187cead61eb50/" + name
-        blob = "a567a154e41fd0c32b6a2f5384bbf6a76046e8f6"
+        name = "docs/standards/Gestaltungs-und-Bedienstandard_0.11.md"
+        source = "https://github.com/muelli1975/StereoFine/blob/0d72e005c5f2c20ff02c30c378b0f9d0429678e2/" + name
+        blob = "441b809652a59c33feba547d28251b3a7e333e55"
         for token in ("(" + name + ")", source, blob):
             self.assertIn(token, note)
         data = (root / name).read_bytes().replace(b"\r\n", b"\n")
         header = b"blob %d\0" % len(data)
         self.assertEqual(sha1(header + data).hexdigest(), blob)
-        for token in ("Fassung 0.10", "### Tooltips", "#858585", "2 px Eckenradius",
+        for token in ("Fassung 0.11", "### Tooltips", "#858585", "2 px Eckenradius",
                       "### Abbruch und Leerlauf", "96 × 28", "### Kästchen und verzweigte Listen"):
             self.assertIn(token, data.decode("utf-8"))
         module = (root / "src/scalerina/ui_standard.py").read_bytes().replace(b"\r\n", b"\n")
         self.assertEqual(sha256(module).hexdigest(),
-                         "c4e13f99b2300f21b4f6d066622912b25264e07f5e3ee99172d62431892f817c")
+                         "6b388bd051940e64494bc1ca0d2444069bec02084284efa9a590d5ced65f3602")
 
 
 class RequiredActions(unittest.TestCase):
