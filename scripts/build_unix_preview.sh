@@ -36,7 +36,7 @@ if [[ $(uname -s) == Darwin ]]; then
     mkdir -p "$bundle/MacOS" "$bundle/Resources"
     printf '%s\n' '#!/bin/bash' 'exec "$(dirname -- "$0")/../../../Start.sh"' > "$bundle/MacOS/Scalerina"
     chmod +x "$bundle/MacOS/Scalerina"
-    "$py" -I -c 'import plistlib,sys; from pathlib import Path; from PIL import Image; p=Path(sys.argv[1]); (p/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable="Scalerina",CFBundleName="Scalerina",CFBundleIdentifier="com.github.muelli1975.scalerina",CFBundlePackageType="APPL",CFBundleIconFile="Scalerina.icns",CFBundleShortVersionString=sys.argv[2],LSMinimumSystemVersion="15.0"))); Image.open("assets/scalerina.ico").save(p/"Resources/Scalerina.icns")' "$bundle" "$version"
+    "$py" -I -c 'import plistlib,sys; from pathlib import Path; from PIL import Image; p=Path(sys.argv[1]); (p/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable="Scalerina",CFBundleName="Scalerina",CFBundleIdentifier="com.github.muelli1975.scalerina",CFBundlePackageType="APPL",CFBundleIconFile="Scalerina.icns",CFBundleShortVersionString=sys.argv[2],LSMinimumSystemVersion="15.0"))); Image.open("scripts/macos/scalerina.png").save(p/"Resources/Scalerina.icns")' "$bundle" "$version"
     codesign --force --sign - "$root/Scalerina.app"
     ditto -c -k --keepParent "$root" "dist/Scalerina_${version}_macOS_AppleSilicon.zip"
 else
