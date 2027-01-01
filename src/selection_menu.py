@@ -5,12 +5,14 @@ import tkinter as tk
 
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 
-from theme import GOLD, GOLD_LIGHT
+from theme import GOLD, GOLD_LIGHT, HOVER_BG, SECONDARY_BG, TEXT
 
 
 class SelectionMenu(tk.Menu):
-    def __init__(self, parent, selection, **options):
-        super().__init__(parent, **options)
+    def __init__(self, parent, selection):
+        super().__init__(parent, tearoff=False, background=SECONDARY_BG, foreground=TEXT,
+                         activebackground=HOVER_BG, activeforeground=TEXT, disabledforeground=GOLD_LIGHT,
+                         borderwidth=1, relief='flat', activeborderwidth=0)
         self.selection = selection
         self.choices = {}
         self.marked = set()

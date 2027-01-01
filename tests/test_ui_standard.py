@@ -201,6 +201,27 @@ class StandardTests(unittest.TestCase):
         self.assertEqual((reopened.winfo_x(), reopened.winfo_y()), moved)
         self.assertFalse(self.errors, self.errors)
 
+    def test_method_menu_hover_preserves_choice_and_heading(self):
+        import sys
+        root = self.window()
+        sys.path.insert(0, str(ADAPTER))
+        self.addCleanup(sys.path.pop, 0)
+        from selection_menu import SelectionMenu
+        selection = self.tk.StringVar(root, 'first')
+        menu = SelectionMenu(root, selection)
+        menu.add_heading('SPAN')
+        menu.add_choice('First', 'first', lambda: None)
+        menu.add_choice('Second', 'second', lambda: None)
+        menu.update_marks()
+        menu.activate(2)
+        self.assertEqual(menu.cget('activebackground').lower(), '#282828')
+        self.assertEqual(menu.cget('activeforeground').lower(), '#f2f2f2')
+        self.assertEqual(menu.cget('disabledforeground').lower(), '#c6a95e')
+        self.assertEqual(menu.entrycget(0, 'state'), 'disabled')
+        self.assertEqual(selection.get(), 'first')
+        menu.invoke(2)
+        self.assertEqual(selection.get(), 'second')
+
     def test_table_selection_headings_and_scaled_rows(self):
         import sys
         root = self.window()

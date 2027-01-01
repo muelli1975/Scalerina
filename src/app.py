@@ -34,7 +34,7 @@ from model_hints import ModelHints, pointer_work_area
 from onnx_backends import device_choices
 from selection_menu import SelectionMenu
 from setup_backend import format_download_size, provision
-from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, HOVER_BG, MUTED, SECONDARY_BG, TEXT,
+from theme import (APP_BG as BG, BORDER, GOLD_LIGHT as LIGHT, HOVER_BG, MUTED, SECONDARY_BG,
                    apply_theme, checkbox, set_control_state)
 from titlebar import install_tk_titlebars
 from version import VERSION
@@ -322,10 +322,7 @@ class App:
         method_width = (widest_model + digit_width - 1) // digit_width
         self.method_button = ttk.Menubutton(processing, textvariable=self.method_display, width=method_width)
         self.model_hints = ModelHints(self.method_button, self.method.get, lambda: self.language)
-        self.method_menu = SelectionMenu(self.method_button, self.method, tearoff=False,
-                                         background=SECONDARY_BG, foreground=TEXT, activeforeground=BG,
-                                         activebackground=LIGHT, disabledforeground=LIGHT,
-                                         borderwidth=1, relief="flat", activeborderwidth=0)
+        self.method_menu = SelectionMenu(self.method_button, self.method)
         self.method_button.configure(menu=self.method_menu, takefocus="ttk::takefocus")
         self.model_hints.bind_menu(self.method_menu)
         self.method_button.grid(row=1, column=0, sticky="w", padx=(0, gap))
