@@ -75,7 +75,7 @@ class StandardTests(unittest.TestCase):
         self.assertFalse(self.errors, self.errors)
 
     def test_pinned_adapters(self):
-        for name, digest in {'ui_standard.py': '6b388bd051940e64494bc1ca0d2444069bec02084284efa9a590d5ced65f3602'}.items():
+        for name, digest in {'ui_standard.py': '87f7615926ebcb89b13665321cfb0ef78074fdc74ae9116b2a457e92e969c7a6'}.items():
             data = (ADAPTER / name).read_bytes().replace(b"\r\n", b"\n")
             self.assertEqual(sha256(data).hexdigest(), digest, name)
 
@@ -426,7 +426,7 @@ class StandardTests(unittest.TestCase):
             self.assertEqual(before, (button.winfo_reqwidth(), button.winfo_reqheight()))
             name = button.cget("style")
             self.assertEqual(style.layout(name)[0][0], "Standard04.normal")
-            self.assertEqual(button.bindtags()[0], "Standard04Keys")
+            self.assertEqual(button.bindtags()[:2], ("DesktopNavigation", "Standard04Keys"))
             self.assertEqual(button.bindtags().count("Standard04Keys"), 1)
             self.assertEqual(name, "DialogAction.TButton")
             self.assertNotIn("DialogAction.border", style.element_names())
