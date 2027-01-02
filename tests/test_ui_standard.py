@@ -74,8 +74,25 @@ class StandardTests(unittest.TestCase):
                 field.destroy()
         self.assertFalse(self.errors, self.errors)
 
+    def test_input_edge_preserves_text_area(self):
+        root = self.window()
+        style = self.ttk.Style(root)
+        style.theme_use("clam")
+        style.configure("TEntry", fieldbackground=self.ui.BASE)
+        style.configure("TSpinbox", fieldbackground="#202020")
+        self.ui.field_metrics(root)
+        for role in ("TEntry", "TSpinbox"):
+            for states in ((), ("active",), ("focus",), ("active", "focus"),
+                           ("focus", "disabled"), ("readonly", "focus")):
+                editable = "disabled" not in states and "readonly" not in states
+                edge = self.ui.LIGHT if editable and "focus" in states else self.ui.EDGE
+                self.assertEqual(style.lookup(role, "bordercolor", states), edge)
+                for side in ("lightcolor", "darkcolor"):
+                    self.assertEqual(style.lookup(role, side, states),
+                                     style.lookup(role, "fieldbackground", states))
+
     def test_pinned_adapters(self):
-        for name, digest in {'ui_standard.py': '87f7615926ebcb89b13665321cfb0ef78074fdc74ae9116b2a457e92e969c7a6'}.items():
+        for name, digest in {'ui_standard.py': '41624d3ddac1001a0e0f2e8197bc69ed0ed64fd4ee7e6ad325228522fd289c0e'}.items():
             data = (ADAPTER / name).read_bytes().replace(b"\r\n", b"\n")
             self.assertEqual(sha256(data).hexdigest(), digest, name)
 
