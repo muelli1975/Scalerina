@@ -345,6 +345,8 @@ def main():
         from portable_layout import install
         install(app)
         archive = Path(shutil.make_archive(str(DIST / ARCHIVE), "zip", stage, app.name))
+    from package_guard import verify
+    verify(archive)
     with TemporaryDirectory(prefix="Scalerina ZIP Test ", dir=ROOT / "build") as folder:
         verify_archive(archive, Path(folder))
     print(f"{archive.name} | {archive.stat().st_size} bytes | SHA-256 {sha256(archive)}")

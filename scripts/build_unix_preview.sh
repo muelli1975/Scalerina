@@ -30,7 +30,8 @@ cd -- "$(dirname -- "$0")"
 exec "$PWD/_internal/runtime/python/bin/python3.12" -E -s -B "$PWD/_internal/app.py"
 START
 chmod +x "$root/Start.sh"
-python3 scripts/portable_layout.py "$root" --install
+
+# Check the finished bundle, including the macOS entry point.
 if [[ $(uname -s) == Darwin ]]; then
     bundle="$root/Scalerina.app/Contents"
     mkdir -p "$bundle/MacOS" "$bundle/Resources"
@@ -38,7 +39,12 @@ if [[ $(uname -s) == Darwin ]]; then
     chmod +x "$bundle/MacOS/Scalerina"
     "$py" -I -c 'import plistlib,sys; from pathlib import Path; from PIL import Image; p=Path(sys.argv[1]); (p/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable="Scalerina",CFBundleName="Scalerina",CFBundleIdentifier="com.github.muelli1975.scalerina",CFBundlePackageType="APPL",CFBundleIconFile="Scalerina.icns",CFBundleShortVersionString=sys.argv[2],LSMinimumSystemVersion="15.0"))); Image.open("scripts/macos/scalerina.png").save(p/"Resources/Scalerina.icns")' "$bundle" "$version"
     codesign --force --sign - "$root/Scalerina.app"
-    ditto -c -k --keepParent "$root" "dist/Scalerina_${version}_macOS_AppleSilicon.zip"
+    python3 scripts/portable_layout.py "$root" --install
+    archive="dist/Scalerina_${version}_macOS_AppleSilicon.zip"
+    ditto -c -k --keepParent "$root" "$archive"
 else
-    tar -czf "dist/Scalerina_${version}_Linux_x64.tar.gz" -C dist Scalerina
+    python3 scripts/portable_layout.py "$root" --install
+    archive="dist/Scalerina_${version}_Linux_x64.tar.gz"
+    tar -czf "$archive" -C dist Scalerina
 fi
+python3 scripts/package_guard.py "$archive"
