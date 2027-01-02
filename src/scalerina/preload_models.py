@@ -116,6 +116,7 @@ class PreloadDialog(tk.Toplevel):
                 for method in methods:
                     self.add_model(panel, method, excluded)
 
+        Thread(target=self.scan, args=(tuple(self.values),), daemon=True).start()
         footer = tk.Frame(self, bg=APP_BG, padx=ui.INSET, pady=ui.GAP_CONTROL)
         footer.pack(side="bottom", fill="x", before=viewport)
         self.download_list = download_view.PreloadDownloadList(footer, 'en' if translate('Abbrechen') == 'Cancel' else 'de')
@@ -144,9 +145,7 @@ class PreloadDialog(tk.Toplevel):
         size = self.winfo_reqwidth(), self.winfo_reqheight()
         self.geometry(f'{size[0]}x{size[1]}')
         ui.place_dialog(self, 'preload', size)
-        self.deiconify()
-        self.timer = self.after(50, self.poll)
-        Thread(target=self.scan, args=(tuple(self.values),), daemon=True).start()
+        download_view.show_preload(self, self.poll)
 
     def add_model(self, panel, method, excluded):
         row = tk.Frame(panel, bg=PANEL_BG)

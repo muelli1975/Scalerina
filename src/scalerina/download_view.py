@@ -7,6 +7,21 @@ from pathlib import PurePosixPath
 from tkinter import font, simpledialog, ttk
 
 
+def show_preload(window, collect=None):
+    """Complete native layout and display available local results on first paint."""
+    windows = window.tk.call("tk", "windowingsystem") == "win32"
+    if windows:
+        window.attributes("-alpha", 0)
+    window.deiconify()
+    if windows:
+        window.update_idletasks()
+    if collect is not None:
+        collect()  # Drain the queue without waiting for slow storage.
+    if windows:
+        window.update_idletasks()
+        window.attributes("-alpha", 1)
+
+
 def format_size(size, language):
     for divisor, unit in ((10**9, 'GB'), (10**6, 'MB'), (1000, 'kB')):
         if size >= divisor:
