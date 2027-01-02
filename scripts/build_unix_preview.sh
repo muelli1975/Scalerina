@@ -9,7 +9,8 @@ case "$(uname -s):$(uname -m)" in
 esac
 internal="$root/_internal"
 mkdir -p "$internal/runtime" "$root/tools" "$root/licenses"
-cp src/scalerina/*.py src/scalerina/*.json "$internal/"
+# FlashVSR and its weight manifest are Windows-only.
+cp src/scalerina/*.py "$internal/"
 cp -R assets "$internal/"
 cp -R licenses/. "$root/licenses/"
 printf '{"version":"%s","revision":"%s","flashvsr_turbo":false}\n' "$version" "${GITHUB_SHA:-}" > "$internal/portable_preview.json"
