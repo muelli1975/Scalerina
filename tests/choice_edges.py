@@ -15,6 +15,9 @@ def check_edge(test, root, widget, color, scale):
     x, y, w, h = (int(root.tk.call("winfo", key, name))
                   for key in ("rootx", "rooty", "width", "height"))
     test.assertGreater(min(w, h), 8)
+    if root.tk.call("tk", "windowingsystem") == "aqua":
+        # Aqua owns the contour. Keep geometry and interaction checks without screen recording.
+        return
     options = {}
     if root.tk.call("tk", "windowingsystem") == "x11":
         options["xdisplay"] = os.environ["DISPLAY"]
@@ -70,6 +73,13 @@ def run(test, root, package):
         test.ui.field_metrics(root, compact=compact, input_menus=package in ("dreamhild", "restorenate"))
         with test.subTest(scale=scale):
             button = ttk.Menubutton(root, text="Voreinstellungen")
+            menu = tk.Menu(button, **test.ui.menu_options(button))
+            button.configure(menu=menu)
+            for label in ("Deutsch", "English"):
+                menu.add_command(label=label, command=lambda value=label: button.configure(text=value))
+            test.ui.mark_choices(menu, ("Deutsch", "English"), "Deutsch")
+            menu.invoke(1)
+            test.assertEqual(button.cget("text"), "English")
             button.pack(pady=4)
             check_edge(test, root, button, FIELD, scale)
             button.destroy()
@@ -81,6 +91,10 @@ def run(test, root, package):
                     if selected is not None:
                         field.current(selected)
                     check_edge(test, root, field, FIELD, scale)
+                    if root.tk.call("tk", "windowingsystem") == "aqua":
+                        # Aqua can post a modal menu instead of the Tk listbox.
+                        test.assertEqual(field.get(), "" if selected is None else values[selected])
+                        continue
                     root.tk.call("ttk::combobox::Post", field)
                     try:
                         popup = str(field) + ".popdown"

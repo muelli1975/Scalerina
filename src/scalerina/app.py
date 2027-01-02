@@ -324,7 +324,7 @@ class App:
         method_width = (widest_model + digit_width - 1) // digit_width
         self.method_button = ttk.Menubutton(processing, textvariable=self.method_display, width=method_width)
         self.model_hints = ModelHints(self.method_button, self.method.get, lambda: self.language)
-        self.method_menu = SelectionMenu(self.method_button, self.method)
+        self.method_menu = SelectionMenu(self.method_button, self.method, **ui.menu_options(self.method_button, headings=True))
         self.method_button.configure(menu=self.method_menu, takefocus="ttk::takefocus")
         self.model_hints.bind_menu(self.method_menu)
         self.method_button.grid(row=1, column=0, sticky="w", padx=(0, gap))

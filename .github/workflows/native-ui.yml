@@ -168,6 +168,14 @@ jobs:
     - name: Check bundled FFmpeg and x264 source trees
       if: contains(github.event.head_commit.message, '[contents-test]')
       run: python tests/media_sources.py inventory.json.gz build/native-media/sources.tar.gz
+    - name: Check selection, keyboard focus and menu settings in native Tk
+      if: "!cancelled() && runner.os == 'macOS'"
+      timeout-minutes: 5
+      shell: bash
+      run: |
+        python -m pip install customtkinter==5.2.2 Pillow
+        python -B -m unittest discover -s tests -p test_ui_standard.py -k test_rendered_choice_edges -v
+
   sources:
     if: github.event.repository.private == false && contains(github.event.head_commit.message, '[source-audit-test]')
     permissions:

@@ -66,6 +66,29 @@ def _apply_windows_titlebar(window_id):
         return False
 
 
+def _apply_macos_appearance():
+    """Select Dark Aqua for this AppKit application, on the GUI thread."""
+    try:
+        objc = ctypes.CDLL("/usr/lib/libobjc.A.dylib")
+        pointer = ctypes.c_void_p
+        objc.objc_getClass.argtypes = (ctypes.c_char_p,)
+        objc.objc_getClass.restype = pointer
+        objc.sel_registerName.argtypes = (ctypes.c_char_p,)
+        objc.sel_registerName.restype = pointer
+        send = ctypes.CFUNCTYPE(pointer, pointer, pointer)(("objc_msgSend", objc))
+        send_string = ctypes.CFUNCTYPE(pointer, pointer, pointer, ctypes.c_char_p)(("objc_msgSend", objc))
+        send_object = ctypes.CFUNCTYPE(pointer, pointer, pointer, pointer)(("objc_msgSend", objc))
+        set_object = ctypes.CFUNCTYPE(None, pointer, pointer, pointer)(("objc_msgSend", objc))
+        get_class, selector = objc.objc_getClass, objc.sel_registerName
+        application = send(get_class(b"NSApplication"), selector(b"sharedApplication"))
+        name = send_string(get_class(b"NSString"), selector(b"stringWithUTF8String:"), b"NSAppearanceNameDarkAqua")
+        appearance = send_object(get_class(b"NSAppearance"), selector(b"appearanceNamed:"), name)
+        if application and appearance:
+            set_object(application, selector(b"setAppearance:"), appearance)
+    except (AttributeError, OSError):
+        pass
+
+
 def restyle_tk_titlebar(window):
     """Apply the shared colors to a Tk window whose native frame may be new."""
     if sys.platform != "win32":
@@ -81,7 +104,9 @@ def restyle_tk_titlebar(window):
 
 
 def install_tk_titlebars(root):
-    if sys.platform == "win32":
+    if sys.platform == "darwin":
+        _apply_macos_appearance()
+    elif sys.platform == "win32":
         from tkinter import Tk, Toplevel
 
         def mapped(event):

@@ -44,9 +44,9 @@ class OfflineReference(unittest.TestCase):
         from hashlib import sha1, sha256
         root = Path(__file__).resolve().parents[1]
         note = (root / "GUI_STANDARD.md").read_text(encoding="utf-8")
-        name = "docs/standards/Gestaltungs-und-Bedienstandard_0.17.md"
-        source = "https://github.com/muelli1975/StereoFine/blob/855bbec6cb4d5a915cde74bc3fbfbc408d9896ae/" + name
-        blob = "a573aebdd6c72af15068599afc7b88ba6d8d01a2"
+        name = "docs/standards/Gestaltungs-und-Bedienstandard_0.18.md"
+        source = "78209c7eee2a6316dc1345de2f730cd257e7cc18"
+        blob = "7f51aba5e1a486b8cf0d0396dcc9bd83e749d094"
         for token in ("(" + name + ")", source, blob):
             self.assertIn(token, note)
         self.assertEqual(list((root / "docs/standards").glob("Gestaltungs-und-Bedienstandard_*.md")),
@@ -60,13 +60,13 @@ class OfflineReference(unittest.TestCase):
         data = (root / name).read_bytes().replace(b"\r\n", b"\n")
         header = b"blob %d\0" % len(data)
         self.assertEqual(sha1(header + data).hexdigest(), blob)
-        for token in ("Fassung 0.17", "### Status und Fortschritt", "Variante A · Kompakt", "Variante B · Volle Breite",
+        for token in ("Fassung 0.18", "### Native Menüs (Variante A)", "### Status und Fortschritt", "Variante A · Kompakt", "Variante B · Volle Breite",
                       "### Rückmeldung direkt am Auslöser", "### Kante einzeiliger Eingaben", "### Paketinhalt und Bereinigung", "### Startgeschwindigkeit und Bedienbarkeit", "### Tooltips", "#858585", "2 px Eckenradius",
                       "### Abbruch und Leerlauf", "96 × 28", "### Kästchen und verzweigte Listen"):
             self.assertIn(token, data.decode("utf-8"))
         module = (root / "src/scalerina/ui_standard.py").read_bytes().replace(b"\r\n", b"\n")
         self.assertEqual(sha256(module).hexdigest(),
-                         "f34b2ff82df09acfedd6fef2188cd2dc02aebe664a7cd53eacb6495af2ba7b77")
+                         "677ff83e49c6369078548fda42ea7233605db34f6e772eb03d5fd8d23bf88fd3")
 
 
 class RequiredActions(unittest.TestCase):

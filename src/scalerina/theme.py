@@ -167,10 +167,6 @@ def apply_theme(root):
     style.configure("Horizontal.TScale", background=SECONDARY_BG, troughcolor=BORDER)
     style.map("Horizontal.TScale", background=[("disabled", DISABLED), ("active", GOLD_LIGHT), ("!disabled", GOLD_LIGHT)])
     ui_standard.control_colors(style)
-    root.option_add("*TCombobox*Listbox.background", SECONDARY_BG)
-    root.option_add("*TCombobox*Listbox.foreground", TEXT)
-    root.option_add("*TCombobox*Listbox.selectBackground", HOVER_BG)
-    root.option_add("*TCombobox*Listbox.selectForeground", TEXT)
 
     # Colour only the outer edge. Keep the existing padding, hover and disabled states.
     for role in ('TMenubutton', 'TCombobox', 'Treeview'):
