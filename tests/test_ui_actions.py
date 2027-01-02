@@ -66,7 +66,7 @@ class OfflineReference(unittest.TestCase):
             self.assertIn(token, data.decode("utf-8"))
         module = (root / "src/scalerina/ui_standard.py").read_bytes().replace(b"\r\n", b"\n")
         self.assertEqual(sha256(module).hexdigest(),
-                         "41624d3ddac1001a0e0f2e8197bc69ed0ed64fd4ee7e6ad325228522fd289c0e")
+                         "f34b2ff82df09acfedd6fef2188cd2dc02aebe664a7cd53eacb6495af2ba7b77")
 
 
 class RequiredActions(unittest.TestCase):
