@@ -14,10 +14,13 @@ def show_preload(window, collect=None):
         window.attributes("-alpha", 0)
     window.deiconify()
     if windows:
-        window.update_idletasks()
+        # The catalog is a canvas window with native child controls. Tk's
+        # idle queue alone does not dispatch their initial Configure/Expose.
+        window.update()
     if collect is not None:
         collect()  # Drain the queue without waiting for slow storage.
     if windows:
+        window.update()
         window.update_idletasks()
         window.attributes("-alpha", 1)
 
